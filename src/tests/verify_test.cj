@@ -1027,6 +1027,155 @@ public func testPlatformSiteTwoLevelEvidenceNamesChain(): Unit {
     @Expect(why.contains("bootstrap_dir"), true)
 }
 
+/*
+ * 0.39.162：**命中点所在文件**调 helper 时，定义常常在**另一个文件**里（juCang 现场）。
+ *
+ * `cache.rs:77` 与 `lib.rs:335` 都改成 `resolve_app_data_dir_handle(app)`，helper 定义落在
+ * `lib.rs` 的 `#[cfg(target_env = "ohos")]` 分支里 —— 可 platform-api 依旧判 fail：
+ *   ① 裸调用（`resolve_app_data_dir_handle(&app)`）不被严格口径抽取 ⇒ 候选为空；
+ *   ② helper 表是**命令层**一次填好的，命中点自己的文件里能追到的 helper 从来没补进去；
+ *   ③ 追层的第一跳也沿用严格口径，裸调用照样断链。
+ * ⇒ 三处都要认「裸调用 + 跨文件」。缺任何一处，判据都看不见已经落地的降级。
+ */
+
+/** juCang 的 helper 定义形态：`&AppHandle` 版，鸿蒙分支落沙箱 */
+let JUCANG_HANDLE_HELPER = "pub(crate) fn resolve_app_data_dir_handle(h: &tauri::AppHandle) -> Result<PathBuf, tauri::Error> {\n" +
+    "    #[cfg(target_env = \"ohos\")]\n" +
+    "    {\n" +
+    "        Ok(PathBuf::from(\"/data/storage/el2/base/files\"))\n" +
+    "    }\n" +
+    "    #[cfg(not(target_env = \"ohos\"))]\n" +
+    "    {\n" +
+    "        h.path().app_data_dir()\n" +
+    "    }\n" +
+    "}\n"
+
+/** `cache.rs` 的命中点形态：路径限定的跨文件调用 */
+let JUCANG_CACHE_SRC = "fn cache_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {\n" +
+    "    let dir = crate::resolve_app_data_dir_handle(app)\n" +
+    "        .map_err(|e| format!(\"获取数据目录失败: {e}\"))?\n" +
+    "        .join(\"videos\");\n" +
+    "    std::fs::create_dir_all(&dir).ok();\n" +
+    "    Ok(dir)\n" +
+    "}\n"
+
+/** `lib.rs` 的命中点形态：**裸调用**同名 helper（0.39.161 改写后的真实写法） */
+let JUCANG_LIB_SRC = "fn save_article(app: tauri::AppHandle, id: String) -> Result<(), String> {\n" +
+    "    let dir = resolve_app_data_dir_handle(&app)\n" +
+    "        .map_err(|e| format!(\"获取数据目录失败: {e}\"))?\n" +
+    "        .join(\"articles\");\n" +
+    "    Ok(())\n" +
+    "}\n"
+
+@Test
+public func testHelperCandidatesCoverBareCalls(): Unit {
+    // 严格口径（路径限定）保持原样——它防的是 `app.path().app_data_dir()` 这类平台 API 噪声
+    @Expect(helperCallNamesIn("let d = resolve_app_data_dir_handle(app);\n").size, 0)
+    // 但**判据追层**必须把裸调用也算成候选，否则 save_article 这种写法永远追不到 helper
+    let names = helperCallNamesAnyOf(JUCANG_LIB_SRC, "save_article")
+    @Expect(names.contains("resolve_app_data_dir_handle"), true)
+    // 路径限定那份照样能抽出来（两种形态都要认）
+    let names2 = helperCallNamesAnyOf(JUCANG_CACHE_SRC, "cache_dir")
+    @Expect(names2.contains("resolve_app_data_dir_handle"), true)
+    // 关键字/方法调用不许混进来（宽松口径的噪声防线）
+    @Expect(names.contains("map_err"), false)
+    @Expect(names.contains("join"), false)
+    @Expect(names.contains("format"), false)
+}
+
+@Test
+public func testPlatformSiteFollowsHelperInOtherFile(): Unit {
+    // 命中点在 cache.rs，helper 定义在 lib.rs：表必须能跨文件填上，判据才追得动
+    var table = HashMap<String, String>()
+    let files = ArrayList<String>()
+    files.add(JUCANG_CACHE_SRC)
+    files.add(JUCANG_LIB_SRC)
+    files.add(JUCANG_HANDLE_HELPER)
+    fillHelperSrcsDeep(helperCallNamesAnyOf(JUCANG_CACHE_SRC, "cache_dir"), files, table,
+        HELPER_TRACE_DEPTH)
+    @Expect(table.contains("resolve_app_data_dir_handle"), true)
+    let (gap, why) = judgePlatformSiteWith(JUCANG_CACHE_SRC, 2, table)
+    @Expect(gap, false)
+    @Expect(why.contains("resolve_app_data_dir_handle"), true)
+}
+
+@Test
+public func testPlatformSiteFollowsBareHelperCall(): Unit {
+    // 命中点在 lib.rs、调用是裸的：候选、跨文件定义、第一跳三处任缺一处都断链
+    var table = HashMap<String, String>()
+    let files = ArrayList<String>()
+    files.add(JUCANG_LIB_SRC)
+    files.add(JUCANG_HANDLE_HELPER)
+    fillHelperSrcsDeep(helperCallNamesAnyOf(JUCANG_LIB_SRC, "save_article"), files, table,
+        HELPER_TRACE_DEPTH)
+    let (gap, why) = judgePlatformSiteWith(JUCANG_LIB_SRC, 2, table)
+    @Expect(gap, false)
+    @Expect(why.contains("resolve_app_data_dir_handle"), true)
+    // 反向：helper 没有鸿蒙分支时**不许**因此变绿（放宽的是"看不看得见"，不是"算不算落地"）
+    var table2 = HashMap<String, String>()
+    let files2 = ArrayList<String>()
+    files2.add(JUCANG_LIB_SRC)
+    files2.add("pub(crate) fn resolve_app_data_dir_handle(h: &tauri::AppHandle) -> Result<PathBuf, tauri::Error> {\n" +
+        "    h.path().app_data_dir()\n" +
+        "}\n")
+    fillHelperSrcsDeep(helperCallNamesAnyOf(JUCANG_LIB_SRC, "save_article"), files2, table2,
+        HELPER_TRACE_DEPTH)
+    let (gap2, why2) = judgePlatformSiteWith(JUCANG_LIB_SRC, 2, table2)
+    @Expect(gap2, true)
+    @Expect(why2.contains("没有落地的鸿蒙分支"), true)
+}
+
+/*
+ * 0.39.162 的护栏：追层放宽到裸调用之后，**不相干的 helper 不许洗白别的平台 API**。
+ *
+ * juCang 实测（复跑 verify 抓到的假绿）：`run()` 里既 `tauri_plugin_opener::init()`（真缺口），
+ * 又裸调 `resolve_app_data_dir(app)`（已落地）⇒ 追层把后者当成了前者的降级，
+ * `tauri_plugin_opener` 那一处被写成"有落地的鸿蒙分支"。
+ */
+@Test
+public func testUnrelatedHelperDoesNotWhitenOtherApi(): Unit {
+    // 一整份 lib.rs：run() 里两种调用并存，helper 定义在同一文件里（正是实测现场）
+    let libAll = "pub fn run() {\n" +
+        "    tauri::Builder::default()\n" +
+        "        .plugin(tauri_plugin_opener::init())\n" +
+        "        .setup(|app| {\n" +
+        "            let dir = resolve_app_data_dir(app)?;\n" +
+        "            Ok(())\n" +
+        "        })\n" +
+        "}\n" +
+        "fn resolve_app_data_dir(app: &tauri::App) -> Result<PathBuf, tauri::Error> {\n" +
+        "    #[cfg(target_env = \"ohos\")]\n" +
+        "    {\n" +
+        "        Ok(PathBuf::from(\"/data/storage/el2/base/files\"))\n" +
+        "    }\n" +
+        "    #[cfg(not(target_env = \"ohos\"))]\n" +
+        "    {\n" +
+        "        app.path().app_data_dir()\n" +
+        "    }\n" +
+        "}\n"
+    // 相关性判据：名字或**函数体**里含这个符号才算；整份文件里的其它调用不算
+    @Expect(helperApiRelatedOf("resolve_app_data_dir", libAll, "app_data_dir"), true)
+    @Expect(helperApiRelatedOf("resolve_app_data_dir", libAll, "tauri_plugin_opener"), false)
+    // 不是符号（带空格）的名字判不了 ⇒ 不许当相关
+    @Expect(helperApiRelatedOf("resolve_app_data_dir", libAll, "tauri webview API"), false)
+    // 空 API 名保持旧口径（不过滤）
+    @Expect(helperApiRelatedOf("resolve_app_data_dir", libAll, ""), true)
+
+    var table = HashMap<String, String>()
+    let files = ArrayList<String>()
+    files.add(libAll)
+    fillHelperSrcsDeep(helperCallNamesAnyOf(libAll, "run"), files, table, HELPER_TRACE_DEPTH)
+    @Expect(table.contains("resolve_app_data_dir"), true)
+    // opener 那一处（第 3 行）不能靠 app_data_dir 的 helper 洗白
+    let (gapOpener, whyOpener) = judgePlatformSiteForApi(libAll, 3, table, "tauri_plugin_opener")
+    @Expect(gapOpener, true)
+    @Expect(whyOpener.contains("没有落地的鸿蒙实现"), true)
+    // 同一行的 app_data_dir 视角（第 5 行的命中点）照样算落地——护栏不许把真落地也打死
+    let (gapData, whyData) = judgePlatformSiteForApi(libAll, 5, table, "app_data_dir")
+    @Expect(gapData, false)
+    @Expect(whyData.contains("resolve_app_data_dir"), true)
+}
+
 // ===== 0.39.154：设备离线时「未测」不能写成「失败」，也不许丢掉上次真机证据 =====
 
 @Test

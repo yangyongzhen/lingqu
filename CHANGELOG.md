@@ -5,6 +5,53 @@
 
 ---
 
+## [0.39.162] - 2026-11-29
+
+**`platform-api` 的 helper 追层改成「跨文件 + 认裸调用」，并给「顺带洗白」装上护栏。**
+
+现象（juCang，0.39.161 改写后复跑 verify）：`app_data_dir` 仍被判
+「5 处命中点里有 4 处没有落地的鸿蒙分支，例 `cache.rs:79`」，可那几处**早就改成**
+`resolve_app_data_dir_handle(app)`，鸿蒙分支就在 `lib.rs` 的 helper 里。
+
+根因三处叠加（判据的观测缺陷，**不是功能缺陷**）：
+1. 候选抽取只认**路径限定调用**（`foo::bar(`），而 0.39.161 的改写是**裸调用**
+   `resolve_app_data_dir_handle(&app)` ⇒ 候选为空；
+2. helper 表是**命令层**一次填好的（从"命令所在文件"抽候选），命中点换了文件就追不动；
+3. 追层的**第一跳**也沿用严格口径，裸调用照样断链。
+
+### Added
+- `helperCallNamesAnyOf`：候选 = 路径限定 ∪ 裸调用（去重、路径限定在前）。噪声靠"工程里有没有
+  同名 `fn` 定义"兜底，方法调用与关键字本来就被宽松口径排除。
+- `helperApiRelatedOf(name, helperSrc, apiName)`：helper 必须与**被测的那处平台 API** 相关
+  （名字里含该符号，或**它自己的函数体**里出现该符号）。只看函数体、不看整份文件——同一个
+  `lib.rs` 里什么调用都有，用整份文件判等于没判。
+- `judgePlatformSiteForApi` / `commandImplLandedForApi`：判定带上"这处命中属于哪个平台 API"，
+  追层按相关性过滤；原 `judgePlatformSiteWith` / `commandImplLandedWith` 变成 `apiName=""` 的转发，
+  旧口径（不过滤）保持不变。
+- `fillHelperSrcsDeep` 改为 public；`platformLandedOf` 收 `rsContents`，**每个命中点先按该点所在
+  文件的函数补一次表**（跨文件找定义，而不是只吃命令层那份）。
+
+### Changed
+- 任务书外的另一处同源口径：命令层候选抽取也改用 `helperCallNamesAnyOf`，与命中点侧一致。
+
+### Fixed
+- juCang `platform-api`：**`app_data_dir` 5/5 处命中点都有落地的鸿蒙分支**、命令层 2/2 落地
+  （修前是"4/5 处没有"、"2/2 空壳"）。
+- 放宽到裸调用时暴露的**假绿**：`run()` 里既有 `tauri_plugin_opener::init()`（真缺口）又有裸调的
+  `resolve_app_data_dir(app)`（已落地），追层把后者当成前者的降级 ⇒ `tauri_plugin_opener` 被写成
+  "有落地的鸿蒙分支"。加相关性护栏后回到真缺口（`1 处没有落地的鸿蒙分支，例 lib.rs:905`）。
+  **平台 API 仍判 fail**、可用率仍 **83%**（诚实：那一处是真缺口，不因判据变准而虚增）。
+
+### 验证
+- `cjpm build` **零警告**；`cjpm test` **692/692**（`FAILED: 0 / ERROR: 0`），新增 4 条用例：
+  候选认裸调用、跨文件追层、裸调用命中点、不相干 helper 不许洗白（含 `helperApiRelatedOf` 的三条边界）。
+- **判据能红**：把 `helperCallNamesAnyOf` 临时改回严格口径，`testPlatformSiteFollowsBareHelperCall`
+  当场红（`Expect Failed: (gap == false)`），改回即绿。
+- **真实落档复跑**（juCang）：`.lingqu/verify/juCang.json` 的 `platform-api` 证据逐条变化如上；
+  `ratePercent=83 / covered=6` 不变。
+
+---
+
 ## [0.39.161] - 2026-11-28
 
 **R2-PORT-009 补上 `&AppHandle` 版 helper，并把改写扩到 lib.rs 之外的其他 `.rs` 模块。**

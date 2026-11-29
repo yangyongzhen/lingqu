@@ -865,6 +865,27 @@ public func helperCallNamesOf(src: String, fnName: String): ArrayList<String> {
 }
 
 /**
+ * 追层判据的候选：**路径限定 ∪ 裸调用**（0.39.162）。
+ *
+ * 为什么不能只用严格口径（`helperCallNamesIn`）：0.39.161 把 `save_article` / `load_article`
+ * 改成裸调用 `resolve_app_data_dir_handle(&app)`，而严格口径只认 `foo::bar(`，候选直接为空 ⇒
+ * 降级明明落在 `lib.rs` 的鸿蒙分支里，platform-api 仍判 fail（juCang 2026-11-29 实测）。
+ *
+ * 噪声靠两件事压：方法调用（`.foo(`）与关键字本来就被宽松口径排除；真正决定"算不算 helper"
+ * 的是**工程里有没有同名 `fn` 定义**（取数层 `fillHelperSrcs` 只收真实定义）。
+ * 路径限定那份排在前面——顺序即优先级，证据也按它先说。
+ */
+public func helperCallNamesAnyOf(src: String, fnName: String): ArrayList<String> {
+    let out = helperCallNamesOf(src, fnName)
+    for (nm in helperCallNamesOfLoose(src, fnName)) {
+        if (!out.contains(nm)) {
+            out.add(nm)
+        }
+    }
+    return out
+}
+
+/**
  * 同 `judgePlatformSite`，但**允许沿命中函数体里的路径限定调用追一层 helper**（0.39.129）。
  *
  * 为什么：EcoPaste `app_data_dir` 的现场（2026-11-19）——命令层 `storage.rs` 调的是工程自己的
@@ -889,18 +910,51 @@ public let HELPER_TRACE_DEPTH: Int64 = 2
  * @return `""` = 链上没有落地的鸿蒙实现；否则给一句**说清链条**的证据（人能顺着复核）
  */
 func helperChainLandedOf(src: String, fnName: String, helperSrcs: HashMap<String, String>,
-    maxDepth: Int64): String {
+    maxDepth: Int64, apiName: String): String {
     let seen = ArrayList<String>()
-    return helperChainLandedFrom(src, fnName, helperSrcs, maxDepth, 0, seen, "")
+    return helperChainLandedFrom(src, fnName, helperSrcs, maxDepth, 0, seen, "", apiName)
+}
+
+/**
+ * 这个 helper 跟被测的那处平台 API **有关系**吗（0.39.162）。
+ *
+ * 为什么必须问：`run()` 里既有 `tauri_plugin_opener::init()`（真缺口），又有裸调的
+ * `resolve_app_data_dir(app)`（落地了）。放宽到裸调用之后，追层会把**不相干**的 helper 算成
+ * 这处 API 的降级 ⇒ 假绿（juCang 实测：`tauri_plugin_opener` 被写成"有落地的鸿蒙分支"）。
+ *
+ * 判据只认两条之一：① helper **名字**里含 API 符号（`resolve_app_data_dir_handle` ⊃ `app_data_dir`）；
+ * ② helper **自己的函数体**里出现这个符号（helper 换了名字但确实在包这处 API）。
+ * 注意只能用函数体，**不能用整份文件**——同一个 `lib.rs` 里什么调用都有，用它判等于没判。
+ *
+ * `apiName` 为空（没有平台 API 上下文）时不过滤，保持旧口径；带空格的名字不是符号，一律算"判不了"⇒ 不算相关。
+ */
+public func helperApiRelatedOf(helperName: String, helperSrc: String, apiName: String): Bool {
+    if (apiName == "") {
+        return true
+    }
+    if (apiName.indexOf(" ").isSome()) {
+        return false
+    }
+    if (helperName.indexOf(apiName).isSome()) {
+        return true
+    }
+    for (im in fnImplsOf(helperSrc, helperName)) {
+        if (im.body.indexOf(apiName).isSome()) {
+            return true
+        }
+    }
+    return false
 }
 
 func helperChainLandedFrom(src: String, fnName: String, helperSrcs: HashMap<String, String>,
-    maxDepth: Int64, depth: Int64, seen: ArrayList<String>, chain: String): String {
+    maxDepth: Int64, depth: Int64, seen: ArrayList<String>, chain: String,
+    apiName: String): String {
     if (depth >= maxDepth) {
         return ""
     }
-    // 第一层沿用 0.39.129 的严格口径（路径限定），第二层起用宽松口径：helper 体内多为裸调用
-    var cand = helperCallNamesOf(src, fnName)
+    // 第一层：路径限定 ∪ 裸调用（0.39.162 起；裸调用是 0.39.161 改写后的真实形态）。
+    // 第二层起只用宽松口径——越深越要靠"工程内有同名 fn 定义"来兜底。
+    var cand = helperCallNamesAnyOf(src, fnName)
     if (chain != "") {
         cand = helperCallNamesOfLoose(src, fnName)
     }
@@ -910,6 +964,10 @@ func helperChainLandedFrom(src: String, fnName: String, helperSrcs: HashMap<Stri
         }
         match (helperSrcs.get(h)) {
             case Some(hsrc) =>
+                // 不相干的 helper 不算这处 API 的降级（否则 `run` 里任何一处落地都会洗白别的缺口）
+                if (!helperApiRelatedOf(h, hsrc, apiName)) {
+                    continue
+                }
                 seen.add(h)
                 var label = "${h}()"
                 if (chain != "") {
@@ -924,7 +982,7 @@ func helperChainLandedFrom(src: String, fnName: String, helperSrcs: HashMap<Stri
                     }
                 }
                 let deeper = helperChainLandedFrom(hsrc, h, helperSrcs, maxDepth, depth + 1,
-                    seen, label)
+                    seen, label, apiName)
                 if (deeper != "") {
                     return deeper
                 }
@@ -935,6 +993,18 @@ func helperChainLandedFrom(src: String, fnName: String, helperSrcs: HashMap<Stri
 }
 
 public func judgePlatformSiteWith(src: String, lineNo: Int64, helperSrcs: HashMap<String, String>): (Bool, String) {
+    return judgePlatformSiteForApi(src, lineNo, helperSrcs, "")
+}
+
+/**
+ * 同上，但带上**这处命中属于哪个平台 API**（0.39.162）。
+ *
+ * `apiName` 非空时，追层只认与它相关的 helper（名字或函数体里含该符号）——否则同一个函数里
+ * "另一处 API 已落地"会把这一处洗白（juCang `run()`：`tauri_plugin_opener` 被 `app_data_dir`
+ * 的 helper 顺带算成落地）。
+ */
+public func judgePlatformSiteForApi(src: String, lineNo: Int64, helperSrcs: HashMap<String, String>,
+    apiName: String): (Bool, String) {
     let fnName = enclosingFnOf(src, lineNo)
     if (fnName == "") {
         return (true, "找不到命中行所属函数，无法判定降级落没落地")
@@ -953,12 +1023,18 @@ public func judgePlatformSiteWith(src: String, lineNo: Int64, helperSrcs: HashMa
     }
     // 0.39.129 追一层；0.39.131 扩到两层（EcoPaste 现场：app_data_dir → bootstrap_dir）
     var tried = ArrayList<String>()
-    for (h in helperCallNamesOf(src, fnName)) {
+    for (h in helperCallNamesAnyOf(src, fnName)) {
         if (h != fnName && helperSrcs.contains(h)) {
-            tried.add(h)
+            match (helperSrcs.get(h)) {
+                case Some(hsrc) =>
+                    if (helperApiRelatedOf(h, hsrc, apiName)) {
+                        tried.add(h)
+                    }
+                case None => ()
+            }
         }
     }
-    let chain = helperChainLandedOf(src, fnName, helperSrcs, HELPER_TRACE_DEPTH)
+    let chain = helperChainLandedOf(src, fnName, helperSrcs, HELPER_TRACE_DEPTH, apiName)
     if (chain != "") {
         return (false, "用在 `${fnName}` 里，${chain}")
     }
@@ -991,6 +1067,12 @@ public func judgePlatformSite(src: String, lineNo: Int64): (Bool, String) {
  * 同 `commandImplLanded`，但允许沿函数体里的路径限定调用追一层 helper（0.39.129，判据同 judgePlatformSiteWith）。
  */
 public func commandImplLandedWith(src: String, fnName: String, helperSrcs: HashMap<String, String>): Bool {
+    return commandImplLandedForApi(src, fnName, helperSrcs, "")
+}
+
+/** 同 `commandImplLandedWith`，但带上这处命中属于哪个平台 API（0.39.162，判据同 judgePlatformSiteForApi） */
+public func commandImplLandedForApi(src: String, fnName: String,
+    helperSrcs: HashMap<String, String>, apiName: String): Bool {
     if (fnName == "") {
         return false
     }
@@ -1002,7 +1084,7 @@ public func commandImplLandedWith(src: String, fnName: String, helperSrcs: HashM
             return true
         }
     }
-    return helperChainLandedOf(src, fnName, helperSrcs, HELPER_TRACE_DEPTH) != ""
+    return helperChainLandedOf(src, fnName, helperSrcs, HELPER_TRACE_DEPTH, apiName) != ""
 }
 
 public func commandImplLanded(src: String, fnName: String): Bool {

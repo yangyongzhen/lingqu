@@ -71,8 +71,13 @@ public func platformLandedNoteOf(judged: Int64, landed: Int64, nonRs: Int64, gap
  *
  * `helperSrcs` 由调用方在**命令层**填好（追两层），这样 `app_data_dir` 这类"功能落在 helper 里"
  * 的形态才判得出来（0.39.129/0.39.131 那套追层逻辑）。
+ *
+ * 0.39.162：命中点自己的 helper 也要补进表里，而且要**跨文件**找定义——
+ * juCang 现场 `cache.rs:77` 调 `crate::resolve_app_data_dir_handle(app)`、定义在 `lib.rs`，
+ * 表里没有 ⇒ 已经落地的降级被判 fail（§4-157 同族：观测缺陷当功能缺陷）。
  */
-func platformLandedOf(name: String, projName: String, projPath: String, helperSrcs: HashMap<String, String>): (Bool, String, Int64) {
+func platformLandedOf(name: String, projName: String, projPath: String,
+    helperSrcs: HashMap<String, String>, rsContents: ArrayList<String>): (Bool, String, Int64) {
     let platArr = scanPlatformItemsOf(projName, projPath)
     var item = JsonObject()
     match (platArr.kind()) {
@@ -110,7 +115,11 @@ func platformLandedOf(name: String, projName: String, projPath: String, helperSr
                             let src = readProjectSrc(projPath, file)
                             if (src != "") {
                                 judged += 1
-                                let (gap, why) = judgePlatformSiteWith(src, line, helperSrcs)
+                                // 命中点自己这一层的 helper 候选补进表（跨文件）：命令层那份表
+                                // 是从**命令所在文件**填的，命中点换了文件就追不动（0.39.162）。
+                                fillHelperSrcsDeep(helperCallNamesAnyOf(src, enclosingFnOf(src, line)),
+                                    rsContents, helperSrcs, HELPER_TRACE_DEPTH)
+                                let (gap, why) = judgePlatformSiteForApi(src, line, helperSrcs, name)
                                 if (!gap) {
                                     landed += 1
                                 } else if (gapNote == "") {
@@ -502,7 +511,7 @@ func fillHelperSrcs(names: ArrayList<String>, contents: ArrayList<String>,
  * 只填一层时，`cmd → app_data_dir → bootstrap_dir` 这种链上的第二层查不到 ⇒ 判据就算想追也追不动
  * （0.39.131，EcoPaste 实测：`bootstrap_dir` 的鸿蒙分支明明存在，却被判成"都没落地"）。
  */
-func fillHelperSrcsDeep(names: ArrayList<String>, contents: ArrayList<String>,
+public func fillHelperSrcsDeep(names: ArrayList<String>, contents: ArrayList<String>,
     resolved: HashMap<String, String>, maxDepth: Int64): Unit {
     var frontier = names
     var depth: Int64 = 0
@@ -644,9 +653,10 @@ func scanSurfaceOf(scan: JsonValue, projName: String,
                             let src = readProjectSrc(projPath, siteFileOf(firstArrayItemOf(v, "sites")))
                             if (src != "") {
                                 f.degradedApi = firstApiHitIn(src, nm, apiNames)
-                                fillHelperSrcsDeep(helperCallNamesOf(src, nm), rsContents, helperSrcs,
+                                fillHelperSrcsDeep(helperCallNamesAnyOf(src, nm), rsContents, helperSrcs,
                                     HELPER_TRACE_DEPTH)
-                                f.fallbackLanded = commandImplLandedWith(src, nm, helperSrcs)
+                                f.fallbackLanded = commandImplLandedForApi(src, nm, helperSrcs,
+                                    f.degradedApi)
                                 // 桥命令必须**两侧都在**：Rust 调了 call_arkts("x")，ArkTS 得有 case "x"。
                                 // 只写半边时 cargo 照样 exit=0，真机点了没反应（§4-162）。
                                 let bv = bridgeTwoSidedOf(src, arktsDispatch, nm)
@@ -731,9 +741,9 @@ func scanSurfaceOf(scan: JsonValue, projName: String,
                 let (gap, why) = if (isFrontend) {
                     judgeFrontendSite(src, siteLineOf(p.site))
                 } else {
-                    fillHelperSrcsDeep(helperCallNamesOf(src, enclosingFnOf(src, siteLineOf(p.site))),
+                    fillHelperSrcsDeep(helperCallNamesAnyOf(src, enclosingFnOf(src, siteLineOf(p.site))),
                         rsContents, helperSrcs, HELPER_TRACE_DEPTH)
-                    judgePlatformSiteWith(src, siteLineOf(p.site), helperSrcs)
+                    judgePlatformSiteForApi(src, siteLineOf(p.site), helperSrcs, p.name)
                 }
                 p.fallbackLanded = !gap
                 p.note = why
@@ -753,7 +763,7 @@ func scanSurfaceOf(scan: JsonValue, projName: String,
     // 命令层的结论保留在 note 里当补充（两套证据都要能看到）。
     for (p in platforms) {
         let cmdNote = p.note
-        let (sok, snote, judged) = platformLandedOf(p.name, projName, projPath, helperSrcs)
+        let (sok, snote, judged) = platformLandedOf(p.name, projName, projPath, helperSrcs, rsContents)
         if (judged <= 0) {
             continue
         }
