@@ -111,6 +111,52 @@ public func testDesktopGtkChainMarkedUnavailable(): Unit {
 }
 
 @Test
+public func testDialogPluginAndRfdPointToTargetSection(): Unit {
+    // 0.39.164（HuLa 2026-12-01 实测）：tauri/tao/wry 全都 patch 到 fork 了，
+    // 交叉编译仍死在 glib-sys/gobject-sys —— 真因是 `rfd ← tauri-plugin-dialog ← hula`
+    // （`cargo tree -i glib-sys` 反查所得）。旧判据把插件判成"可用"（无建议），
+    // 于是 agent 只会重复 patch tauri，白烧轮次。
+    let patched = HashSet<String>()
+    let dlg = DepItem("tauri-plugin-dialog", "2.7.1")
+    applyRule(dlg, patched)
+    @Assert(dlg.verdict, D_NO)
+    @Assert(dlg.rule, "R2-DEPS-016")
+    // 建议必须是可照做的两步：目标段排除 + Rust 侧同 cfg 门控
+    @Expect(dlg.alternative.contains("target.'cfg(not(target_env = \"ohos\"))'.dependencies"), true)
+    @Expect(dlg.alternative.contains("tauri_plugin_dialog::init()"), true)
+
+    // rfd 的替代也要点名"排除引入它的插件"，不再只说"降级为应用内目录树"
+    let rfd = DepItem("rfd", "0.16.0")
+    applyRule(rfd, patched)
+    @Assert(rfd.rule, "R2-DEPS-011")
+    @Expect(rfd.alternative.contains("tauri-plugin-dialog"), true)
+
+    // GTK 链必须把两种成因都写出来，并给反查命令（不许一律归给 wry/tao）
+    let glib = DepItem("glib-sys", "0.18.1")
+    applyRule(glib, patched)
+    @Assert(glib.rule, "R2-DEPS-012")
+    @Expect(glib.alternative.contains("cargo tree -i glib-sys"), true)
+    @Expect(glib.alternative.contains("R2-DEPS-016"), true)
+    @Expect(glib.alternative.contains("wry"), true)
+    // 音频族（HuLa 实测：GTK 排掉后紧接着是它）：cpal/alsa 系与相关插件同一条处置
+    for (n in ["cpal", "alsa", "alsa-sys", "rodio", "tauri-plugin-mic-recorder"]) {
+        let a = DepItem(n, "0.15.3")
+        applyRule(a, patched)
+        @Assert(a.verdict, D_NO)
+        @Assert(a.rule, "R2-DEPS-017")
+        @Expect(a.alternative.contains("target.'cfg(not(target_env = \"ohos\"))'.dependencies"), true)
+    }
+    // Wayland/X11 图形后端族（HuLa 实测：前两族之后紧接着是它）
+    for (n in ["screenshots", "libwayshot", "wayland-backend", "wayland-client"]) {
+        let w = DepItem(n, "0.8.10")
+        applyRule(w, patched)
+        @Assert(w.verdict, D_NO)
+        @Assert(w.rule, "R2-DEPS-018")
+        @Expect(w.alternative.contains("target.'cfg(not(target_env = \"ohos\"))'.dependencies"), true)
+    }
+}
+
+@Test
 public func testPatchedCratesOutsidePatchSectionIgnored(): Unit {
     // 回归：非 patch 段的同名 crate 不能算"已处置"
     let toml = """

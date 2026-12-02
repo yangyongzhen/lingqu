@@ -1176,6 +1176,90 @@ public func testUnrelatedHelperDoesNotWhitenOtherApi(): Unit {
     @Expect(whyData.contains("resolve_app_data_dir"), true)
 }
 
+/** EcoPaste 命令层形态：命中点在 `get_storage_usage` 里，调工程自己的 `app_data_dir` */
+let ECOPASE_STORAGE_SRC = "fn get_storage_usage(app: &tauri::AppHandle) -> Result<u64, String> {\n" +
+    "    let total_bytes = dir_size(&crate::core::paths::app_data_dir(app)?)?;\n" +
+    "    Ok(total_bytes)\n" +
+    "}\n"
+
+/**
+ * `core/paths.rs` 的形态（2026-11-19 真机白屏那轮的修法，逐字来自现场）：
+ * `app_data_dir()` 是**平台中立**的，鸿蒙分支写在它再下一层的 `bootstrap_dir()` 里，
+ * 而那个函数体里出现的是**另一个** API 名（`app_local_data_dir`）。
+ */
+let ECOPASE_PATHS_SRC = "pub fn app_data_dir(app: &AppHandle) -> Result<PathBuf> {\n" +
+    "    let bootstrap = bootstrap_dir(app)?;\n" +
+    "    let default = default_data_dir(app)?;\n" +
+    "    storage_location_of(app, bootstrap, default)\n" +
+    "}\n" +
+    "pub fn default_data_dir(app: &AppHandle) -> Result<PathBuf> {\n" +
+    "    bootstrap_dir(app)\n" +
+    "}\n" +
+    "pub fn bootstrap_dir(app: &AppHandle) -> Result<PathBuf> {\n" +
+    "    #[cfg(target_env = \"ohos\")]\n" +
+    "    {\n" +
+    "        let _ = app;\n" +
+    "        return Ok(PathBuf::from(\"/data/storage/el2/base/files\"));\n" +
+    "    }\n" +
+    "    #[cfg(not(target_env = \"ohos\"))]\n" +
+    "    {\n" +
+    "        let dir = app.path().app_local_data_dir().context(\"x\")?;\n" +
+    "        Ok(dir)\n" +
+    "    }\n" +
+    "}\n"
+
+/*
+ * 0.39.163 的复现：**相关性护栏只在第一跳把关**。
+ *
+ * 0.39.162 的护栏（`helperApiRelatedOf`）要求 helper「名字或自己的函数体里含这个 API 符号」，
+ * 本身是对的——它治的是 `run()` 里兄弟调用互相洗白。但它被**无差别地用在每一跳**上，
+ * 于是 EcoPaste 这条合法链路被它判死（2026-12-01 复跑实测：`app_data_dir` 10 处里 8 处"没落地"）：
+ *
+ *   get_storage_usage → app_data_dir() → bootstrap_dir()   ← 鸿蒙分支在这里，但体里写的是 app_local_data_dir
+ *
+ * 第二跳起，链已经由第一跳锚定在这个 API 上了，再要求"它调的 helper 也得写着 API 名"就是自造假红
+ * （§4-157 同族：观测缺陷当功能缺陷）。
+ */
+@Test
+public func testSecondHopHelperMayUseSiblingApi(): Unit {
+    var table = HashMap<String, String>()
+    let files = ArrayList<String>()
+    files.add(ECOPASE_STORAGE_SRC)
+    files.add(ECOPASE_PATHS_SRC)
+    fillHelperSrcsDeep(helperCallNamesAnyOf(ECOPASE_STORAGE_SRC, "get_storage_usage"), files, table,
+        HELPER_TRACE_DEPTH)
+    // 取数层必须把第二跳的 bootstrap_dir 也收进表，否则判据追不到它
+    @Expect(table.contains("app_data_dir"), true)
+    @Expect(table.contains("bootstrap_dir"), true)
+    // 第一跳的 app_data_dir 与 API 同名（相关）；第二跳的 bootstrap_dir 用的是兄弟 API 名，仍算这条链
+    let (gap, why) = judgePlatformSiteForApi(ECOPASE_STORAGE_SRC, 2, table, "app_data_dir")
+    @Expect(gap, false)
+    @Expect(why.contains("bootstrap_dir"), true)
+}
+
+/*
+ * 同一族的另一半（0.39.163）：命中点就在 **API 自己的包装函数**里（`core/paths.rs` 的 `app_data_dir` 本体）。
+ *
+ * 它自己体内没有 cfg（平台中立），鸿蒙落地在它调的 `bootstrap_dir()` 里，而后者体中出现的是
+ * 兄弟 API 名 `app_local_data_dir` ⇒ 第一跳护栏照样会把它判死。EcoPaste 复跑实测：
+ * 修掉"第二跳"那一半之后，`app_data_dir` 10 处里还剩这 1 处被冤枉。
+ *
+ * 放行条件是"**命中函数自己就叫这个名字**"（`fnName` 含 API 符号），而不是"函数体里出现过它"——
+ * 后者会让 `run()` 里 `tauri_plugin_opener` 被 `app_data_dir` 洗白（见下一条反向用例）。
+ */
+@Test
+public func testHitInsideApiWrapperMayFollowAnyHelper(): Unit {
+    var table = HashMap<String, String>()
+    let files = ArrayList<String>()
+    files.add(ECOPASE_PATHS_SRC)
+    fillHelperSrcsDeep(helperCallNamesAnyOf(ECOPASE_PATHS_SRC, "app_data_dir"), files, table,
+        HELPER_TRACE_DEPTH)
+    // 第 2 行是 `app_data_dir` 体内第一个调用（bootstrap_dir）
+    let (gap, why) = judgePlatformSiteForApi(ECOPASE_PATHS_SRC, 2, table, "app_data_dir")
+    @Expect(gap, false)
+    @Expect(why.contains("bootstrap_dir"), true)
+}
+
 // ===== 0.39.154：设备离线时「未测」不能写成「失败」，也不许丢掉上次真机证据 =====
 
 @Test

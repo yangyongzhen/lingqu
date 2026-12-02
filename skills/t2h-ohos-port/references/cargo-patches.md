@@ -97,12 +97,41 @@ main 已重构为 1.0.0-beta.1（webview 拆成独立插件 crate），而 wry/t
 |---|---|---|
 | tauri 全家桶 / wry / tao / openharmony-ability(-derive) | **需 patch** | 替代：上表 rev |
 | openssl-sys / native-tls | **不可用** | 依赖系统 OpenSSL；TLS 改 rustls + webpki-roots。**症状串**：`Could not find directory of OpenSSL installation` |
-| rfd | **不可用** | 无 OHOS 后端；降级应用内目录树或 ArkTS 桥 |
+| rfd | **不可用** | 无 OHOS 后端；Linux 目标下走 GTK。**处置**：把引入它的插件（`tauri-plugin-dialog`）挪到 `[target.'cfg(not(target_env = "ohos"))'.dependencies]`，`.plugin(...)` 同 cfg 门控；对话框改 ArkTS 桥或登记 limit（`R2-DEPS-016`） |
+| tauri-plugin-dialog | **不可用（鸿蒙排除）** | 依赖 `rfd` ⇒ 拉进整条 GTK 链 ⇒ `glib-sys`/`gobject-sys` build script 报 pkg-config 交叉编译失败。**patch tauri 无效**（HuLa 2026-12-01 实测，tauri/tao/wry 早已 patch 到 fork），必须目标段排除 |
+| cpal / alsa / alsa-sys / rodio / tauri-plugin-mic-recorder | **不可用（鸿蒙排除）** | 同一族的第二个：`alsa-sys ← alsa ← cpal`，鸿蒙无 ALSA，症状与 GTK 那条一模一样（`pkg-config has not been configured …`）。处置同上（`R2-DEPS-017`），音频能力登记平台限制或接 ArkTS |
 | reqwest | 有条件可用 | `default-features=false` + `features=["rustls-tls",...]`（禁 default，会拉进 openssl-sys）。**症状串**：`Could not find directory of OpenSSL installation` / `pkg-config has not been configured to support cross-compilation` + custom build command 是 `openssl-sys` |
 | dirs | 可用（运行期坑） | 编译过；但 OHOS 无 HOME，`data_dir()` 返回 None → 路径改走沙箱（见 SKILL.md 第 5 步） |
 | napi-ohos / napi-derive-ohos | 可用 | OHOS 专用桥接 |
 | 已在 `[patch.*]` 里的 crate | 已处置 | 迁移前后的关键区别，先查这个再判 |
 | 其余 | 默认直编 | 标"待真机验证"，不冒充已验证（serde/chrono/redb/base64/log/toml 等纯 Rust 均实测直编过） |
+
+## 为什么"排除一个又冒出下一个"：三种桌面包写法都命中鸿蒙（2026-12-01 HuLa 实测）
+
+鸿蒙的 `target_os` 是 **`linux`**、`target_env` 是 **`ohos`**。于是下面三种最常见的"桌面/非移动端"写法
+**在鸿蒙上全部为真**，把 Linux 专属原生后端整族拉进交叉编译：
+
+```toml
+[target."cfg(not(any(target_os = \"android\", target_os = \"ios\")))".dependencies]  # 拦不住鸿蒙
+[target."cfg(target_os = \"linux\")".dependencies]                                  # 鸿蒙也进来
+```
+```rust
+#[cfg(desktop)]   // tauri 定义成 not(android/ios) ⇒ 鸿蒙也命中
+```
+
+实测这条链**一关接一关**（HuLa 一键迁移）：
+`tauri-plugin-dialog → rfd → GTK（glib-sys）` → 排掉后 `tauri-plugin-mic-recorder/rodio → cpal → ALSA（alsa-sys）`
+→ 再排掉后 `screenshots → libwayshot → wayland + nix 0.26`（OHOS 的 libc 缺 `mq_open`/`O_FSYNC`）。
+**逐 crate 修永远追不上**，要按族一次性收口：
+
+| 位置 | 改成 |
+|---|---|
+| `Cargo.toml` 目标段 | `[target.'cfg(not(target_env = "ohos"))'.dependencies]`，或给原段加 `not(target_env = "ohos")` |
+| `Cargo.toml` 非移动端段 | `cfg(all(not(any(target_os="android", target_os="ios")), not(target_env="ohos")))` |
+| Rust 门控 | `#[cfg(all(desktop, not(target_env = "ohos")))]`（`use` 一起门控） |
+| 能力缺失 | 给"平台限制"桩并在 verify 登记 limit；要真能力就接 ArkTS 桥 |
+
+反查命令（每次失败先跑它，别猜）：`cargo tree --target aarch64-unknown-linux-ohos -i <失败的 crate>`。
 
 ## `reqwest` 忘了关默认特性长什么样（2026-11-08 note-gen-2 实测）
 

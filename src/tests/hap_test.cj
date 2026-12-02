@@ -316,3 +316,57 @@ public func testOhpmLauncherOf(): Unit {
     @Assert(ohpmLauncherOf(false, true, true, false), "node")
     @Assert(ohpmLauncherOf(false, false, false, false), "")
 }
+
+/*
+ * 0.39.163：Windows 没开开发者模式时，ohpm 建符号链接会被拒（EPERM），
+ * 而旧代码只把退出码写成 `built=false / errorCount=0`，真因一个字都没有。
+ * 现场原文取自 HuLa 2026-12-01 的 `.lingqu/hap/HuLa.log`。
+ */
+let OHPM_SYMLINK_ERR = "ohpm ERROR: Run install command failed \n" +
+    "Error: 00625004 SymLink Dir Failed\n" +
+    "Error Message: Link C:\\w\\oh_modules\\.ohpm\\oh_modules\\@ohos\\hamock to C:\\w\\x failed. " +
+    "error: Error: 00613002 Mkdir Error. Error Message: Error while trying to symlink ... " +
+    "code: EPERM, details: EPERM: operation not permitted, symlink 'C:\\w\\a' -> 'C:\\w\\b'..\n"
+
+@Test
+public func testOhpmInstallFallsBackToNoLink(): Unit {
+    // 默认：`--all`（安装全部模块依赖），不带 --no-link
+    let base = ohpmInstallArgsOf(false)
+    @Expect(base.size, 2)
+    @Assert(base[1], "--all")
+    // Windows 无开发者模式：用复制代替符号链接
+    let copy = ohpmInstallArgsOf(true)
+    @Expect(copy.size, 3)
+    @Assert(copy[2], "--no-link")
+    // 认得出"符号链接被拒"这一类，才敢自动重试
+    @Expect(symlinkDeniedOf(OHPM_SYMLINK_ERR), true)
+    @Expect(symlinkDeniedOf("ohpm ERROR: 00625003 Network Error"), false)
+    @Expect(symlinkDeniedOf(""), false)
+    // 反向：普通联网失败不该被判成 symlink（否则会白跑一遍 --no-link）
+    @Expect(symlinkDeniedOf("Error: network unreachable"), false)
+}
+
+@Test
+public func testOhpmFailureReasonPicksActionableLine(): Unit {
+    // 必须挑到 EPERM/symlink 那一行，而不是泛泛的 "Run install command failed"
+    let why = ohpmFailureReasonOf(OHPM_SYMLINK_ERR, "", false)
+    @Expect(why.indexOf("EPERM").isSome(), true)
+    @Expect(why.indexOf("permitted").isSome(), true)
+    // 用过 --no-link 仍失败时要标出来，否则人会以为是第一次就挂了
+    let why2 = ohpmFailureReasonOf(OHPM_SYMLINK_ERR, "", true)
+    @Expect(why2.indexOf("--no-link").isSome(), true)
+    // 没有 symlink 线索时退回 ERROR 行
+    let why3 = ohpmFailureReasonOf("ohpm ERROR: 00625003 Network Error\n", "", false)
+    @Expect(why3.indexOf("Network Error").isSome(), true)
+    @Expect(why3.indexOf("--no-link").isSome(), false)
+    // 完全没有错误行时也得给一句可行动的话（别回空串）
+    let why4 = ohpmFailureReasonOf("", "", false)
+    @Expect(why4.size > 0, true)
+    // 超长行要截断（cyg 现场单行 600+ 字符，整段塞进落档会把原因埋掉）
+    var longLine = "Error: "
+    for (i in 0..400) {
+        longLine += "x"
+    }
+    let why5 = ohpmFailureReasonOf(longLine, "", false)
+    @Expect(why5.size <= 300, true)
+}

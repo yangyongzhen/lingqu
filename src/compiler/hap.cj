@@ -483,3 +483,95 @@ public func ohpmLauncherOf(isWindows: Bool, nodeExists: Bool, cliJsExists: Bool,
     }
     return ""
 }
+
+/**
+ * 纯函数：`ohpm install` 的参数（0.39.163）。
+ *
+ * `--no-link` = **用复制代替符号链接**。Windows 上建 symlink 需要「开发者模式」
+ * （`AllowDevelopmentWithoutDevLicense=1`）或管理员权限，否则 ohpm 必报：
+ *
+ *   00625004 SymLink Dir Failed → EPERM: operation not permitted, symlink …
+ *
+ * 现场（HuLa，2026-12-01）：`t2h:hap` 只看退出码，于是落档写成
+ * `built=false / errorCount=0 / firstError=""`，闸只说「assembleHap 没成功」——
+ * agent 看不到真因，只能自己 `dir /AL`、robocopy 搬目录瞎摸（白烧轮次，D-015）。
+ * 所以失败后按 symlink 特征自动用 `--no-link` 重试一次；复制慢一点、费点盘，
+ * 但不需要任何特权，比"跑不起来"好。
+ */
+public func ohpmInstallArgsOf(noLink: Bool): Array<String> {
+    if (noLink) {
+        return ["install", "--all", "--no-link"]
+    }
+    return ["install", "--all"]
+}
+
+/** 从 ohpm 输出里按优先级挑一行错误：0 = EPERM/无权限，1 = symlink/0062500x，2 = 泛 ERROR 行 */
+func pickOhpmErrLineOf(src: String, tier: Int64): String {
+    for (ln in src.split("\n", -1)) {
+        let t = ln.trimAscii()
+        if (t == "") {
+            continue
+        }
+        if (tier == 0) {
+            // 最指路的一行：`EPERM: operation not permitted, symlink …`
+            if (t.indexOf("EPERM").isSome() || t.indexOf("permitted").isSome()) {
+                return t
+            }
+        } else if (tier == 1) {
+            if (t.indexOf("SymLink").isSome() || t.indexOf("symlink").isSome() ||
+                t.indexOf("0062500").isSome()) {
+                return t
+            }
+        } else if (t.indexOf("ERROR").isSome() || t.indexOf("Error:").isSome()) {
+            return t
+        }
+    }
+    return ""
+}
+
+/** 纯函数：ohpm 的输出是不是"符号链接建不了"这一类（决定要不要用 `--no-link` 重试） */
+public func symlinkDeniedOf(text: String): Bool {
+    if (text.indexOf("EPERM").isSome()) {
+        return true
+    }
+    if (text.indexOf("SymLink Dir Failed").isSome()) {
+        return true
+    }
+    if (text.indexOf("00625004").isSome()) {
+        return true
+    }
+    return text.indexOf("symlink").isSome() && text.indexOf("permitted").isSome()
+}
+
+/**
+ * 纯函数：把 ohpm 失败翻成**一句能行动的原因**（进闸门与 `firstError`）。
+ *
+ * 挑第一条带 `EPERM` / `ERROR` / `Error:` 的行；挑不到就退回前两行。都要截断——
+ * ohpm 的 symlink 报错单行可到 600+ 字符，整段塞进落档会把真正的原因埋掉。
+ */
+public func ohpmFailureReasonOf(errText: String, outText: String, triedNoLink: Bool): String {
+    var src = errText
+    if (src.trimAscii() == "") {
+        src = outText
+    }
+    // 优先挑"EPERM / 无权限"那一行（它才指路），再退回 symlink 行，最后才退回泛泛的 ERROR 行
+    var picked = pickOhpmErrLineOf(src, 0)
+    if (picked == "") {
+        picked = pickOhpmErrLineOf(src, 1)
+    }
+    if (picked == "") {
+        picked = pickOhpmErrLineOf(src, 2)
+    }
+    if (picked == "") {
+        picked = firstLines(src, 2).trimAscii()
+    }
+    if (picked.size > 240) {
+        picked = picked[0..240] + "…"
+    }
+    if (picked == "") {
+        picked = "ohpm 没有输出错误行（看 .lingqu/hap/<工程>.log 的 [ohpm install] 段）"
+    } else if (triedNoLink && symlinkDeniedOf(src)) {
+        picked = "（已用 --no-link 重试仍未过）" + picked
+    }
+    return picked
+}

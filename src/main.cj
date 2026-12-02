@@ -3068,6 +3068,7 @@ public class HapCommand <: CommandHandler {
 
         var phaseLog = ""
         var errMsg = ""
+        var ohpmErr = ""
         let autoInstall = argBool(args, "autoInstall", true)
         var installedDeps = false
         if (!exists(Path("${ohosDir}/oh_modules"))) {
@@ -3084,16 +3085,40 @@ public class HapCommand <: CommandHandler {
             if (launcher == "") {
                 errMsg = "缺 ohpm：既没有 ${ohpmCli} 也没有 ${ohpm}（DevEco 装全了吗）"
             } else {
+                var code: Int64 = -1
+                var outText = ""
+                var errText = ""
+                var noLink = false
+                var pass: Int64 = 0
                 try {
-                    let (code, out, errOut) = if (launcher == "node") {
-                        executeWithOutput(node, [ohpmCli, "install", "--all"], workingDirectory: Path(ohosDir))
-                    } else {
-                        executeWithOutput(ohpm, ["install", "--all"], workingDirectory: Path(ohosDir))
+                    while (pass < 2) {
+                        let argv = ArrayList<String>()
+                        if (launcher == "node") {
+                            argv.add(ohpmCli)
+                        }
+                        for (a in ohpmInstallArgsOf(noLink)) {
+                            argv.add(a)
+                        }
+                        let tag = if (noLink) { " --no-link" } else { "" }
+                        let (c, o, e) = executeWithOutput(if (launcher == "node") { node } else { ohpm },
+                            argv.toArray(), workingDirectory: Path(ohosDir))
+                        code = c
+                        outText = lenientUtf8(o)
+                        errText = lenientUtf8(e)
+                        phaseLog += "[ohpm install/${launcher}${tag}] exit=${code}\n${outText}\n${errText}\n"
+                        pass += 1
+                        if (code == 0 || noLink || !symlinkDeniedOf(outText + " " + errText)) {
+                            break
+                        }
+                        // Windows 没开开发者模式时 ohpm 建不了 symlink（EPERM）⇒ 用复制重试一次。
+                        // 别在这里提前 return：重试成功就该继续装配（HuLa 2026-12-01 实测）
+                        phaseLog += "[ohpm install] 命中 symlink EPERM，改用 --no-link（复制）重试\n"
+                        noLink = true
                     }
-                    phaseLog += "[ohpm install/${launcher}] exit=${code}\n" + lenientUtf8(out) + "\n" + lenientUtf8(errOut) + "\n"
                     installedDeps = code == 0
                     if (code != 0) {
-                        errMsg = "ohpm install 失败（exit=${code}）：${firstLines(lenientUtf8(errOut), 3)}"
+                        ohpmErr = ohpmFailureReasonOf(errText, outText, noLink)
+                        errMsg = "ohpm install 失败（exit=${code}）：${ohpmErr}"
                     }
                 } catch (e: Exception) {
                     errMsg = "ohpm install 起不来（launcher=${launcher}）：${e}"
@@ -3242,6 +3267,14 @@ public class HapCommand <: CommandHandler {
             gateReports.add(hintRep)
             phaseLog += "[sign-hint] ${signHint}\n"
         }
+        // ohpm 依赖安装失败必须进闸门：否则落档只剩「assembleHap 没成功」，agent 看不到真因
+        // （HuLa 2026-12-01：Windows 没开开发者模式，ohpm 建 symlink 报 EPERM，却被写成
+        //   `errorCount=0 / firstError=""`，只能瞎摸）
+        if (ohpmErr != "") {
+            let depRep = GateReport()
+            depRep.fail("HAP 闸（依赖安装）：ohpm install 失败 —— ${ohpmErr}")
+            gateReports.add(depRep)
+        }
         // 预检的提示也要进闸门：没拦下（材料缺文件）不代表没问题，得让人看见
         if (pre.reason != "" && !pre.block) {
             let preRep = GateReport()
@@ -3271,7 +3304,8 @@ public class HapCommand <: CommandHandler {
             root.put("ohosDir", JsonString(ohosDir))
             root.put("built", JsonBool(hv.built))
             root.put("errorCount", JsonInt(hv.errorCount))
-            root.put("firstError", JsonString(hv.firstError))
+            root.put("firstError", JsonString(if (hv.firstError != "") { hv.firstError } else { ohpmErr }))
+            root.put("ohpmError", JsonString(ohpmErr))
             root.put("signed", JsonBool(exists(Path(signedPath))))
             root.put("hapPath", JsonString(hapPath))
             root.put("hapBytes", JsonInt(hapBytes))
@@ -3296,7 +3330,8 @@ public class HapCommand <: CommandHandler {
         res.put("ohosDir", JsonString(ohosDir))
         res.put("built", JsonBool(hv.built))
         res.put("errorCount", JsonInt(hv.errorCount))
-        res.put("firstError", JsonString(hv.firstError))
+        res.put("firstError", JsonString(if (hv.firstError != "") { hv.firstError } else { ohpmErr }))
+        res.put("ohpmError", JsonString(ohpmErr))
         res.put("hapPath", JsonString(hapPath))
         res.put("hapBytes", JsonInt(hapBytes))
         res.put("signed", JsonBool(exists(Path(signedPath))))

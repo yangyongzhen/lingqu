@@ -211,15 +211,22 @@ public func mergeGates(reports: ArrayList<GateReport>): GateReport {
 public func checkAssetFingerprintGate(staleCount: Int64, missingCount: Int64, embeddedCount: Int64): GateReport {
     let rep = GateReport()
     if (embeddedCount == 0) {
-        // `.so` 里压根没扫到前端资源：可能是 frontendDist 没配、或产的是纯 Rust 库
-        rep.fail("前端指纹闸：`.so` 里没有内嵌前端资源（frontendDist 配了吗？流水线顺序对吗？）")
+        // `.so` 里压根没扫到前端资源：可能是 frontendDist 没配、或产的是纯 Rust 库。
+        // 0.39.165：这里**必须给出可照做的命令**——旧文案只反问「frontendDist 配了吗？顺序对吗？」，
+        // agent 与人都拿不到"该怎么重嵌"（2026-12-01 用户当场质问：这条经验任务书里没有）。
+        rep.fail("前端指纹闸：`.so` 里没有内嵌前端资源。处置顺序（少一步都不会重嵌）：" +
+            "① 先跑前端构建（`pnpm build` / `npm run build`，产物要落进 `tauri.conf.json` 的 `frontendDist`）；" +
+            "② `touch src-tauri/tauri.conf.json` 触发 tauri 的 build script 重跑（只改 `lib.rs` 不会重嵌前端）；" +
+            "③ 重跑 `lingqu-cli build --path .`。工程若本就没有前端（纯 Rust 库）则本项不适用")
         return rep
     }
     if (staleCount > 0) {
-        rep.fail("前端指纹闸：`.so` 内嵌的 ${staleCount} 个前端产物在 dist/ 里已不存在——改了前端没重编 .so，真机会跑旧前端")
+        rep.fail("前端指纹闸：`.so` 内嵌的 ${staleCount} 个前端产物在 dist/ 里已不存在——改了前端没重编 .so，真机会跑旧前端。" +
+            "处置：`pnpm build` → `touch src-tauri/tauri.conf.json` → 重跑 build")
     }
     if (missingCount > 0) {
-        rep.fail("前端指纹闸：dist/ 里 ${missingCount} 个新产物没进 .so——.so 是旧的，必须重编")
+        rep.fail("前端指纹闸：dist/ 里 ${missingCount} 个新产物没进 .so——.so 是旧的，必须重编。" +
+            "处置：`touch src-tauri/tauri.conf.json`（触发重嵌）→ 重跑 build")
     }
     return rep
 }

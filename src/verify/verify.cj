@@ -964,8 +964,15 @@ func helperChainLandedFrom(src: String, fnName: String, helperSrcs: HashMap<Stri
         }
         match (helperSrcs.get(h)) {
             case Some(hsrc) =>
-                // 不相干的 helper 不算这处 API 的降级（否则 `run` 里任何一处落地都会洗白别的缺口）
-                if (!helperApiRelatedOf(h, hsrc, apiName)) {
+                // 守卫有两条放行口（都不放过 juCang `run()` 那个假绿）：
+                //  ① 第二跳起（`chain != ""`）：链已由第一跳锚定，再按 API 名筛会判死 EcoPaste
+                //     的 `app_data_dir → bootstrap_dir`（后者体里是兄弟 API 名）；
+                //  ② 命中函数**自己就叫这个名字**（`fnName` 含 API 符号，如 `paths.rs` 里的
+                //     `app_data_dir` 本体）：它调的当然都是自己的落地路径（0.39.163 复跑实测：
+                //     这一处曾被判"没有落地的鸿蒙实现"，而它的鸿蒙分支就在 `bootstrap_dir` 里）。
+                //  `run()` 不满足②：函数名不含 `tauri_plugin_opener`，护栏照旧生效。
+                let selfWrapper = apiName != "" && fnName.indexOf(apiName).isSome()
+                if (chain == "" && !selfWrapper && !helperApiRelatedOf(h, hsrc, apiName)) {
                     continue
                 }
                 seen.add(h)

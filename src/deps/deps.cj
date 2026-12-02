@@ -315,8 +315,38 @@ public func applyRule(item: DepItem, patched: HashSet<String>): Unit {
     }
     if (name == "rfd") {
         item.decide(D_NO, "R2-DEPS-011",
-            "rfd 无 OHOS 后端（原生文件对话框能力位缺失，habit-tree「可优化事项」登记为平台限制）",
-            "降级为应用内目录树选择；或经 ArkTS 桥接系统能力（R4-004）")
+            "rfd 无 OHOS 后端（原生文件对话框能力位缺失，habit-tree「可优化事项」登记为平台限制）；" +
+            "Linux 目标下它走 GTK，而鸿蒙的 target_os 也是 linux ⇒ 会把整条 GTK 链拖进交叉编译",
+            "把引入它的插件按目标段排除（EcoPaste 2026-11-21 已验证）：" +
+            "[target.'cfg(not(target_env = \"ohos\"))'.dependencies] tauri-plugin-dialog = \"2\"；" +
+            "对话框能力改经 ArkTS 桥接系统 DocumentViewPicker（dbx 的 crate::dialog 抽象层）")
+        return
+    }
+    // 2a) 文件对话框插件：**它不是"可用"，而是"鸿蒙下必须排除"**（0.39.164，HuLa 实测）
+    // 现场：HuLa 的 tauri/tao/wry 全都 patch 到 fork 了，交叉编译仍死在
+    //   glib-sys / gobject-sys 的 build script；`cargo tree -i glib-sys --target aarch64-unknown-linux-ohos`
+    //   反查才发现上游是 `rfd ← tauri-plugin-dialog ← hula`，与 wry/tao 无关。
+    // 旧判据把它判成"可用"（无建议）⇒ agent 只会重复 patch tauri，白烧轮次（§4-130 同族）。
+    if (name == "tauri-plugin-dialog") {
+        item.decide(D_NO, "R2-DEPS-016",
+            "插件本身无 OHOS 后端：它依赖 rfd，Linux 目标下 rfd 走 GTK，而鸿蒙 target_os 也是 linux ⇒ " +
+            "glib-sys/gobject-sys 的 build script 报 `pkg-config has not been configured to support cross-compilation`（HuLa 2026-12-01 实测，exit=101）",
+            "把本插件移出 [dependencies]、放进 [target.'cfg(not(target_env = \"ohos\"))'.dependencies]；" +
+            "同时把 lib.rs 的 .plugin(tauri_plugin_dialog::init()) 用同一 cfg 门控；" +
+            "对话框改走 ArkTS DocumentViewPicker 桥（dbx crate::dialog），做不到就登记平台限制")
+        return
+    }
+    // 2a2) Linux 音频后端这一族（0.39.164，HuLa 实测 R2-DEPS-016 之后紧接着撞上）：
+    //   `alsa-sys ← alsa ← cpal ← tauri-plugin-mic-recorder` / `rodio`，同一条 pkg-config 交叉编译死法。
+    //   与 GTK 那条同源：**鸿蒙 target_os 也是 linux**，Linux 原生后端全被拉进图。
+    if (name == "cpal" || name == "alsa" || name == "alsa-sys" || name == "rodio" ||
+        name == "tauri-plugin-mic-recorder") {
+        item.decide(D_NO, "R2-DEPS-017",
+            "Linux 音频后端（cpal → alsa-sys，鸿蒙无 ALSA）：`alsa-sys` 的 build script 报 pkg-config 交叉编译失败" +
+            "（HuLa 2026-12-01 实测：GTK 链排除后紧接着就是它）",
+            "把引入它的插件/库按目标段排除：[target.'cfg(not(target_env = \"ohos\"))'.dependencies]" +
+            "（tauri-plugin-mic-recorder、rodio 等）；代码用 #[cfg(not(target_env = \"ohos\"))] 门控，" +
+            "鸿蒙侧返回\"平台限制\"桩；真要录音/放音得接 ArkTS 音频能力")
         return
     }
     // 2b) 桌面 GTK/glib 链（0.14.0 补，依据 2026-10-30 真实交叉编译失败取证）
@@ -327,7 +357,24 @@ public func applyRule(item: DepItem, patched: HashSet<String>): Unit {
     if (isDesktopGtkCrate(name)) {
         item.decide(D_NO, "R2-DEPS-012",
             "桌面 GTK/glib 依赖链，OHOS 无对应平台库（2026-10-30 实测：未 patch 时交叉编译前 8 个失败点全在这条链上）",
-            "根因在上游：把 wry/tao patch 成 OHOS fork（R2-PORT-006）后这些 crate 根本不会进依赖树；不要试图给它们配 pkg-config")
+            "这条链是**症状**，根因有两种，先用 `cargo tree -i glib-sys --target aarch64-unknown-linux-ohos` 反查上游：" +
+            "① 上游是 wry/tao（未 patch）⇒ 把它们 patch 成 OHOS fork（R2-PORT-006），这些 crate 就不会进依赖树；" +
+            "② 上游是 `rfd` / `tauri-plugin-dialog` / 其它带 GTK 后端的插件 ⇒ patch tauri 没用，必须把那个插件按目标段排除" +
+            "（[target.'cfg(not(target_env = \"ohos\"))'.dependencies]，R2-DEPS-016；HuLa 2026-12-01 实测就是这一支）。" +
+            "两种情况都**不要**试图给它们配 pkg-config")
+        return
+    }
+
+    // 2a3) Wayland/X11 图形后端这一族（0.39.164，HuLa 实测：前两族排掉后紧接着是它）：
+    //   `nix 0.26 ← libwayshot ← screenshots`，nix 在 OHOS 的 libc 上缺 `mq_open`/`O_FSYNC` ⇒ 成片报错。
+    if (name == "screenshots" || name == "libwayshot" || name == "wayland-backend" ||
+        name == "wayland-client" || name == "wayland-protocols") {
+        item.decide(D_NO, "R2-DEPS-018",
+            "Wayland/X11 图形后端（screenshots → libwayshot → wayland + nix）：鸿蒙没有这些显示服务器协议，" +
+            "nix 0.26 在 OHOS 的 libc 上还会缺 `mq_open`/`O_FSYNC`（HuLa 2026-12-01 实测：51 个 E0425）",
+            "把截图/录屏类依赖按目标段排除：[target.'cfg(not(target_env = \"ohos\"))'.dependencies]；" +
+            "代码用 #[cfg(not(target_env = \"ohos\"))] 门控，鸿蒙侧返回\"平台限制\"桩；" +
+            "真截图要走 ArkTS 的窗口/截屏能力（非 Wayland）")
         return
     }
 

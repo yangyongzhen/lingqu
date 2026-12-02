@@ -5,6 +5,160 @@
 
 ---
 
+## [0.39.165] - 2026-12-01
+
+**闸门报「`.so` 里没有内嵌前端资源」时，那条「怎么重嵌」的顺序只写在 `AGENTS.md` §4-195（我们的开发坑清单，
+agent 不读）⇒ cjh 既拿不到、也不会自己想到。本轮把它同时下沉到任务书、闸门文案与技能。**
+
+### 现象（HuLa，2026-12-01 用户当场质问）
+
+交叉编译已经 `exitCode=0`（`libhula_app_lib.so` 18,703,376 B），剩下的唯一红是
+`前端指纹闸：.so 里没有内嵌前端资源（frontendDist 配了吗？流水线顺序对吗？）`。
+真因不是配置错，而是**前端没有被重新编进 `.so`**——正确顺序
+`pnpm build` → `touch src-tauri/tauri.conf.json` → 重跑 build 只存在于 `AGENTS.md` §4-195。
+
+而 agent 侧（D-015）拿到的任务书里没有这一节、技能 `SKILL.md` 也没有、闸门文案只会反问
+「顺序对吗？」⇒ 它照着做只能是猜（§4-130 同族：能力/知识在，说明书没给 = 只能瞎摸）。
+
+### Added
+- `src/autoport.cj`：任务书新增「## 前端资源必须编进 `.so`（只重打 HAP = 真机跑旧界面）」小节——
+  现象、原因（前端由 tauri 的 **build script** 编进 `.so`，只在 `tauri.conf.json`/前端产物变化时重跑）、
+  **三步顺序**、判据（`assetDiff.matched > 0` 且 `missingInSo`/`staleInSo` 为空）、两条死路
+  （手工塞 `rawfile/`、只重打 HAP 不重编 `.so`）。
+- `docs/任务书规范.md` §3 同步新增该小节（含触发条件 `always` 与事故依据）。
+
+### Changed
+- `src/port/gates.cj` 的 `checkAssetFingerprintGate`：三条失败文案都补上**可照做的命令**
+  （`embeddedCount==0` 给完整三步；`stale`/`missing` 各自给触发重嵌的那一步），不再只反问。
+  纯 Rust 库这类不适用场景照旧写明"本项不适用"。
+- `skills/t2h-ohos-port/SKILL.md` 核心认知第 1 条补「重嵌顺序（少一步都不生效）」与判据，
+  让按需读技能的 agent 也能拿到同一条知识。
+
+### 证据
+- `cjpm build` **零警告**；`cjpm test` **697/697**（`FAILED: 0 / ERROR: 0`）。
+- 任务书小节与文档两侧由 `src/tests/directive_spec_test.cj` 钉住（它**读真实
+  `docs/任务书规范.md`** 断言"每个小节都列到了"）——只写小节不登记会红，反之亦然。
+
+### 未验 / 边界
+- HuLa 的前端**没有真的重嵌一遍**（要 `pnpm build` + `touch` + 重编，分钟级），所以
+  `assetDiff` 仍可能是空的；这条小节的**行为验收**（agent 撞到该闸时是否照着三步做）留给下一轮真实迁移。
+- 闸门文案改动只保证"人能读到怎么修"，不保证 agent 一定读闸门输出——真正兜底仍是任务书那节。
+
+---
+
+## [0.39.164] - 2026-12-01
+
+**同一个 `pkg-config has not been configured …` 有两种成因：`wry/tao` 没 patch，或 `rfd ← tauri-plugin-dialog`。
+后者 patch tauri 完全无效——本轮把这条链的**三个族**一次查清并沉淀。**
+
+### 现象（HuLa 一键迁移）
+
+停在「交叉编译」：`exit=101 / 错误 2 / 前端指纹 0 0 0`，日志是
+`failed to run custom build command for glib-sys v0.18.1` + `pkg-config has not been configured to support cross-compilation`。
+可这个工程的 `tauri` / `tao` / `wry` **早就 patch 到 OHOS fork**（`Cargo.lock` 里确实是 git 源）。
+
+### 根因
+
+`cargo tree --target aarch64-unknown-linux-ohos -i glib-sys` 反查：
+
+```
+glib-sys ← atk-sys ← gtk-sys ← rfd 0.16.0 ← tauri-plugin-dialog 2.7.1 ← hula
+```
+
+真凶是**文件对话框插件**把 GTK 拖进来（鸿蒙 `target_os` 也是 `linux`）。而工具把 GTK 链一律归给
+"上游没 patch wry/tao"、`tauri-plugin-dialog` 还判「可用（无建议）」⇒ agent 只会重复劳动（§4-130 族）。
+
+顺着排下去，同一个工程连着撞**三族**，根因是同一件事——`#[cfg(desktop)]`（= `not(android/ios)`）、
+`not(any(android, ios))` 目标段、`cfg(target_os = "linux")` **三种桌面包写法全都命中鸿蒙**：
+
+| 族 | 链 | 症状 |
+|---|---|---|
+| GTK | `tauri-plugin-dialog → rfd → gtk-sys → glib-sys` | `pkg-config has not been configured …` |
+| ALSA | `tauri-plugin-mic-recorder / rodio → cpal → alsa-sys` | 同一条 pkg-config（`alsa-sys`） |
+| Wayland | `screenshots → libwayshot → wayland + nix 0.26` | 51 个 `E0425`（OHOS 的 libc 缺 `mq_open`/`O_FSYNC`） |
+
+### Added
+- `R2-DEPS-016`：`tauri-plugin-dialog` 判**不可用（鸿蒙排除）**，给出"挪进
+  `[target.'cfg(not(target_env = "ohos"))'.dependencies]` + `.plugin(...)` 同 cfg 门控 + ArkTS 桥/limit"三步。
+- `R2-DEPS-017`：音频族（`cpal` / `alsa` / `alsa-sys` / `rodio` / `tauri-plugin-mic-recorder`）同口径。
+- `R2-DEPS-018`：Wayland/X11 截屏族（`screenshots` / `libwayshot` / `wayland-*`）。
+- `R2-DEPS-012`（GTK 链）文案改成**两种成因并列**，并给出 `cargo tree -i glib-sys` 反查命令。
+- 任务书新增「## GTK/glib 依赖链（pkg-config 报错的两种成因）」小节，含"三种桌面包写法都命中鸿蒙"的系统性说明；
+  `docs/任务书规范.md` §3 同步。
+
+### 实测（HuLa，逐步收敛）
+- 单测 **696 → 697/697**（`FAILED: 0 / ERROR: 0`）；业务包 `cjpm build` **零警告**。
+- 排除对话框插件 → 错误 **2 → 1**（GTK 链消失，转成 `alsa-sys`）。
+- 再排除音频族 → 轮到 `nix 0.26` 的 51 个 `E0425`（Wayland 截屏）。
+- 再收紧 `cfg(desktop)` / 非移动端目标段 → 只剩注入代码缺 `PathBuf`（9）、`cfg(mobile)`（4）、`io::Write`（1）。
+- **终局**：`exitCode=0 / errorCount=0`，`libhula_app_lib.so` **18,703,376 B**。
+  剩下唯一的闸是已知顺序问题——`前端指纹闸：.so 里没有内嵌前端资源`
+  （要 `pnpm build` → `touch src-tauri/tauri.conf.json` → 重跑 `t2h:build`，§4-195），本轮未再跑。
+
+
+
+## [0.39.163] - 2026-12-01
+
+**两件事：`platform-api` 不再把"间接落地"判成缺口；`t2h:hap` 在 Windows 没开开发者模式时自动改用
+`--no-link` 装依赖，并把真因抬进闸门。**
+
+### Fixed
+
+**① `platform-api` 的护栏盖到了第二跳（EcoPaste 复跑实测）**
+
+现象：0.39.162 的判据在 juCang 上是对的（`app_data_dir` 5/5 落地），但同一份代码复跑 **EcoPaste**
+却把 `app_data_dir` 判成「**10 处里 8 处没落地**」，而它的鸿蒙落地明明在 `bootstrap_dir()`
+（`/data/storage/el2/base/files`，11-19 真机白屏那轮的修法）。
+
+根因是 0.39.162 新加的相关性护栏（`helperApiRelatedOf`）被**无差别用在每一跳**上：
+
+```
+get_storage_usage → app_data_dir() → bootstrap_dir()      ← 鸿蒙分支在这里
+                                     ↑ 体里写的是兄弟 API 名 app_local_data_dir ⇒ 被护栏滤掉
+```
+
+处置（`src/verify/verify.cj` 的 `helperChainLandedFrom`）给护栏开两条放行口，都不放过
+juCang `run()` 那个假绿（函数名不含 `tauri_plugin_opener`，护栏照旧生效）：
+- **第二跳起不再按 API 名筛**——链已由第一跳锚定；
+- **命中函数自己就叫这个名字**（`fnName` 含 API 符号，如 `paths.rs` 里 `app_data_dir` 本体）时
+  也不筛——它调的当然都是自己的落地路径（这一处曾被单独判"没有落地的鸿蒙实现"）。
+
+读数（同一份真实落档，修前 → 修后）：EcoPaste `app_data_dir` **8/10 缺口 → 0/10**（10 处全落地），
+`platform-api` 缺口 **4 → 3**（剩下 `std::process::Command` / `clipboard-rs` / `tauri_plugin_opener`），
+可用率 **85%** 不变；dbx **10 处缺口不变**（它这些 API 本来就没做鸿蒙降级，判据变准不虚增）。
+
+**② `t2h:hap` 的 ohpm 失败只剩一句「assembleHap 没成功」**
+
+现象（HuLa，2026-12-01 一键迁移）：`hap` 落档 `built=false / errorCount=0 / firstError=""`，
+闸只写「HAP 闸：assembleHap 没成功」。真因在 `.lingqu/hap/HuLa.log` 里却很清楚：
+
+```
+ohpm ERROR: Run install command failed
+Error: 00625004 SymLink Dir Failed ... EPERM: operation not permitted, symlink
+```
+
+**Windows 建符号链接要特权**（开发者模式 `AllowDevelopmentWithoutDevLicense=1` 或管理员），
+而旧代码只认退出码 ⇒ agent 看不到真因，只能自己 `dir /AL`、robocopy 搬目录瞎摸，白烧 41 轮。
+
+### Added
+- `ohpmInstallArgsOf(noLink)` / `symlinkDeniedOf(text)`（`src/compiler/hap.cj`）：命中
+  symlink/EPERM 特征就自动用 **`--no-link`（复制代替符号链接）** 重试一次。
+- `ohpmFailureReasonOf(errText, outText, triedNoLink)`：**三级优先取行**（EPERM 行 > symlink 行 >
+  泛 ERROR 行，240 字截断），失败原因进 `gates.failures` 与 `firstError`；落档另加 `ohpmError`。
+
+### Changed
+- `t2h:hap` 的 ohpm 安装改成 `while` 两趟（默认 → `--no-link`），两趟都记进 `.lingqu/hap/<工程>.log`。
+
+### 证据
+- 单测 **692 → 696/696**（`FAILED: 0 / ERROR: 0`）；业务包 / `targets/desktop` / `cli/` 三个 `cjpm build` 均**零警告**。
+- **现场验证**：在 HuLa 的 `gen/ohos` 直接跑
+  `node .../pm-cli.js install --all --no-link` → `install completed`、`exit=0`（默认模式必报 EPERM）。
+- 判据双向取证：把护栏临时翻回严格口径 → `testSecondHopHelperMayUseSiblingApi` 当场红；还原后同一条绿。
+- 新增用例 `testSecondHopHelperMayUseSiblingApi` / `testHitInsideApiWrapperMayFollowAnyHelper` /
+  `testOhpmInstallFallsBackToNoLink` / `testOhpmFailureReasonPicksActionableLine`。
+
+
+
 ## [0.39.162] - 2026-11-29
 
 **`platform-api` 的 helper 追层改成「跨文件 + 认裸调用」，并给「顺带洗白」装上护栏。**

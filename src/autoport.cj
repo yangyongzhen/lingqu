@@ -675,6 +675,43 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "把 `OPENSSL_DIR` 指到宿主的 OpenSSL——目标平台根本没有它，只会白烧轮次。"
     d += "同理依赖树里出现 `native-tls` / `openssl` crate，都该换成 `rustls`。\n\n"
 
+    // 0.39.164（HuLa 实测，2026-12-01）：同一个 `pkg-config has not been configured …` marker，
+    // 这次真因是 `rfd ← tauri-plugin-dialog`（tauri/tao/wry 早就 patch 到 fork 了）。
+    // 规则与技能里只写"patch wry/tao"，agent 照着做只是重复劳动 ⇒ 必须进任务书，并给反查命令。
+    d += "## GTK/glib 依赖链（pkg-config 报错的两种成因）\n"
+    d += "- 症状：`error: failed to run custom build command for glib-sys` / `gobject-sys` / `gtk-sys`…，"
+    d += "并带 `pkg-config has not been configured to support cross-compilation`。\n"
+    d += "- 这条链是**症状不是根因**，先用一条命令反查谁把它拉进来："
+    d += "`cargo tree --target aarch64-unknown-linux-ohos -i glib-sys`。\n"
+    d += "  · 上游是 `wry` / `tao` ⇒ fork patch 没落（`R2-PORT-006`，重跑 `port --path . --apply`）。\n"
+    d += "  · 上游是 `rfd` / `tauri-plugin-dialog` / 别的带 GTK 后端的插件 ⇒ **patch tauri 一点用都没有**："
+    d += "把那个插件从 `[dependencies]` 移到 `[target.'cfg(not(target_env = \"ohos\"))'.dependencies]`，"
+    d += "Rust 侧 `.plugin(...)` 用同一 cfg 门控（`R2-DEPS-016` 给模板，HuLa 2026-12-01 实测有效）。\n"
+    d += "- 判据（改完这条命令必须没输出）：`cargo tree --target aarch64-unknown-linux-ohos -i glib-sys`。\n"
+    d += "- **死路，别走**：给 pkg-config 配 `PKG_CONFIG_ALLOW_CROSS` / `PKG_CONFIG_SYSROOT_DIR`，"
+    d += "或去装宿主 GTK 开发包——目标平台根本没有这些库。\n"
+    d += "- 代价要说清：排除插件后鸿蒙侧就没有该能力（如文件对话框），要么接 ArkTS 桥"
+    d += "（`DocumentViewPicker`，形态见技能 `native-ui-bridge.md`），要么登记平台限制，**别假装能用**。\n"
+    d += "- **为什么会连着撞好几族**：鸿蒙的 `target_os` 是 `linux`、`target_env` 是 `ohos`，所以 "
+    d += "`#[cfg(desktop)]`（= `not(android/ios)`）、`[target.\"cfg(not(any(target_os = \\\"android\\\", "
+    d += "target_os = \\\"ios\\\")))\".dependencies]`、`cfg(target_os = \"linux\")` **三种常见写法全都命中鸿蒙** ——"
+    d += "GTK（对话框）、ALSA（录音/放音）、Wayland（截屏）、autostart/updater 会被一起拉进来。"
+    d += "**一次性按族排除**（目标段 + `#[cfg(all(desktop, not(target_env = \"ohos\")))]`），"
+    d += "别一个 crate 一个 crate 地修（那样每轮只前进一关）。\n\n"
+
+    // 0.39.165（用户当场质问，2026-12-01）：闸门报「.so 里没有内嵌前端资源」，而
+    // 「pnpm build → touch tauri.conf.json → 重编」这条顺序**只写在 AGENTS §4-195**（我们自己的
+    // 开发坑清单，agent 不读），任务书与技能都没有 ⇒ cjh 拿不到、也不会自己想到（§4-130 同族）。
+    d += "## 前端资源必须编进 `.so`（只重打 HAP = 真机跑旧界面）\n"
+    d += "- 现象：编译产物出来了，闸却报「前端指纹闸：`.so` 里没有内嵌前端资源」或「N 个新产物没进 `.so`」。\n"
+    d += "- 原因：ArkWeb 下前端由 **tauri 的 build script 编进 `.so`**，而那个 script **只在 `tauri.conf.json`"
+    d += "或前端产物变化时重跑**；只改 `lib.rs`、只重新 `cargo build` 都不会重嵌。\n"
+    d += "- 处置（顺序写死，少一步都不生效）：① 先跑工程自带的前端构建（`pnpm build` / `npm run build`，"
+    d += "产物要落进 `tauri.conf.json` 的 `frontendDist`，常见是 `dist/`）；② `touch src-tauri/tauri.conf.json`；"
+    d += "③ 重跑 `lingqu-cli build --path .`（或 `t2h:build`）。\n"
+    d += "- 判据：`build` 落档的 `assetDiff` 里 `matched` 不为 0，且 `missingInSo` / `staleInSo` 都为空。\n"
+    d += "- **别走的路**：把 `dist/` 手工塞进 `rawfile/`（那是死资源，真机读不到）、或只重打 HAP 不重编 `.so`。\n\n"
+
     // 0.39.100（note-gen-2 实测，2026-11-09）：⑤ build 过了接 ⑥ hap，工具如实报
     // 「找不到鸿蒙工程脚手架 <src-tauri>/gen/ohos/build-profile.json5 —— 先用 cargo tauri ohos init --ci 生成」，
     // 可任务书与技能 references 里**一次都没提 init**（技能只有 `cargo tauri ohos build`）⇒ agent 到这一步

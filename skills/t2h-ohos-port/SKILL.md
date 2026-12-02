@@ -11,6 +11,9 @@ description: 把 Tauri（Rust + 系统 WebView）应用移植/适配到鸿蒙 PC
 ## 核心认知
 
 1. **前端编进 `.so`**：`rawfile/` 是死资源 ⇒ 改前端 / 版本号 / `tauri.conf.json` 都必须**重编 .so**（只重打 HAP = 真机还是旧界面）。
+   **重嵌顺序（少一步都不生效）**：`pnpm build`（产物进 `frontendDist`）→ **`touch src-tauri/tauri.conf.json`** → 重跑 build。
+   原因：前端由 tauri 的 **build script** 编进 `.so`，而它**只在 `tauri.conf.json` / 前端产物变化时重跑**——只改 `lib.rs` 或只 `cargo build` 都不会重嵌。
+   判据：`build` 落档的 `assetDiff.matched > 0` 且 `missingInSo` / `staleInSo` 为空。
 2. **差异五处**：Cargo.toml（fork+钉版+`cdylib`）、工具链（gnullvm/NDK clang）、`tauri.conf.json`（`withGlobalTauri`+`assetProtocol`）、
    前端三坑、平台代码（沙箱路径 + panic 落盘）。除 UI 语义外都可机械化。
 3. **要写 UI 语义的改动别机械替换**（confirm/prompt、type=color）：列位置给方案，留人判断（人工介入 ≤5 处）。
