@@ -132,15 +132,20 @@ else
 fi
 export PATH="$RUNTIME_LIB:$CANGJIE_HOME/bin:$CANGJIE_HOME/tools/bin:$CANGJIE_HOME/tools/lib:$CANGJIE_STDX:$EXTRA:$PATH"
 
-# 跑原生命令并同时收 stdout+stderr（写临时文件，不做管道捕获：
-# 管道里的 stderr 记录对象在 set -e 环境下会带来一堆噪音，落文件最干净）
-TEXT=""
-CODE=0
+# 有界执行（可选）：`CAPTURE_TIMEOUT=<秒>` 非空时给命令套一层 `timeout`。
+# 起因（§4-210 / 2026-12-02 复现）：框架 CLI 在本 agent 的子进程里会「零输出 + 一直 running」，
+# 连 `--version` 都能挂住（同一 exe 在宿主交互终端正常）。没有上限时整条门禁会永久卡住，
+# 人只能 Ctrl-C —— 而「卡住」是**环境不可判定**，不是「骨架漂移」，必须能被说清、并让门禁继续。
+CAPTURE_TIMEOUT=""
 run_capture() {
   local dir="$1"; shift
   local log
   log="$(mktemp 2>/dev/null || echo "/tmp/lingqu-gate.$$")"
-  ( cd "$dir" && "$@" ) >"$log" 2>&1
+  if [ -n "$CAPTURE_TIMEOUT" ] && command -v timeout >/dev/null 2>&1; then
+    ( cd "$dir" && timeout "$CAPTURE_TIMEOUT" "$@" ) >"$log" 2>&1
+  else
+    ( cd "$dir" && "$@" ) >"$log" 2>&1
+  fi
   CODE=$?
   # 去掉 ANSI 转义（cjpm 的彩色输出）
   TEXT="$(sed -E "s/$(printf '\033')\[[0-9;]*m//g" "$log" 2>/dev/null || cat "$log")"
@@ -273,7 +278,9 @@ if [ ! -f "$CLI" ] && [ ! -x "$CLI" ]; then
   fail "找不到 CLI：$CLI"
   RESULTS+=("check:FAIL")
 else
+  CAPTURE_TIMEOUT="${LINGQU_GATE_CLI_TIMEOUT:-180}"
   run_capture_retry 3 "$ROOT" "$CLI" check
+  CAPTURE_TIMEOUT=""
   if [ "$CODE" -eq 0 ]; then
     if [ "$ATTEMPTS" -gt 1 ]; then
       pass "cj-tauri check（第 ${ATTEMPTS} 次才起来：瞬时进程创建失败，已重试）"
@@ -281,6 +288,13 @@ else
       pass "cj-tauri check"
     fi
     RESULTS+=("check:PASS")
+  elif [ "$CODE" -eq 124 ]; then
+    # 124 = `timeout` 到点：CLI 起来了但**一直不返回**（零输出 + 空转，§4-210）。
+    # 这是环境不可判定——不能记 FAIL（那会被读成"骨架漂移/代码坏了"），也不能记 PASS。
+    warn "cj-tauri check 超时（rc=124，${LINGQU_GATE_CLI_TIMEOUT:-180}s 未返回）：框架 CLI 在本机子进程里空转（§4-210）"
+    warn "  → 属**环境不可判定**，不是骨架漂移；本次记为 SKIP，请在宿主终端手跑一次确认："
+    warn "     CJ_TAURI_ROOT=<框架根> <框架>/cli/target/release/bin/main.exe check"
+    RESULTS+=("check:SKIP")
   else
     fail "cj-tauri check（rc=${CODE}）"
     spawn_fail_hint

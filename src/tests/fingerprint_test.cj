@@ -235,3 +235,57 @@ public func testDistAssetKeysOfRealDist(): Unit {
     // 不存在的目录 → 空，而不是抛异常
     @Assert(distAssetKeysOf("${dir}/nonexistent").size, 0)
 }
+
+/*
+ * 0.39.166：HuLa 实测——前端落在 `dist/static/js/…`（302 个文件），`assets/` 下只有 3 个 worker。
+ * 旧口径两侧都只认 `assets/` 前缀 ⇒ 闸门只比了 3 个键就 `passed=true`，其余文件整片漏出比对。
+ * 下面三条把"前缀由 dist 顶层目录推、且抽取认多个前缀"钉住。
+ */
+@Test
+public func testAssetMarkersOfDistinctTopDirs(): Unit {
+    let keys = ArrayList<String>()
+    keys.add("assets/index-AAA.js")
+    keys.add("assets/style-BBB.css")
+    keys.add("static/js/app-CCC.js")
+    keys.add("index.html")
+    let markers = assetMarkersOf(keys)
+    // 去重保序，且入口文件（无 `/`）不产生前缀
+    @Assert(markers.size, 2)
+    @Assert(markers.contains("assets/"), true)
+    @Assert(markers.contains("static/"), true)
+    // 空集合 → 空前缀集（调用方据此不抽键，而不是退化成"全都通过"）
+    @Assert(assetMarkersOf(ArrayList<String>()).size, 0)
+}
+
+@Test
+public func testExtractAssetKeysWithMultipleMarkers(): Unit {
+    let raw = "xxstatic/js/app-AAA.js/assets/x-BBB.csszz".toArray()
+    let markers = ArrayList<String>()
+    markers.add("assets/")
+    markers.add("static/")
+    let keys = extractAssetKeysWith(raw, markers)
+    @Assert(keys.contains("static/js/app-AAA.js"), true)
+    @Assert(keys.contains("assets/x-BBB.css"), true)
+    // 没有前缀集时一条都不抽（不许"没给前缀就当成全通过"）
+    @Assert(extractAssetKeysWith(raw, ArrayList<String>()).size, 0)
+}
+
+@Test
+public func testDistAssetKeysOfStaticLayout(): Unit {
+    let dir = ".lingqu/tmp-test-dist-static"
+    try {
+        if (!exists(Path("${dir}/static/js"))) {
+            Directory.create(Path("${dir}/static/js"), recursive: true)
+        }
+        File.writeTo("${dir}/index.html", "<html></html>".toArray())
+        File.writeTo("${dir}/static/js/app-AAA.js", "//x".toArray())
+    } catch (e: Exception) {
+        let _ = e
+        return // 目录不可写则跳过，不造假
+    }
+    let keys = distAssetKeysOf(dir)
+    // `static/` 下的资源要进集合；dist 根上的入口文件不进
+    @Assert(keys.contains("static/js/app-AAA.js"), true)
+    @Assert(keys.contains("index.html"), false)
+    @Assert(assetMarkersOf(keys).contains("static/"), true)
+}

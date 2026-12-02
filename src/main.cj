@@ -2595,7 +2595,7 @@ public class BuildCommand <: CommandHandler {
                     assetDiff = compareEntryKeys(soBytes, entryKeys)
                     embeddedKeys = assetDiff.matched
                 } else {
-                    embeddedKeys = extractAssetKeys(soBytes)
+                    embeddedKeys = extractAssetKeysWith(soBytes, assetMarkersOf(distKeys))
                     assetDiff = compareAssetKeys(embeddedKeys, distKeys)
                 }
             } catch (e: Exception) {

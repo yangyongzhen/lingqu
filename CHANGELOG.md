@@ -5,6 +5,80 @@
 
 ---
 
+## [0.39.166] - 2026-12-02
+
+**门禁 ③ 的「框架 CLI 空转」从"能把整条门禁卡死"变成可判定的结论：CLI 调用加**有界执行**，
+超时记 `check:SKIP`（环境不可判定）——既不冒充 `PASS`，也不冒充「骨架漂移」。**
+
+### 现象
+
+`./scripts/test.sh` 跑到 `[3/5] cj-tauri check` 时会**永久停住**：CLI 进程常驻、零输出、心跳般烧 CPU，
+`targets/` 时间戳一动不动；同一台机器上把同一条命令放进宿主交互终端又正常。此前只能 Ctrl-C，
+且日志上看起来像"检查没过"（§4-160：判据不许有默认真值）。
+
+### 根因（本轮三次判别，把"是谁在挂"一次判清）
+
+1. **与 `sync`/`check` 的业务逻辑无关**：`timeout 15 <cli> --version` 同样 → `rc=124`、**0 字节**，
+   远早于任何清单解析（此前一直以为是 check 里的三方比对在跑）。
+2. **与 tty / 重定向 / stdin 都无关**（推翻早先那条猜测）：`Start-Process` 的
+   「重定向到文件」「不重定向」「`-RedirectStandardInput <空文件>`」三种写法**全部 20 s TIMEOUT**。
+3. **PATH 内容决定失败形态**，这才是可复现的那一半：同一条 `--version`
+   - 只用继承 PATH → `rc=127`，MSYS 明说 `error while loading shared libraries:
+     libstdx.crypto.digest.dll: cannot open shared object file`（该 dll 在 dynamic stdx 里其实存在，只是没进 PATH）；
+   - 加上 `$CANGJIE_STDX` → `rc=127` 但**静默**（0 字节）；
+   - 再加 `runtime/lib`、`bin`、`tools/*` → **`rc=124` 挂住**。
+
+⇒ 「静默 127」与「空转」是**同一族 PATH/DLL 解析问题**的两种表现，不是两个独立缺陷。
+最省钱的判别：`PATH=<继承值> timeout 15 <cli> --version` —— 它会直接指名缺哪个 DLL。
+
+### Changed
+
+- `scripts/test.sh`：`run_capture` 支持可选的 `CAPTURE_TIMEOUT`（非空时用 `timeout` 包裹；没有 `timeout`
+  命令时按原样直跑，不静默降级语义）；门禁 ③ 用它包住 `cj-tauri check`，上限
+  `LINGQU_GATE_CLI_TIMEOUT`（默认 180 s）。
+- 门禁 ③ 新增 `rc=124` 分支：打印「环境不可判定 + 宿主手跑命令」，结果记 **`check:SKIP`**；
+  `126/127` 仍走原有的 3 次重试与 `spawn_fail_hint`；真红（`check` 自己返回 1 并打印原因）照旧 `FAIL`。
+
+### Docs
+
+- `AGENTS.md` §4-210 追加 2026-12-02 的三条判别与处置（含"别再重复试"的负结果）。
+- `docs/会话交接.md` 的门禁读数更新为本轮实测。
+
+### 验证
+
+- `bash -n scripts/test.sh` 通过；`timeout` 语义实测：超时 → `124`、正常 → `0`。
+- 未验（如实）：门禁 ③ 的 `check:SKIP` 分支**没有在整条 `test.sh` 里端到端跑到**——本机 CLI 仍空转
+  （`rc=124` 已实测），要让分支真正跑一趟得等 CLI 在本机能起来的会话。
+
+### Fixed（同一轮，HuLa 复验拽出来的第二个缺陷）：前端指纹闸只比了 `dist/assets/` 下的 3 个键
+
+**现象**：HuLa 重嵌前端后 `build` 报 `gates.passed=true / matched=3 / stale=0 / missing=0`，
+而该工程 `dist/` 有 **460 个文件**（`dist/static/js` 就 236 个）——那个"0 缺口"只覆盖了 `assets/` 下 3 个 worker。
+
+**根因**：两侧取键都写死 `assets/` 前缀（`walkDistForAssets` 的 `rel.startsWith("assets/")`、
+`extractAssetKeys` 的 marker），而 HuLa 的前端产物落在 `dist/static/js/…` ⇒ 302 个文件一个都没进比对。
+它当时**确实嵌好了**（抽样 40/40 命中、`.so` 里 `static/js` 208 处），所以不是假红而是**假绿**
+（§4-144 / §4-196 同族第三次）。
+
+**处置**：① dist 键改成"凡子目录里的资源都收"；② 新增纯函数 `assetMarkersOf`（从 dist 键推顶层目录前缀）
+与 `extractAssetKeysWith(data, markers)`，调用点用 `assetMarkersOf(distKeys)`；③ 放宽后一跑就冒出
+`stale=1 / missing=19`，逐条查清全是**旧口径的两个假象**：`@` 不在 key 字符集
+（`status/aiziji@2x.png` 这类 18 个倍数图永远"没进 .so"）⇒ 补进字符集；`keyOfSegment` 扩展名等长时取
+**最早**那个（粘连池 `static/js/driver.js-Tw1gO7ce.js/static/js/file-type-….js` 被截成 `static/js/driver.js`，
+既假 stale 又假 missing）⇒ 改成取最靠后的。
+
+**读数**：修前 `matched=3`；放宽后 `matched=428 / stale=1 / missing=19`；再修正两处假象 → **`matched=447 / stale=0 / missing=0 / passed=true`**；
+单测新增 3 例（`testAssetMarkersOfDistinctTopDirs` / `testExtractAssetKeysWithMultipleMarkers` /
+`testDistAssetKeysOfStaticLayout`），全量 **700/700**。
+
+**顺带实测（HuLa 前端确实重嵌成功）**：`pnpm install`（1m5s）→ `pnpm exec vite build`（56.77s，460 个文件；
+`pnpm build` 自带 `vue-tsc --noEmit` 会被样本自身 `PublishCommunity.vue` 的隐式 any 拦下，与迁移无关）→
+`touch src-tauri/tauri.conf.json` → `lingqu-cli build`：`exitCode=0`、
+`libhula_app_lib.so` **43,041,936 B**、`gates.passed=true`。
+**注**：该工程 C: 盘只剩 266 MB，首次构建死在
+`failed to build archive … libhula_app_lib.a: 磁盘空间不足 (os error 112)`；把 `src-tauri/.cargo/config.toml`
+的 `[build] target-dir` 指到 `E:/tmp/hula-target` 后即通过（工具读同一份配置定位 `.so`，不会被判"没产出"）。
+
 ## [0.39.165] - 2026-12-01
 
 **闸门报「`.so` 里没有内嵌前端资源」时，那条「怎么重嵌」的顺序只写在 `AGENTS.md` §4-195（我们的开发坑清单，

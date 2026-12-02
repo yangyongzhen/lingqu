@@ -33,9 +33,12 @@ func isAssetExt(name: String): Bool {
     return false
 }
 
-/** 资源 key 的合法字符（vite 产物名形如 assets/index-CNGJtM_T.js） */
+/** 资源 key 的合法字符（vite 产物名形如 assets/index-CNGJtM_T.js）。
+ * 0.39.166 补 `@`：HuLa 的 `status/aiziji@2x.png` 这类倍数图名字里带 @，
+ * 旧字符集会在 @ 处断段 ⇒ 这些文件永远"没进 .so"（假 missing，19 条里 18 条是这一族）。
+ */
 func isKeyChar(b: UInt8): Bool {
-    // 0-9 A-Z a-z _ - . /
+    // 0-9 A-Z a-z _ - . / @
     if (b >= 48 && b <= 57) {
         return true
     }
@@ -45,7 +48,7 @@ func isKeyChar(b: UInt8): Bool {
     if (b >= 97 && b <= 122) {
         return true
     }
-    if (b == 95 || b == 45 || b == 46 || b == 47) {
+    if (b == 95 || b == 45 || b == 46 || b == 47 || b == 64) {
         return true
     }
     return false
@@ -70,14 +73,30 @@ func isKeyChar(b: UInt8): Bool {
  * 而 `dist/` 的 599 个键 `.so` 里**一个不缺**——闸把"编好了"报成"没重编"。
  */
 public func extractAssetKeys(data: Array<UInt8>): ArrayList<String> {
+    let only = ArrayList<String>()
+    only.add("assets/")
+    return extractAssetKeysWith(data, only)
+}
+
+/**
+ * 同 `extractAssetKeys`，但**前缀由调用方给**（0.39.166）。
+ *
+ * 起因（2026-12-02 HuLa 实测）：该工程前端产物落在 `dist/static/js/…`（302 个文件），
+ * `dist/assets/` 下只有 3 个 worker。旧口径两侧都只认 `assets/` 前缀，于是闸门只比了 3 个键
+ * 就报 `matched=3 / missing=0 / passed=true`——而剩下 300 多个文件**一个都没进比对**
+ * （`.so` 里其实一个不缺，抽样 40/40 命中）。换成"旧 `.so` 跑新前端"这类事故，它照样是绿的。
+ *
+ * 现在前缀由 `dist/` 的顶层目录推出来（`assetMarkersOf`），布局不再是判据盲区。
+ */
+public func extractAssetKeysWith(data: Array<UInt8>, markers: ArrayList<String>): ArrayList<String> {
     let out = ArrayList<String>()
-    let mb = "assets/".toArray()
-    if (data.size < mb.size) {
+    if (markers.size == 0 || data.size == 0) {
         return out
     }
     var i: Int64 = 0
-    while (i + mb.size <= data.size) {
-        if (!markerAt(data, i, mb)) {
+    while (i < data.size) {
+        let ml = markerLenAt(data, i, markers)
+        if (ml == 0) {
             i += 1
             continue
         }
@@ -86,20 +105,55 @@ public func extractAssetKeys(data: Array<UInt8>): ArrayList<String> {
         while (j < data.size && isKeyChar(data[j])) {
             j += 1
         }
-        // ② 段内再出现的 `assets/` 是下一条 key 的起点：切段后各自成型
+        // ② 段内再出现任一 marker 是下一条 key 的起点：切段后各自成型
         var segStart = i
         var p = i + 1
-        while (p + mb.size <= j) {
-            if (markerAt(data, p, mb)) {
+        while (p < j) {
+            let inner = markerLenAt(data, p, markers)
+            if (inner > 0 && p + inner <= j) {
                 addKeyIfNew(out, keyOfSegment(data, segStart, p))
                 segStart = p
-                p += mb.size
+                p += inner
                 continue
             }
             p += 1
         }
         addKeyIfNew(out, keyOfSegment(data, segStart, j))
         i = if (j > i) { j } else { i + 1 }
+    }
+    return out
+}
+
+/** 位置 p 处命中哪个 marker；命中返回其字节长度，没有返回 0 */
+func markerLenAt(data: Array<UInt8>, p: Int64, markers: ArrayList<String>): Int64 {
+    for (m in markers) {
+        let mb = m.toArray()
+        if (mb.size == 0 || p + mb.size > data.size) {
+            continue
+        }
+        if (markerAt(data, p, mb)) {
+            return mb.size
+        }
+    }
+    return 0
+}
+
+/**
+ * 从 `dist/` 的键集合推「顶层目录前缀」（纯函数，去重保序）：
+ * `assets/a.js` → `assets/`；`static/js/a.js` → `static/`。
+ * 取不到 `/` 的键（入口文件）不产生前缀——入口文件走 `distEntryKeysOf` 那条存在性比对。
+ */
+public func assetMarkersOf(keys: ArrayList<String>): ArrayList<String> {
+    let out = ArrayList<String>()
+    for (k in keys) {
+        if (let Some(idx) <- k.indexOf("/")) {
+            if (idx > 0) {
+                let m = "${k[..idx]}/"
+                if (!out.contains(m)) {
+                    out.add(m)
+                }
+            }
+        }
     }
     return out
 }
@@ -155,7 +209,10 @@ func keyOfSegment(data: Array<UInt8>, s: Int64, e: Int64): String {
     var end = s + 1
     while (end <= e) {
         let extLen = endsWithAssetExt(data, s, end)
-        if (extLen > bestExt) {
+        // 0.39.166：扩展名等长时取**靠后**的那个。粘连池里
+        // `static/js/driver.js-Tw1gO7ce.js/static/js/file-type-….js` 是一整段，
+        // 只认"第一个 .js"会截成 `static/js/driver.js`——既报假 stale，又让真键变成假 missing。
+        if (extLen > 0 && (extLen > bestExt || (extLen == bestExt && end > bestEnd))) {
             bestExt = extLen
             bestEnd = end
         }
@@ -353,8 +410,16 @@ func walkDistForAssets(root: String, cur: String, out: ArrayList<String>): Unit 
         if (child.startsWith(root + "/")) {
             rel = child[(root.size + 1)..]
         }
-        // dist/index.html 这类根文件不是 AssetKey（tauri 把它作为入口单独处理）
-        if (rel.startsWith("assets/") && !out.contains(rel)) {
+        // dist/index.html 这类根文件不是 AssetKey（tauri 把它作为入口单独处理）；
+        // 其余凡落在**子目录**里的资源都收（0.39.166：HuLa 的前端在 `static/` 下，
+        // 只认 `assets/` 会让 302 个文件整片漏出比对）。
+        var inSubDir = false
+        if (let Some(slash) <- rel.indexOf("/")) {
+            if (slash > 0) {
+                inSubDir = true
+            }
+        }
+        if (inSubDir && !out.contains(rel)) {
             out.add(rel)
         }
     }
