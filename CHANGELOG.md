@@ -5,6 +5,117 @@
 
 ---
 
+## [0.39.167] - 2026-12-03
+
+**真机复验 EcoPaste 时抓到 `platform-api` 的两处假 fail：Rust 侧的命中点判定既不认「`use` 声明
+不是调用点」，也不认「`#[cfg]` 挂在 `mod` 上」。判据变准之后缺口 3 → 1，可用率 85% 不变（不变准不虚增）。**
+
+### 现象
+
+新设备（`192.168.3.13:46163`）上一轮完整真机链路：`deploy --start` 装启成功、进程主 + `:render` 存活、
+`OnPageEnd 200`、截图是真实界面；`probe --auto` 8 条候选 **4 pass / 0 fail / 4 unknown**；
+`verify` 报 **85%（6/7）**，唯一 fail 是 `platform-api` ——「3 处没有落地的降级方案：
+`std::process::Command`、`clipboard-rs`、`tauri_plugin_opener`」。
+
+逐处回看源码，三处里两处是判据的错：
+
+| 被判缺口 | 现场实际 |
+|---|---|
+| `link.rs:4`、`storage.rs:11`、`tray/mod.rs:15` | 都是 `use tauri_plugin_opener::OpenerExt;`（前两处还带 `#[cfg(not(target_env = "ohos"))]`）。判据给出的话是「找不到命中行所属函数，无法判定降级落没落地」——因为它们不在任何函数里 |
+| `apps_registry.rs:358`（`localized_bundle_name`，跑 `/usr/bin/mdls`） | 整块在 `#[cfg(target_os = "macos")] mod macos { … }` 里，鸿蒙上根本不编译 |
+
+前端侧早有同款判据（`judgeFrontendSite` ⓿：「命中行是 import 语句，不是调用点，不计缺口」），
+Rust 侧一直没有；而 `fnDesktopOnlyOf` 只扫**紧邻函数上方**的属性行，隔着一百多行的模块级 `#[cfg]` 看不见。
+
+### 处置
+
+1. `judgePlatformSiteForApi` ⓿ 新增声明行判定：`use` / `pub use` / `mod` / `extern crate` 开头的命中行
+   直接返回「不是调用点（有没有落地看命令层与真机实测）」。
+2. 新增 `moduleGateExcludesOhosOf`（配 `braceDeltaOf` / `blockEndLineNoOf` / `isModOpenLineOf`）：
+   往上找**块范围覆盖该行**的 `mod` 声明（括号配对确认覆盖、嵌套 mod 继续往上），再看它的属性区。
+3. `cfgAttrExcludesOhosOf` 抽成单点（`fnDesktopOnlyOf` 与模块判定共用）：认 `not(...ohos...)`、
+   `target_os = "windows"|"macos"`、`cfg(windows)`/`cfg(macos)`；**不认** `target_os = "linux"` / `cfg(unix)`
+   ——鸿蒙的 `target_os` 也是 linux、也在 unix 家族里。
+4. 单测 +2（`testJudgePlatformSiteSkipsDeclLines` / `testModuleGateExcludesOhos`），
+   两条都带**反向护栏**：真调用点、函数里没鸿蒙分支仍然是缺口；macos 块**闭合之后**的同形态函数仍然算缺口
+   （括号配对判错方向会让判据变成"整份文件都算已落地"）。
+
+### 证据
+
+- `cjpm build` 零警告；`cjpm test` **702/702**（+2）；`cli/` 重建后复跑。
+- `verify` 复跑：`platform-api` **3 处 → 1 处**，evidence 里 `std::process::Command` 13/13 与
+  `tauri_plugin_opener` 6/6 都变成「有落地的鸿蒙分支」，并新增一行「命中行是 use/mod 声明，不是调用点」。
+- 剩下那 1 处是**真缺口**：`clipboard-rs` —— 真机实测 `changed=1→2→3` 但 `records=0 textLen=0`
+  （未授权时 `getDataSync` 静默抹内容），声明 `READ_PASTEBOARD` 则设备拒装 `9568289` ⇒ 记 fail 不动。
+  可用率因此仍 **85%**。
+
+### 未验 / 边界
+
+- 只复验了 EcoPaste 一个样本；juCang / dbx / m3u8dl-tauri 的 `platform-api` 按新口径**未复跑**（读数会动）。
+- 3 处缺口里 `std::process::Command` 的**另一处**（13 处命中点里非 macOS 模块的那个）本轮没逐处核对位置，
+  复跑后它已判为落地，属"顺带变绿"，未单独取证。
+- 剪贴板这条真缺口的产品侧降级（用户主动粘贴 / 导入）**未实现**，本轮只保证报告说的是真话。
+
+### 同轮：HuLa 第一次上真机 —— HAP 与签名打通，应用**起来即退**
+
+用户问「HuLa 还从没真机运行过吧？」，查落档属实（`built=false`、`hapBytes=0`、`deploy/` 与 `verify/` 目录都不存在），
+于是在同一台设备（`192.168.3.13:46163`）上把这条路走完：
+
+- `hap` 首次：`built=true / hapBytes=44,487,232 / gates.passed=true`，但 `signed=false` —— `com.hula.pc` 是全新包名，
+  `signingConfigs` 为空。
+- `sign --login`（一次浏览器授权，**A3 +1**）→ `sign --auto --newKeys` 建证书 `auto_debug_40574614.cer`、
+  profile 落盘、`signingConfigs` 写回（备份 `.lingqu-autosign.bak`）→ `hap` 复核
+  **`signed=true / 44,899,816 B / gates.passed=true`** → `deploy --start` 装上启动成功。
+- **硬判据全为负**：无 `com.hula.pc` 进程、无 `:render`、无 `OnPageEnd`、截图前台仍是 EcoPaste
+  ⇒ **起来即退**（`appspawn … exit with signal:6`、`si_code(-6)` = 自己 abort，崩点在 ArkWeb/CEF 初始化之后）。
+- 取证过程本身查出一条**可复用的坑**（已入 `AGENTS.md` §4-230）：`run()` 里装的早期 panic hook **不会执行**，
+  因为 tauri fork 在鸿蒙上 `mobile=true / desktop=false`，入口是挂着 `mobile_entry_point` 的 `setup_mobile()`
+  （证据：`.rlib` 有 hook 串、`.so` 没有）。把 hook 挪到 `setup_mobile()` 第一行后 `.so` 里有串、但沙箱仍无
+  `panic-early.log` ⇒ 入口没被执行到。**强线索但未坐实**：
+  `MMG: app module: Name mismatch: default/hula_app_lib != default/openharmony_ability`。
+- 样本侧改动：`HuLa/src-tauri/src/lib.rs` 的 `setup_mobile()` 加早期 hook（备份 `lib.rs.bak-lingqu-hook`）、
+  `~/.ohos/config` 新增 `com.hula.pc` 的签名材料、`gen/ohos/build-profile.json5` 写回 signingConfigs。
+  **HuLa 仍未在任何真机上跑起来**，`verify` 落档照实记（`platform-api` 5 处缺口）。
+
+### 续（同日第二轮）：HuLa 从「起来即退」推到「进程 + render + 页面导航都成立」
+
+按"入口 beacon + 空插件标尺"逐层剥开，抓到 **五个彼此独立的真缺陷**（全部是样本/配置问题，不是判据问题）：
+
+1. **`tauri_plugin_http` 在鸿蒙初始化即 abort** —— 标尺停在 `i1-os`、`i2-http` 从不出现；排除后插件链一次全过。
+2. **`resource_dir()` 在鸿蒙返回 `unknown path`** —— 配置加载失败 → setup 返回 Err → `stop_unwind` 里 `abort()`；
+   改为把 `include_str!` 内嵌的 yaml 落进沙箱 `/data/storage/el2/base/files/configuration` 再走原逻辑。
+3. **`app.windows` 是空数组** —— 没有窗口就没有东西把前端 URL 载进 webview（黑屏、无 `:render`）；
+   补**非 `main`** 的 label（`hula-main`）后 `:render` 与 `OnPageEnd httpStatusCode:200` 都出现。
+4. **capability 的 `platforms` 不含鸿蒙** —— 两份 capability 只列桌面/移动，`openHarmony` 不在其中 ⇒
+   页面控制台全是 `Command plugin:log|log not allowed by ACL`；而直接把它加进 `default.json` 会在
+   **tauri-build 阶段**报 `Permission autostart:allow-enable not found`（那些插件在鸿蒙侧没编译）⇒
+   正解是新建 `capabilities/ohos.json`（只列真编译进来的插件），并登记进 `security.capabilities` 显式白名单。
+5. **`style-src` 的 nonce 让 `'unsafe-inline'` 失效** —— 内联样式全被 CSP 拦；用
+   `dangerousDisableAssetCspModification: ["style-src"]` 关掉注入后 CSP 报错清零。
+
+**复验读数**：进程 + `:render` 同时存活、`OnPageEnd 200`、ACL 拒绝计数 **0**、CSP 报错 **0**、应用日志
+`Database migration completed` + `Mobile application setup completed successfully`、
+`beacon.log` 走到 `after-setup`。**界面仍是白屏**：DOM 树里 `Web [0,88][1840,2730]` 占满全屏但子节点只有
+系统状态栏、控制台只有应用自己的日志（路由守卫「非移动端，直接放行」、longtask）、**无 JS 异常**；
+把窗口 url 对齐成 EcoPaste 的 `index.html/#/`（hash 路由）也没改变 ⇒
+**平台侧已全部打通，剩下的是 HuLa 前端自身的路由/布局选择**（设备上被判成"非移动端"、走桌面布局，
+而桌面布局依赖的能力在 ArkWeb 里没有落地）。**该项未收口，如实记白屏**。
+
+### 续二：白屏收口——根因是「桌面路由表里没有 `/`」+「窗口 url 决定 history 初始路径」
+
+用一条临时诊断日志（`[diag] path / matched / comp / htmlLen / innerHTML 片段`）把白屏切成三段：
+① `htmlLen=151 matched=0 comp=no` ⇒ 路由根本没匹配；② 改走移动端路由后 `matched=1 comp=yes`，
+但 DOM 里是 `<mobilelayout>`/`<mobilescaffold>` **原始自定义标签**（`src/mobile/login.vue` 里这两个组件
+没显式导入、靠自动组件注册，生产版 Vue 不报警告）⇒ 移动端那条链在真机不可用；
+③ 回到桌面路由 + 补 `{ path: '/', redirect: '/home' }` + 窗口 `"url": "/"` ⇒ **渲染成立**。
+
+**最终读数**：`uitest dumpLayout` 文本节点出现 `HuLa Logo` / `loading` / `加载右侧面板...`，
+截图是 HuLa 启动页（logo + 进度条）⇒ **前端在真机上真正渲染出来了**。
+**残余阻塞**：页面停在「加载右侧面板…」——HuLa 是多窗口应用，主窗口在等第二个 `WebviewWindow`，
+鸿蒙侧多窗口创建尚未打通。`src/main.ts` 里的 `[diag]` 临时日志待收尾删除。
+
+---
+
 ## [0.39.166] - 2026-12-02
 
 **门禁 ③ 的「框架 CLI 空转」从"能把整条门禁卡死"变成可判定的结论：CLI 调用加**有界执行**，

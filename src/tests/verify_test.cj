@@ -859,6 +859,52 @@ public func testDesktopOnlyRecognizesOtherOsCfg(): Unit {
 }
 
 @Test
+public func testJudgePlatformSiteSkipsDeclLines(): Unit {
+    // 顶层 `use` 声明不是调用点（2026-12-03 EcoPaste 真机复验现场：
+    // link.rs:4 / storage.rs:11 / tray/mod.rs:15 三条 `use tauri_plugin_opener::…` 被判缺口）
+    let decl = "#[cfg(not(target_env = \"ohos\"))]\n" +
+        "use tauri_plugin_opener::OpenerExt;\n" +
+        "mod tray;\n"
+    @Expect(judgePlatformSite(decl, 2)[0], false)
+    @Expect(judgePlatformSite(decl, 3)[0], false)
+    // 护栏：真调用点、函数里又没鸿蒙分支 → 仍然算缺口（放宽不许洗白）
+    let real = "fn open_now(url: &str) {\n" +
+        "    std::process::Command::new(\"xdg-open\").arg(url).spawn().unwrap();\n" +
+        "}\n"
+    @Expect(judgePlatformSite(real, 2)[0], true)
+}
+
+@Test
+public func testModuleGateExcludesOhos(): Unit {
+    // 属性挂在模块上（EcoPaste `apps_registry.rs` 的真实形态：`#[cfg(target_os = "macos")] mod macos`）
+    let src = "use std::path::Path;\n" +
+        "\n" +
+        "#[cfg(target_os = \"macos\")]\n" +
+        "mod macos {\n" +
+        "    fn localized_bundle_name(path: &Path) -> Option<String> {\n" +
+        "        std::process::Command::new(\"/usr/bin/mdls\").output().ok()?;\n" +
+        "        None\n" +
+        "    }\n" +
+        "}\n" +
+        "\n" +
+        "fn after_block() {\n" +
+        "    std::process::Command::new(\"ls\").output().unwrap();\n" +
+        "}\n"
+    // 块内命中点：模块 cfg 已把鸿蒙排掉 → 不算缺口
+    @Expect(judgePlatformSite(src, 6)[0], false)
+    // 块外同形态函数（模块已经闭合）：没有模块 cfg → 仍是缺口（括号配对的护栏）
+    @Expect(judgePlatformSite(src, 12)[0], true)
+    @Expect(moduleGateExcludesOhosOf(src, 6), true)
+    @Expect(moduleGateExcludesOhosOf(src, 12), false)
+    // cfg 形态：排除鸿蒙的要认，`linux`/`unix` 不算（鸿蒙的 target_os 也是 linux）
+    @Expect(cfgAttrExcludesOhosOf("#[cfg(target_os = \"macos\")]"), true)
+    @Expect(cfgAttrExcludesOhosOf("#[cfg(target_os = \"windows\")]"), true)
+    @Expect(cfgAttrExcludesOhosOf("#[cfg(not(target_env = \"ohos\"))]"), true)
+    @Expect(cfgAttrExcludesOhosOf("#[cfg(target_os = \"linux\")]"), false)
+    @Expect(cfgAttrExcludesOhosOf("#[derive(Debug)]"), false)
+}
+
+@Test
 public func testHelperCallNamesInExtractsPathCallOnly(): Unit {
     // `core::paths::app_data_dir(` → 路径限定调用，取末段（EcoPaste storage.rs 的现场形态）。
     // 注：`PathBuf::from(` 这类 std 路径也会被收（都是 `::` 调用），但取数层在工程源码里

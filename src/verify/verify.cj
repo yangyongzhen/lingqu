@@ -656,20 +656,126 @@ public func fnDesktopOnlyOf(src: String, lineNo: Int64): Bool {
         if (!t.startsWith("#[")) {
             break
         }
-        if (t.contains("cfg")) {
-            if (t.contains("ohos") && t.contains("not(")) {
-                return true
-            }
-            // `#[cfg(target_os = "windows")]` / `"macos"`：这段在鸿蒙上根本不编译，不算"没落地"。
-            // 2026-11-19 EcoPaste 实测：`is_scheduled_task_exists()` 全是 `#[cfg(target_os = "windows")]`，
-            // 却被判成"没有鸿蒙实现"⇒ platform-api 冤枉地 fail（§4-157 同族：观测缺陷当功能缺陷）。
-            // **不能**把 `target_os = "linux"` 当桌面专属——鸿蒙的 target_os 也是 linux。
-            if (t.contains("target_os") && (t.contains("windows") || t.contains("macos")) &&
-                !t.contains("ohos")) {
-                return true
-            }
+        if (cfgAttrExcludesOhosOf(t)) {
+            return true
         }
         j -= 1
+    }
+    return false
+}
+
+/**
+ * 一条 `#[cfg(...)]` 属性是不是**把鸿蒙排除在外**（0.39.167 抽出单点，`fnDesktopOnlyOf` 与
+ * `moduleGateExcludesOhosOf` 共用）。
+ *
+ * 两种真实写法都要认：
+ *  - `#[cfg(not(target_env = "ohos"))]`（本项目注入的形态）；
+ *  - `#[cfg(target_os = "windows")]` / `"macos"`（EcoPaste `is_scheduled_task_exists` 与
+ *    `apps_registry.rs` 的 `mod macos`）——鸿蒙上同样不编译，不算"没落地"。
+ * **不能**把 `target_os = "linux"` / `cfg(unix)` 当桌面专属——鸿蒙的 target_os 也是 linux、也是 unix。
+ */
+public func cfgAttrExcludesOhosOf(attr: String): Bool {
+    if (!attr.contains("cfg")) {
+        return false
+    }
+    if (attr.contains("ohos") && attr.contains("not(")) {
+        return true
+    }
+    if (attr.contains("target_os") && (attr.contains("windows") || attr.contains("macos")) &&
+        !attr.contains("ohos")) {
+        return true
+    }
+    // `#[cfg(windows)]` / `#[cfg(macos)]`（不带 target_os 的简写）同样是鸿蒙侧不编译
+    return attr.contains("cfg(windows)") || attr.contains("cfg(macos)")
+}
+
+/** 这一行是不是 Rust 的**声明**（`use` / `mod` / `extern crate`）——声明不是调用点。 */
+func isRustDeclLineOf(t: String): Bool {
+    return t.startsWith("use ") || t.startsWith("pub use ") || t.startsWith("mod ") ||
+        t.startsWith("pub mod ") || t.startsWith("extern crate ")
+}
+
+/** 这一行是不是一条 `mod xxx {` 的开始（含 `pub mod` / `pub(crate) mod`）。 */
+func isModOpenLineOf(t: String): Bool {
+    if (!t.endsWith("{")) {
+        return false
+    }
+    if (t.startsWith("mod ") || t.startsWith("pub mod ")) {
+        return true
+    }
+    return t.startsWith("pub(") && t.contains(" mod ")
+}
+
+/**
+ * 一行里 `{` 与 `}` 的净增量（跳过 `//` 注释之后的部分，字符串字面量里的括号不算结构）。
+ * 用来做模块块的括号配对——模块级 `#[cfg]` 要判"这行在不在那个块里"。
+ */
+func braceDeltaOf(line: String): Int64 {
+    let bytes = line.toArray()
+    var delta: Int64 = 0
+    var inStr = false
+    var i: Int64 = 0
+    while (i < bytes.size) {
+        let b = bytes[i]
+        if (b == 34) {
+            inStr = !inStr
+        } else if (!inStr && b == 47 && i + 1 < bytes.size && bytes[i + 1] == 47) {
+            break
+        } else if (!inStr && b == 123) {
+            delta += 1
+        } else if (!inStr && b == 125) {
+            delta -= 1
+        }
+        i += 1
+    }
+    return delta
+}
+
+/** 从 `{` 所在行（0 基下标）往后找配对的收尾行；括号不配平给 -1。 */
+func blockEndLineNoOf(lines: Array<String>, openIdx: Int64): Int64 {
+    var depth: Int64 = 0
+    var i = openIdx
+    while (i < lines.size) {
+        depth += braceDeltaOf(lines[i])
+        if (depth <= 0) {
+            return i
+        }
+        i += 1
+    }
+    return -1
+}
+
+/**
+ * 命中行所属**模块**是不是在鸿蒙上不编译（0.39.167）。
+ *
+ * `fnDesktopOnlyOf` 只看紧邻函数上方的属性；而 EcoPaste 的 macOS 专属代码是
+ * `#[cfg(target_os = "macos")] mod macos { … }` —— 属性挂在模块上、隔着上百行，
+ * 于是 `localized_bundle_name`（跑 `/usr/bin/mdls`）被冤枉成"没有鸿蒙实现"。
+ * 判法：往上找**块范围覆盖这一行**的 `mod` 声明（括号配对确认覆盖），再看它的属性区；
+ * 嵌套 mod 继续往上（外层 cfg 同样能排除鸿蒙）。
+ */
+public func moduleGateExcludesOhosOf(src: String, lineNo: Int64): Bool {
+    let lines = src.split("\n", -1)
+    var i = if (lineNo > lines.size) { lines.size - 1 } else { lineNo - 1 }
+    while (i >= 0) {
+        if (isModOpenLineOf(lines[i].trimAscii()) && blockEndLineNoOf(lines, i) >= lineNo - 1) {
+            var j = i - 1
+            while (j >= 0) {
+                let a = lines[j].trimAscii()
+                if (a == "") {
+                    j -= 1
+                    continue
+                }
+                if (!a.startsWith("#[")) {
+                    break
+                }
+                if (cfgAttrExcludesOhosOf(a)) {
+                    return true
+                }
+                j -= 1
+            }
+        }
+        i -= 1
     }
     return false
 }
@@ -1012,12 +1118,27 @@ public func judgePlatformSiteWith(src: String, lineNo: Int64, helperSrcs: HashMa
  */
 public func judgePlatformSiteForApi(src: String, lineNo: Int64, helperSrcs: HashMap<String, String>,
     apiName: String): (Bool, String) {
+    let lines = src.split("\n", -1)
+    // ⓿ 命中行是**声明**（`use` / `mod` / `extern crate`）就不是调用点——前端侧早有同款判据
+    //    （`judgeFrontendSite` ⓿）。2026-12-03 EcoPaste 真机复验实测：`link.rs:4` 与 `storage.rs:11`
+    //    都是 `#[cfg(not(target_env = "ohos"))] use tauri_plugin_opener::OpenerExt;`（已经门控排掉了），
+    //    `tray/mod.rs:15` 是顶层 `use`，三条全因"找不到命中行所属函数"被判成缺口（§4-157 同族）。
+    if (lineNo >= 1 && lineNo <= lines.size) {
+        if (isRustDeclLineOf(lines[lineNo - 1].trimAscii())) {
+            return (false, "命中行是 use/mod 声明，不是调用点（有没有落地看命令层与真机实测）")
+        }
+    }
     let fnName = enclosingFnOf(src, lineNo)
     if (fnName == "") {
         return (true, "找不到命中行所属函数，无法判定降级落没落地")
     }
     if (fnDesktopOnlyOf(src, lineNo)) {
         return (false, "用在 `${fnName}` 里，该函数桌面专用（`#[cfg(not(...ohos...))]`），鸿蒙上不编译这段")
+    }
+    // 属性挂在**模块**上（`#[cfg(target_os = "macos")] mod macos { … }`）——函数自己头上没有，
+    // 但整块在鸿蒙上不编译（EcoPaste apps_registry.rs:358 实测假 fail）。
+    if (moduleGateExcludesOhosOf(src, lineNo)) {
+        return (false, "用在 `${fnName}` 里，但该函数所在模块的 `#[cfg]` 把鸿蒙排除了，鸿蒙上不编译这段")
     }
     if (!ohosImplStubOnly(src, fnName)) {
         return (false, "用在 `${fnName}` 里，该函数有落地的鸿蒙实现")
