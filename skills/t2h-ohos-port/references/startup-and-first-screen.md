@@ -130,7 +130,52 @@ ability 侧（`EntryAbility extends RustAbility`，`defaultPage: true`）与 tau
 
 ---
 
-## 6. 一句话版本
+## 6. 停在启动页：界面不往下走 ≠ 多窗口（2026-12-04 HuLa 真机实测）
+
+### 现象
+装上了、进程与 `:render` 都在、`#FOREGROUND`、`OnPageEnd 200`，截图是**应用自己的启动页**
+（logo + 进度条 + 「加载右侧面板…」），就是不再往下走；hilog 里没有任何 JS 异常。
+
+### 上一轮的误判
+「主窗口在等第二个 `WebviewWindow`（多窗口没打通）」——**错**，白查了一轮。
+
+### 判据：分清"卡 import"与"卡 await"
+看那段 loader 的**赋值顺序**。HuLa 的顺序是
+`import(组件)` → `setText(最后一段文案)` → `setPercentage(100)` → `await initTask`：
+所以**文案已到最后一段、进度已是 100% 却还在转** ⇒ 卡在 init，不是 import、更不是多窗口。
+
+### 取证：hilog 里没有 `console.log`
+`hilog -x | grep -iE "JSAPP|console"` 一条都没有 ⇒ ArkWeb 的 `console.log` **不进 hilog**。
+能读的是 `plugin-log` 落到沙箱的日志文件：
+
+```bash
+hdc file recv -b <bundle> /data/storage/el2/base/files/logs/<name>.log ./app.log
+```
+
+HuLa 的读数正好把两件事分开：
+
+```
+[INFO][webview:…] [RustWS] WebSocket 连接初始化成功          ← IPC 往返正常
+[ERROR][contact_command] Failed to get contact list: 请重新登录  ← init 因未登录失败
+```
+
+⇒ 渲染与 IPC 都是好的；**卡在业务初始化需要登录**。
+
+### 处置
+业务初始化要登录**不是移植缺陷**（D-020：移植项只认"装得上/起得来/渲染得出"）。
+但**首窗路由**是移植该做的事：桌面端登录窗的 URL 就是 `/login`（`createWebviewWindow(label)`
+把 URL 拼成 `/<label>`），把启动窗口改到那里，真机就能看到登录页
+（`uitest dumpLayout` 读得到 `邮箱/HuLa账号`、`输入 HuLa 密码`、`第三方登录/注册`）。
+
+### 判据清单
+- 「进度 100% 还停着」= 卡**后面的 await**，不是白屏/渲染问题；
+- 查控制台**先取沙箱日志文件**，别在 hilog 里空翻；
+- 托盘优先工程（原始 `app.windows: []`）必须替它决定首窗路由（见 §4-234）；
+- 部署后先看 **pid 变化**（`hdc install -r` 不杀进程），再看界面。
+
+---
+
+## 7. 一句话版本
 
 > 先让 panic 能落盘（早期 hook）→ 数据目录在**构造 Builder 之前**就定死沙箱路径 →
 > 窗口 label **别用默认 `main`** → `defaultPage` 保持 `true` →

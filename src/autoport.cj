@@ -574,6 +574,18 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "  要找脚手架只有两处：`<工程>/gen/ohos` 与 `<工程>/src-tauri/gen/ohos`；"
     d += "两处都没有就**如实报告缺脚手架**，并写明生成命令是 `cargo tauri ohos init --ci`"
     d += "（见「装配 HAP 前：鸿蒙脚手架必须先生成」），不要满盘搜、不要换个盘再搜；\n"
+    // 2026-12-04 HuLa 实测：界面停在启动页被上一轮误判成"多窗口没打通"，白查一轮；
+    // 真因是首次初始化需要登录失败、启动页的 await 永不返回。取证靠沙箱里的应用日志文件
+    // （hilog 里没有 ArkWeb 的 console.log）。
+    d += "- **界面停在启动页先分清卡在哪**：进度条已到 100% 却还在转 ⇒ 卡的是 `await init`（不是组件 import、\n"
+    d += "  更不是多窗口）。`hilog` 里**没有** ArkWeb 的 `console.log`，取证要取应用自己的日志文件：\n"
+    d += "  `hdc file recv -b <bundle> /data/storage/el2/base/files/logs/<name>.log ./app.log`；\n"
+    d += "  「业务初始化要登录」不算移植缺陷（移植项只认装得上/起得来/渲染得出）；\n"
+    // 托盘优先的工程（原始 tauri.conf.json 的 windows 是空数组）没有静态首窗，
+    // 首窗落在需要登录态的路由就会永久停在启动页。
+    d += "- **首窗路由照桌面端第一个窗口**：原始 `tauri.conf.json` 的 `app.windows` 是空数组 ⇒ 该工程是\n"
+    d += "  **托盘优先**（登录窗/主页窗由前端运行时创建，URL = `/<label>`）；鸿蒙没有托盘，要替它选第一个窗口——\n"
+    d += "  落在 `/home` 这类需要登录态的路由会一直停在启动页，照它的登录窗（如 `/login`）设 `url`；\n"
     d += "- 单条命令要能自己结束：别写会长时间挂住的扫描/交互式命令；"
     d += "估算超过 2 分钟的命令先说明理由再跑。\n\n"
 

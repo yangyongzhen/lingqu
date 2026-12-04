@@ -5,6 +5,81 @@
 
 ---
 
+## [0.39.168] - 2026-12-04
+
+**第 7 个样本 HuLa 第一次在真机上看到自己的界面。上一轮把「停在启动页」判成「多窗口没打通」，
+这一轮用应用自己的日志文件证明判错了：真因是首次初始化需要登录而失败。首窗路由与取证通道两条经验按层级沉淀。**
+
+### 现象
+
+HuLa 装上了、进程与 `:render` 都在、`#FOREGROUND`、`OnPageEnd 200`、ACL 拒绝 0，截图为应用自己的
+启动页（logo + 进度条 + 「加载右侧面板…」），**但界面永远不往下走**；hilog 里没有任何 JS 异常。
+上一轮据此写下的结论是「主窗口在等第二个 `WebviewWindow`（鸿蒙侧多窗口创建还没打通）」。
+
+### 根因
+
+两条，都取自真机读数：
+
+1. **不是多窗口**。看那段 loader 的赋值顺序即可分辨：
+   `import(组件)` → `setText(最后一段文案)` → `setPercentage(100)` → `await initTask`。
+   现场是**进度 100% + 文案停在最后一段却还在转** ⇒ 卡在 `await initTask`，不是组件 import。
+2. **init 因未登录失败**。`plugin-log` 落到沙箱的 `hula.log` 一眼给出：
+   `[RustWS] WebSocket 连接初始化成功`（IPC 往返正常）紧跟 `Failed to get contact list: 请重新登录`，
+   WS 持续重连 `wss://hulaspark.com/api/ws/ws?clientId=`（无 token）。
+3. **首窗落错**（这才是移植该修的那半）：HuLa 是**托盘优先**工程——原始 `tauri.conf.json` 的
+   `app.windows` 是空数组，登录窗/主页窗都由前端运行时创建（`createWebviewWindow(label)` 把 URL
+   拼成 `/<label>`，登录窗就是 `/login`），桌面端靠托盘图标点开。鸿蒙没有托盘，而我们的启动窗
+   落在需要登录态的 `/home` ⇒ 必然卡在启动页。
+
+### 处置
+
+- `src-tauri/tauri.conf.json` 的启动窗口 `url` 由 `/` 改成 **`/login`**（照桌面端登录窗），
+  顺带删掉 `src/main.ts` 里上一轮为定位白屏加的 `[diag]` 临时日志。
+- 重嵌前端 + 交叉编译 + 装配 + 部署，链路读数见下。
+- 经验按层级沉淀：`AGENTS.md` §4-233（停在启动页先分清"卡 import"还是"卡 await"；**hilog 里没有
+  ArkWeb 的 `console.log`**，取证走沙箱日志文件）、§4-234（托盘优先工程的首窗路由）；技能
+  `SKILL.md` 流程第 3 条与验证纪律各补一条、`references/startup-and-first-screen.md` 新增第 6 节；
+  任务书「纪律」补两条；飞轮 `notes` 落一条并 `archive --to user`（用户级经验 4 条，
+  任务书摘要 4 条 / 1236 字节）。
+
+### 证据（真机 `192.168.3.13:46163`）
+
+| 环节 | 读数 |
+|---|---|
+| `vite build` | `✓ built in 58.90s` |
+| 交叉编译 | `exitCode=0 / errorCount=0`，`libhula_app_lib.so`；指纹闸 `matched=447 / stale=0 / missing=0 / gates.passed=true` |
+| `hap` | `gates.passed=true`，`arm64Sos = [libentry.so, libhula_app_lib.so]` |
+| `deploy --start` | `installed=true / started=true`，`install bundle successfully` + `ability started`，**pid 65075 → 6209**（§4-208：证明跑的是新包） |
+| 界面 | `uitest dumpLayout` 读到 `邮箱/HuLa账号`、`输入 HuLa 密码`、`已阅读并同意`、`第三方登录/注册`、`使用 Gitee/GitHub/GitCode 登录`、`扫码登录`；截图为完整登录页（浅绿粉渐变 + H logo + 输入框 + 协议勾选） |
+
+登录按钮显示「网络异常」：`useLogin.ts` 的按钮文案取 `isOnline ? '登录' : '网络异常'`，而该工程
+指向的 `hulaspark.com` 在现代码（`wss://hulaspark.com/api/ws/ws` 返回 `HTTP error: 200 OK`）——
+属**外部服务/账号**问题，不是移植缺陷（D-020：移植项只认装得上/起得来/渲染得出）。
+
+### 门禁（本机 Git Bash 实跑）
+
+| 闸 | 读数 |
+|---|---|
+| ① 业务包 `cjpm build` | **success，零警告** |
+| ② 业务包 `cjpm test` | **702/702**（`PASSED: 702 / FAILED: 0 / ERROR: 0`，exit=0） |
+| ⑤ `cli/` 的 `cjpm build` | **success**（本轮改了 `src/autoport.cj`，按 §4-202 连 CLI 一起重编） |
+| ③ `cj-tauri check` | **未跑**（本机 CLI 空转，§4-210，属环境不可判定） |
+| ④ `targets/desktop` | **未跑**（派生骨架里仍是外机框架路径，需先 `sync`） |
+
+> 环境口径（照 `scripts/test.sh` 第 133 行）：`CANGJIE_STDX` 必须是 **dynamic** 树（全局导出的
+> 是 static，§4-170），PATH 要带 `$CANGJIE_HOME/{bin,tools/bin,tools/lib}` +
+> `runtime/lib/windows_x86_64_cjnative` + `$CJ_TAURI_ROOT/native{,/webview2}`。
+> 第一次 `cjpm test` 只给了运行时目录 ⇒ 测试可执行文件 `exit code = 3221225781`（`0xC0000135`，缺 DLL），
+> 补齐 PATH 后一次通过——**别把这种红当成用例失败**（§4-152 同族）。
+
+### 未验 / 边界
+
+- 只做了 HuLa；juCang / dbx / m3u8dl-tauri 的 `platform-api` 按 0.39.167 的新判据**未复跑**。
+- **登录之后的界面没验**：登录成功会由前端再建一个 `home` 窗口（`/home`），鸿蒙侧多窗口创建能否成立
+  仍未实测——本轮只证明"启动页卡住不是多窗口造成的"。
+- `capabilities/ohos.json` 的 `windows: ["*"]` 覆盖得住后续 `login`/`home` 窗口，但**未在 `home` 窗口上
+  实测过 ACL**。
+
 ## [0.39.167] - 2026-12-03
 
 **真机复验 EcoPaste 时抓到 `platform-api` 的两处假 fail：Rust 侧的命中点判定既不认「`use` 声明

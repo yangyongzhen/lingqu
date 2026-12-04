@@ -23,6 +23,9 @@ description: 把 Tauri（Rust + 系统 WebView）应用移植/适配到鸿蒙 PC
 1. **Cargo.toml**：fork patch（tauri 全家桶+wry+tao+openharmony-ability，rev 钉死）→ 钉精确版本 → `cdylib` → `custom-protocol`/`protocol-asset` → ohos 分支 napi 桥。**`[patch]` 必须在 workspace 根**。
 2. **工具链**：`rust-toolchain.toml`（Windows 必须 gnullvm）+ `.cargo/config.toml`（NDK clang + sysroot）。
 3. **配置**：`withGlobalTauri: true` + `security.assetProtocol.enable: true`；`capabilities/` 主窗 `core:default`。
+   **首窗路由**：原始 `app.windows` 是**空数组** ⇒ 这是**托盘优先**工程（登录窗/主页窗都由前端运行时创建，
+   URL = `/<label>`，HuLa 的登录窗就是 `/login`），鸿蒙没有托盘，必须替它选第一个窗口——
+   落在 `/home` 这类**需要登录态**的路由会永久停在启动页（§4-234）。
 4. **前端**：localStorage polyfill（**在业务 script 之前**）→ confirm/prompt 对话框 → type=color 色板。
 5. **平台代码**：`resolve_app_data_dir()`（OHOS 定死 `/data/storage/el2/base/files`）+ `install_panic_hook()`。
 6. **交叉编译**：`cargo build --release --target aarch64-unknown-linux-ohos --lib`（**要 `--lib`**）。
@@ -34,6 +37,10 @@ description: 把 Tauri（Rust + 系统 WebView）应用移植/适配到鸿蒙 PC
 - `.so` 里有没有新前端：grep 二进制 **AssetKey**（如 `ui-<hash>.js`）；HAP 里不该有 rawfile
 - 真机设置页旧版本号 = `.so` 没重编
 - 证据三路：ArkWeb 控制台 / `panic.log` / hilog；**别把 `eprintln` 当证据**（鸿蒙不进 hilog）
+- **「停在启动页」≠ 白屏、也≠ 多窗口**：先分清卡**组件 import** 还是卡 **`await init`**；
+  **hilog 里没有 ArkWeb 的 `console.log`**（`hilog -x | grep -iE "JSAPP|console"` 一条都没有），
+  取证走应用自己的日志文件：`hdc file recv -b <bundle> /data/storage/el2/base/files/logs/<name>.log`。
+  见 [startup-and-first-screen.md](references/startup-and-first-screen.md) §7
 - `hdc install -r` **不杀进程**、`aa start` 只拉到前台 ⇒ 必须 `aa force-stop` 再起
 - **判定只认落档**：`build` 通过 ≠ 能用，退出码 0 ≠ 通过
 
