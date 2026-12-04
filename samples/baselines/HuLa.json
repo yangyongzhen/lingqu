@@ -1,0 +1,896 @@
+{
+  "schema": "lingqu/baseline/v1",
+  "project": "HuLa",
+  "source": "独立枚举（grep/正则，**不读扫描器输出**）：src-tauri/src 下 #[tauri::command] 函数名、emit/listen 事件名、Cargo.toml 的 tauri-plugin-*、前端浏览器专有 API、平台 API 符号。生成于 2026-12-04，用于 C2 双向 diff。",
+  "note": "verdict 一律留空 = **未逐条判定**，只验「有没有被识别到」（C2 的口径是漏识别率）；留空也避免把自己没判的条目算成结论分歧（verdictDiff）。",
+  "items": [
+    {
+      "kind": "command",
+      "name": "ai_message_cancel_stream",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ai_message_send_stream",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "audio",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_directory_scan",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cursor_page_room_members",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "debug_message_stats",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "default_window_icon",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_message",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_room_messages",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_directory_usage_info_with_progress",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_files_meta",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_navigation_items",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_readme_html",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_room_members",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_user_tokens",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_video_thumbnail",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_window_payload",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_windows_scale_info",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "hide_contact_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "hide_splash_screen",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "hide_title_bar_buttons",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "im_request_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "is_app_state_ready",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_contacts_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "login_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "page_msg",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "page_room",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "parse_markdown",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "push_window_payload",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "qiniu_upload_resumable",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "query_chat_history",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "query_files",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "remove_tokens",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "request_ios_badge_authorization",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_message_mark",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_msg",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_user_info",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "screenshot",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "send_msg",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_complete",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_height",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_ios_badge",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_macos_traffic_lights_spacing",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_webview_keyboard_adjustment",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_window_level_above_menubar",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_window_movable",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "show_title_bar_buttons",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "start_oauth_server",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "switch_user_database",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "sync_messages",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "trigger_haptic_feedback",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "update_message_recall_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "update_my_room_info",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "update_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "update_token",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "update_user_last_opt_time",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "upload_file_put",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ws_disconnect",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ws_force_reconnect",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ws_get_app_background_state",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ws_get_health",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ws_get_state",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ws_init_connection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ws_is_connected",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ws_send_message",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ws_set_app_background_state",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ws_update_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "event",
+      "name": "app-state-ready",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "directory-scan-cancelled",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "directory-scan-complete",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "directory-scan-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "gitee-auth-code",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "logout",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "notify_enter",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "notify_leave",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "oauth-token",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "relogin",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "websocket-event",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-call-accepted",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-call-rejected",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-cancel",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-connection-lost",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-delete-friend",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-dropped",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-feed-notify",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-feed-send-msg",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-group-set-admin-success",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-invalid-user",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-join-video",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-leave-video",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-login-qr-code",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-login-success",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-member-change",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-msg-mark-item",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-msg-recall",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-my-room-info-change",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-offline",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-online",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-receive-message",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-request-approval-friend",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-request-new-apply",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-request-notify-event",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-room-closed",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-room-dissolution",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-room-edit-group-notice-msg",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-room-group-notice-msg",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-room-info-change",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-timeout",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-token-expired",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-unknown-message",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-user-state-change",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-video-call-request",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-waiting-authorize",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ws-webrtc-signal",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "plugin",
+      "name": "autostart",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "barcode-scanner",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "clipboard-manager",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "dialog",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "fs",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "global-shortcut",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "http",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "hula",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "log",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "mic-recorder",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "notification",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "opener",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "os",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "process",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "safe-area-insets",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "shell",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "single-instance",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "sql",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "updater",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "upload",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "frontend",
+      "name": "Blob 下载",
+      "verdict": "",
+      "note": "独立枚举：前端源码里的浏览器专有 API"
+    },
+    {
+      "kind": "frontend",
+      "name": "FileReader",
+      "verdict": "",
+      "note": "独立枚举：前端源码里的浏览器专有 API"
+    },
+    {
+      "kind": "frontend",
+      "name": "canvas.toDataURL",
+      "verdict": "",
+      "note": "独立枚举：前端源码里的浏览器专有 API"
+    },
+    {
+      "kind": "frontend",
+      "name": "fetch",
+      "verdict": "",
+      "note": "独立枚举：前端源码里的浏览器专有 API"
+    },
+    {
+      "kind": "frontend",
+      "name": "localStorage",
+      "verdict": "",
+      "note": "独立枚举：前端源码里的浏览器专有 API"
+    },
+    {
+      "kind": "frontend",
+      "name": "window.confirm",
+      "verdict": "",
+      "note": "独立枚举：前端源码里的浏览器专有 API"
+    },
+    {
+      "kind": "frontend",
+      "name": "window.open",
+      "verdict": "",
+      "note": "独立枚举：前端源码里的浏览器专有 API"
+    },
+    {
+      "kind": "platform",
+      "name": "app_config_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "app_data_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "dirs::data_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "std::env::temp_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "std::process::Command",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "tauri_plugin_opener",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    }
+  ]
+}

@@ -1,0 +1,5150 @@
+{
+  "schema": "lingqu/baseline/v1",
+  "project": "dbx",
+  "source": "独立枚举（grep/正则，**不读扫描器输出**）：src-tauri/src 下 #[tauri::command] 函数名、emit/listen 事件名、Cargo.toml 的 tauri-plugin-*、前端浏览器专有 API、平台 API 符号。生成于 2026-12-04，用于 C2 双向 diff。",
+  "note": "verdict 一律留空 = **未逐条判定**，只验「有没有被识别到」（C2 的口径是漏识别率）；留空也避免把自己没判的条目算成结论分歧（verdictDiff）。",
+  "items": [
+    {
+      "kind": "command",
+      "name": "activate_plugin",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ai_agent_stream",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ai_cancel_stream",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ai_complete",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ai_list_models",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ai_resolve_model_effort",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ai_resolve_tool_approval",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ai_stream",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ai_test_connection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "analyze_editable_query_editability",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "analyze_sql_references",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "apply_sqlite_table_structure_change",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "approve_detached_window_close",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "authorize_mcp_keychain",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "backup_sqlite_database",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "begin_database_backup_snapshot",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "begin_manual_transaction",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_copy_table_data_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_create_database_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_create_partitioned_table_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_create_schema_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_create_table_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_create_user_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_data_compare_sync_plan",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_data_grid_column_distinct_values_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_data_grid_column_value_filter_condition",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_data_grid_column_values_filter_condition",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_data_grid_conditional_update_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_data_grid_context_filter_condition",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_data_grid_copy_insert_statement",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_data_grid_copy_update_statements",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_data_grid_count_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_database_search_columns_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_database_search_probe_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_database_search_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_database_sql_export",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_database_structure_search_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_dml_change_preview_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_drop_database_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_drop_object_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_drop_schema_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_drop_table_child_object_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_drop_table_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_dropped_file_preview_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_duckdb_attach_database_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_duplicate_table_structure_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_editable_object_source",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_empty_table_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_executable_object_source_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_executable_object_source_statements",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_explain_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_export_insert_statements",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_export_sql_insert",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_hive_table_properties_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_mysql_auto_increment_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_oracle_object_export_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_oracle_view_rename_source",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_rename_database_preflight_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_rename_database_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_rename_object_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_routine_rename_object_source_statements",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_search_result_where",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_single_column_alter_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_sorted_query_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_sqlite_attach_database_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_table_owner_change_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_table_partition_operation_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_table_select_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_table_structure_change_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_truncate_table_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_update_database_properties_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_vacuum_table_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "build_view_ddl_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_agent_install",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_agent_upgrade_all",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_app_quit",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_conditional_update",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_dameng_dump",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_database_export",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_global_search",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_mongodb_database_dump",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_mongodb_export",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_mongodb_import",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_plugin_download",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_query",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_query_result_export",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_sql_file_execution",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_table_export",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_table_import",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_transfer",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cancel_update_download",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "check_agent_update_blockers",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "check_background_image",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "check_connection_health",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "check_for_updates",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "check_jre_installed",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "check_mcp_keychain_access",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "check_mcp_server_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cleanup_mcp_history_retention",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "clear_all_session_credentials",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "clear_background_image",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "clear_database_export_cancellation",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "clear_driver_download_cache",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "clear_history",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "clear_history_by_source",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "close_client_connection_session",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "close_database_connection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "close_query_session",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "cloud_sync_local_catalog",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "commit_manual_transaction",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "complete_app_close",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "complete_window_close",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "connect_db",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "connection_database_info",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "connection_final_proxy_port",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "connection_identifier_quote",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "connection_is_open",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "connection_parameters",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "connection_write_unlock_state",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "create_plugin_filesystem_directory",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "create_query_result_temp_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "create_sql_file_in_folder",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "create_sql_folder_in_folder",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "database_backup_background",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "database_backup_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "database_export_destination_needs_confirmation",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_ai_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_ai_conversation",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_database_backup_files",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_detached_tab_handoff",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_history_entry",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_jdbc_driver",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_jdbc_local_bundle",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_jdbc_maven_bundle",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_plugin_filesystem_entry",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_prompt_template",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_saved_sql_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_saved_sql_folder",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_schema_cache_prefix",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_sql_file_in_folder",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_sql_folder_in_folder",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_tab_runtime_cache",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_tab_runtime_cache_owner",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_table_vgroups_for_connection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "dialect_check_all_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "dialect_check_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "dialect_export_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "dialect_init_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "discard_downloaded_update",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "disconnect_db",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "docs_apply_annotations",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "docs_collect_snapshot",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "docs_collect_snapshot_for_export",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "docs_export_html",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "docs_load_annotations",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "docs_save_annotations",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_count_documents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_create_gridfs_bucket",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_delete_document",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_delete_gridfs_bucket",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_delete_gridfs_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_download_gridfs_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_find_documents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_insert_document",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_list_collections",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_list_databases",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_list_gridfs_buckets",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_list_gridfs_files",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_save_meilisearch_batch",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_update_document",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "document_upload_gridfs_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "download_large_value",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "download_plugin_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "download_update",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "dump_mongodb_database",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "dynamodb_describe_table",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "elasticsearch_count_documents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "elasticsearch_delete_all_documents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "elasticsearch_get_index_metadata",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_auth_call",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_compact",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_defrag",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_delete",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_get",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_history",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_lease_call",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_lease_list",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_list_prefix",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_preflight",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_put",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_rename",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_supports_ttl",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_watch_poll",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_watch_start",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "etcd_watch_stop",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "execute_batch",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "execute_conditional_update",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "execute_in_manual_transaction",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "execute_in_transaction",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "execute_multi",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "execute_query",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "execute_script",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "execute_script_with_2pc",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "execute_sql_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "execute_sql_files",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "export_agents_offline",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "export_database_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "export_mongodb_query",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "export_query_result_csv",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "export_query_result_html",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "export_query_result_json",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "export_query_result_markdown",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "export_query_result_xlsx",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "export_query_results_xlsx",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "export_snapshot_result",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "export_sql_file_failure_log",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "export_table_data_csv",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "extract_data_grid_selection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "fetch_changelog",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "fetch_changelog_index",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "fetch_changelog_release",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "fetch_plugin_marketplace_catalogs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "find_statement_at_cursor",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "fingerprint_oracle_routine_object_source",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "forget_session_credential",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "forget_snippet_saved_passphrase",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "forget_snippet_saved_token",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "forget_webdav_saved_password",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "forget_webdav_sync_secrets_passphrase",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "generate_schema_sync_plan",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "generate_schema_sync_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_agent_java_runtime_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_ai_global_custom_instructions",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_ai_plugin_tool_plugins",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_app_support_info",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_downloaded_update",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_driver_runtime_summary",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_driver_store_path",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_driver_store_usage",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_explain_info",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_linux_window_control_icons",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_plugin_data_grants",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_plugin_estimated_plan",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_plugin_plan_capabilities",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_process_memory_info",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_system_proxy_url",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "global_search",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "hbase_create_table",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "hbase_delete_row",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "hbase_delete_table",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "hbase_get_row",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "hbase_get_table_schema",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "hbase_put_row",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "hbase_scan_rows",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "import_agent_driver_cmd",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "import_agent_jar_cmd",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "import_agents_from_zip",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "import_jdbc_drivers",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "import_mongodb_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "import_table_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "inspect_external_sql_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "inspect_mongodb_database_dump",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "inspect_sql_file_tables",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "install_agent",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "install_downloaded_update",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "install_jdbc_driver_from_maven",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "install_jdbc_plugin",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "install_jdbc_plugin_local",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "install_marketplace_plugin",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "install_mcp_server",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "install_native_mcp_server",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "install_plugin_package",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "install_plugin_package_from_url",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "install_prestosql_jdbc_driver",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "invalidate_agent_registry_cache",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "invoke_plugin",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "invoke_plugin_connection_action",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "is_agent_installed",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "is_sqlite_database_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "jdbc_plugin_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_active_plugins",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_detached_tab_handoffs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_dialect_data_types",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_installed_agents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_installed_agents_local",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_jdbc_drivers",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_jdbc_local_bundles",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_jdbc_maven_bundles",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_local_ssh_keys",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_mcp_plugin_scopes",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_plugin_filesystem_entries",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_plugin_mcp_views",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_plugin_repositories",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_plugin_trusted_keys",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_plugins",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_sql_files_in_folder",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_ssh_agent_identities",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_ssh_config_hosts",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_system_fonts",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_tab_runtime_cache_metadata",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_user_skills",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_ai_chat_selection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_ai_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_ai_configs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_ai_conversations",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_ai_provider_configs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_ai_runs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_app_appearance_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_cc_switch_ai_configs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_connections",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_desktop_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_detached_tab_handoff",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_editor_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_global_search_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_history",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_history_connection_options",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_history_retention_limit",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_magpie_ai_configs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_max_agent_turns",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_max_retries",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_mcp_access_policy",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_mcp_global_policy",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_mcp_history_retention_limit",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_mcp_http_server_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_mcp_tool_catalog",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_native_debug_logs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_open_tabs_state",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_pinned_tree_node_ids",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_plugin_mcp_view",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_prompt_templates",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_saved_sql_editor_positions",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_saved_sql_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_saved_sql_files_for_sync",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_saved_sql_library",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_schema_cache",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_sidebar_layout",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_tab_runtime_cache",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_table_vgroups",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_task_run",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_task_run_items",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_task_runs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_transfer_task_library",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "load_tunnel_profiles",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "local_backup_export",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "local_backup_import",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "local_backup_inspect",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "lock_connection_writes",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mark_frontend_ready",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mcp_http_server_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_cancel_tasks",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_create_index",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_create_key",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_delete_all_documents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_delete_index",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_delete_key",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_delete_tasks",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_fetch_documents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_get_document",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_get_index_overview",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_get_index_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_get_index_stats",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_get_key",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_get_system_overview",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_get_task",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_get_tasks",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_list_keys",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_search_documents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_update_index_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "meilisearch_update_key",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "migration_cleanup_backups",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "migration_prepare_credential_reset",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "migration_reset_credentials",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "migration_retry",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "migration_start",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "migration_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_aggregate_documents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_bulk_write",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_clone_collection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_collection_stats",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_count_documents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_create_database",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_create_index",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_create_user",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_delete_document",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_delete_documents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_distinct",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_drop_collection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_drop_database",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_drop_indexes",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_explain_find",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_find_documents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_find_one",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_find_one_and_delete",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_find_one_and_replace",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_find_one_and_update",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_insert_document",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_insert_documents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_list_collections",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_list_databases",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_list_index_specs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_parse_shell_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_rename_collection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_replace_document",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_run_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_server_version",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_update_document",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mongo_update_documents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_alter_consumer_group_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_alter_topic_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_bind",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_clear_backlog",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_close_client_connection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_create_exchange",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_create_namespace",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_create_subscription",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_create_tenant",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_create_topic",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_create_user",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_delete_exchange",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_delete_namespace",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_delete_policy",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_delete_subscription",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_delete_tenant",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_delete_topic",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_delete_user",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_enrich_subscriptions",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_expire_messages",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_get_backlog",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_get_broker_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_get_cluster_info",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_get_consumer_group_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_get_effective_policies",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_get_kafka_consumer_group_snapshot",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_get_namespace_policies",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_get_overview",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_get_tenant",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_get_topic_internal_stats",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_get_topic_route",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_get_topic_stats",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_grant_permission",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_grant_user_permission",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_issue_token",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_bindings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_client_channels",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_client_connections",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_consumers",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_exchanges",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_exchanges_page",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_namespaces",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_nodes",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_permissions",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_policies",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_producers",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_subscriptions",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_tenants",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_token_records",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_topics",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_topics_page",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_user_permissions",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_list_users",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_peek_messages",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_query_message_trace",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_query_messages_by_key",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_query_messages_by_topic",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_raw_request",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_reset_cursor",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_revoke_permission",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_revoke_user_permission",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_send_message",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_set_backlog_quota",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_set_dispatch_rate",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_set_policy",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_set_publish_rate",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_set_retention",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_set_subscribe_rate",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_skip_messages",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_skip_topic_accumulation",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_test_connection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_unbind",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_unload_topic",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_update_partitions",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_update_tenant",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mq_view_message",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mqtt_clear_messages",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mqtt_delete_message",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mqtt_delete_topic_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mqtt_get_broker_info",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mqtt_get_messages",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mqtt_get_topic_tree",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mqtt_list_saved_topic_configs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mqtt_list_topics",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mqtt_publish",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mqtt_save_topic_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mqtt_subscribe",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "mqtt_unsubscribe",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_access_snapshot",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_apply_config_import",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_apply_config_transfer",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_assign_role",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_cancel_operation",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_create_namespace",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_create_service",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_create_user",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_delete_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_delete_namespace",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_delete_service",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_delete_user",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_deregister_instance",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_export_configs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_get_access_operation",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_get_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_get_config_history",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_get_dashboard",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_get_rnacos_console_captcha",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_get_service",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_list_config_history",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_list_configs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_list_instances",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_list_namespaces",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_list_role_bindings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_list_services",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_list_users",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_login_rnacos_console",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_preview_config_import",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_preview_config_transfer",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_publish_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_raw_request",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_register_instance",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_remove_role",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_retry_access_operation",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_rollback_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_search_config_content",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_sidebar_snapshot",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_start_access_operation",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_test_connection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_undo_access_operation",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_update_instance",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_update_namespace",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_update_service",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "nacos_update_user",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "notify_plugin",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "open",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "open_path_with_default_app",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "open_query_result_temp_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "open_saved_sql_storage_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "parse_oracle_object_name",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pending_open_ai_config_links",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pending_open_connection_links",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pending_open_db_files",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pending_open_plugin_install_links",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pending_open_sql_files",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pl_debug_bootstrap",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pl_debug_compile",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pl_debug_compile_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pl_debug_heartbeat",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pl_debug_inspect",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pl_debug_list",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pl_debug_operate",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pl_debug_operation",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pl_debug_read",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pl_debug_start",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pl_debug_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "plugin_file_close",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "plugin_file_open_dropped",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "plugin_file_pick_files",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "plugin_file_read",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "plugin_file_save_as",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "plugin_file_write",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "plugin_media_close",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "plugin_media_open",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "plugin_ui_storage_delete",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "plugin_ui_storage_get",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "plugin_ui_storage_set",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "prepare_data_compare",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "prepare_data_compare_from_tables",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "prepare_data_compare_missing_target",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "prepare_data_grid_save",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "prepare_mongodb_restore_source",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "prepare_oracle_trigger_sql",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "prepare_query_pagination_execution_plan",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "prepare_schema_diff",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "preview_agent_offline_export",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "preview_mongodb_import_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "preview_plugin_ai_tools",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "preview_sql_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "preview_sqlite_table_structure_change",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "preview_table_import_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "preview_transfer_ownership",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "prewarm_connection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "prune_tab_runtime_cache",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "query_plugin_data",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "read_background_image",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "read_external_sql_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "read_keychain_password",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "read_keychain_passwords",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "read_large_value_chunk",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "read_plugin_asset",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "read_plugin_filesystem_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "read_plugin_ui_asset",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "read_plugin_ui_entry",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "read_sql_file_failure_log_text",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "read_user_skills",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "record_database_export_destination",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_check_json_module",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_cluster_master_nodes",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_delete_key",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_delete_keys",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_delete_keys_by_pattern",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_execute_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_flush_db",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_get_raw_value",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_get_stream_consumers",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_get_stream_entries",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_get_stream_groups",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_get_stream_pending",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_get_ttl",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_get_value",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_hash_del",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_hash_field_set_expire_at",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_hash_field_set_ttl",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_hash_field_update",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_hash_set",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_json_set",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_key_metadata_batch",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_list_databases",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_list_push",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_list_remove",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_list_set",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_load_more",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_pubsub_publish",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_pubsub_server_port",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_rename_key",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_scan_keys",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_scan_keys_batch",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_scan_values",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_set_add",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_set_expire_at",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_set_keys_expire_at",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_set_keys_ttl",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_set_remove",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_set_string",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_set_ttl",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_slowlog_get",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_stream_add",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_zadd",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_zrem",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "redis_zset_update",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "refresh_connections",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "reinstall_jre",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "relaunch_app",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "release_large_value",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "release_mongodb_restore_source",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "remove_plugin_repository",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "remove_plugin_trusted_key",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "rename_plugin_filesystem_entry",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "rename_sql_file_in_folder",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "rename_sql_folder_in_folder",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "replace_nacos_session_credential",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "request_app_close_from_window_controls",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "reset_invalid_mcp_access_policy",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "resolve_dameng_dump_tool",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "resolve_ssh_prompt",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "respond_mcp_sql_approval",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "restart_driver_runtime",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "restore_mongodb_database",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "restore_sqlite_database",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "retry_snippet_legacy_cleanup",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "reveal_path_in_file_manager",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "review_oracle_view_rename_source",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "rewrite_oracle_routine_references",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "rewrite_oracle_table_references",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "rollback_manual_transaction",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "rollback_plugin",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "rotate_mcp_http_server_token",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "salesforce_current_user",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "salesforce_oauth_browser_authorize",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "salesforce_oauth_device_poll",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "salesforce_oauth_device_start",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "salesforce_oauth_password_login",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "salesforce_oauth_refresh",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_ai_chat_selection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_ai_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_ai_config_item",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_ai_configs",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_ai_conversation",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_ai_provider_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_ai_run",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_ai_run_state",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_background_image",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_connection_database_info",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_connections",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_default_query_content",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_desktop_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_detached_tab_handoff",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_editor_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_external_sql_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_global_search_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_history",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_history_retention_limit",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_max_agent_turns",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_max_retries",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_mcp_global_policy",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_mcp_history_retention_limit",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_mcp_http_server_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_open_tabs_state",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_pinned_tree_node_ids",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_plugin_mcp_grant",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_plugin_repository",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_plugin_trusted_key",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_prompt_template",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_saved_sql_editor_positions",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_saved_sql_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_saved_sql_folder",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_schema_cache",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_sidebar_layout",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_snippet_saved_passphrase",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_snippet_saved_token",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_snippet_sync_id",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_tab_runtime_cache",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_table_vgroups",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_transfer_task_library",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_tunnel_profiles",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_webdav_saved_password",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_webdav_sync_secrets_preference",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "saved_sql_storage_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "search_history",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "search_sql_file_contents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "send_plugin_binary",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "session_credential_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_agent_java_runtime_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_agent_store_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_ai_global_custom_instructions",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_ai_plugin_tool_plugin_enabled",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_app_locale",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_default_ai_config",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_driver_store_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_macos_traffic_light_position",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_mcp_plugin_scope_rule",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_plugin_data_grant",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_plugin_store_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_promoted_build",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_shortcut_recording",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "snippet_passphrase_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "snippet_sync_download",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "snippet_sync_inspect",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "snippet_sync_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "snippet_sync_test",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "snippet_sync_upload",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "snippet_token_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "sort_tables_by_fk_dependency",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "sql_file_failure_log_info",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ssh_prompt_not_ready",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "ssh_prompt_ready",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "start_dameng_dump",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "start_query_result_export",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "start_tab_drag_preview",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "start_table_export",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "start_transfer",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "stop_driver_runtime",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "stop_plugin",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "stop_tab_drag_preview",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "supports_database_structure_search",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "sync_saved_sql_directory",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "test_connection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "test_connection_with_info",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "test_ssh_tunnel",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "test_tunnel_profile",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "trace_export_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "trace_stats_command",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "uninstall_agent",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "uninstall_jdbc_plugin",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "uninstall_jre",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "uninstall_mcp_server",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "uninstall_npm_mcp_server",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "uninstall_plugin",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "unlock_connection_writes",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "update_app_appearance_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "upgrade_all_agents",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "validate_oracle_executable_object_source",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "vector_collection_detail",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "vector_drop_collection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "vector_drop_database",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "vector_rename_collection",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "webdav_password_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "webdav_sync_download",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "webdav_sync_inspect",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "webdav_sync_secrets_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "webdav_sync_test",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "webdav_sync_upload",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "write_external_sql_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "write_plugin_filesystem_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "zookeeper_delete",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "zookeeper_get",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "zookeeper_list_prefix",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "zookeeper_put",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "event",
+      "name": "agent-install-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ai-agent-event",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ai-stream-chunk",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dameng-dump-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "database-export-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx-app-quit-cancelled",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx-connection-liveness",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx-open-ai-config-links",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx-open-connection-links",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx-open-db-files",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx-open-plugin-install-links",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx-open-sql-files",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx-plugin-binary",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx-plugin-event",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx:connection-idle-closed",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx:desktop-settings-changed",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx:detached-tab-close-requested",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx:detached-tab-lost",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx:editor-settings-changed",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "dbx:workspace-windows-changed",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "mcp-execute-query",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "mcp-open-connection-workbench",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "mcp-open-table",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "mcp-reload-connections",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "mcp-sql-approval",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "mcp-tool-approval",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "mongo-database-dump-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "mongo-export-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "mongo-import-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "plugin-runtime-replaced",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "plugin-url-download-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "query-batch-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "query-messages",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "query-result-export-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "sql-file-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ssh-host-key-notice",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ssh-prompt",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "ssh-prompt-dismiss",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "table-export-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "table-import-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "transfer-progress",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "plugin",
+      "name": "clipboard-manager",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "deep-link",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "dialog",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "fs",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "log",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "opener",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "shell",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "single-instance",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "updater",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "window-state",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "platform",
+      "name": "app_cache_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "app_config_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "app_data_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "app_local_data_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "app_log_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "dirs::data_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "std::env::temp_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "std::process::Command",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "tauri_plugin_opener",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    }
+  ]
+}

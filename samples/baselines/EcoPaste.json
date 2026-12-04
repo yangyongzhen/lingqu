@@ -1,0 +1,650 @@
+{
+  "schema": "lingqu/baseline/v1",
+  "project": "EcoPaste",
+  "source": "独立枚举（grep/正则，**不读扫描器输出**）：src-tauri/src 下 #[tauri::command] 函数名、emit/listen 事件名、Cargo.toml 的 tauri-plugin-*、前端浏览器专有 API、平台 API 符号。生成于 2026-12-04，用于 C2 双向 diff。",
+  "note": "verdict 一律留空 = **未逐条判定**，只验「有没有被识别到」（C2 的口径是漏识别率）；留空也避免把自己没判的条目算成结论分歧（verdictDiff）。",
+  "items": [
+    {
+      "kind": "command",
+      "name": "acquire_window_keepalive",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "add_clipboard_app_from_path",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "change_storage_location",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "check_for_updates",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "clean_resource_cache",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "clear_clipboard_items",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "close_clipboard_preview",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "create_clipboard_group",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_clipboard_group",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_clipboard_item",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "delete_unreferenced_clipboard_apps",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "detect_legacy_data",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "download_update",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "export_history_backup",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "finish_onboarding",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_autostart",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_clipboard_app_icon_path",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_clipboard_image_path",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_clipboard_item",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_clipboard_preview_payload",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_clipboard_preview_state",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_context_menu_payload",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_context_submenu_payload",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_file_icon_path",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_run_as_admin_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_storage_location",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_storage_usage",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_update_status",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_window_lifecycle_snapshot",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "hide_context_menus",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "hide_context_submenu",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "hide_window",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "import_clipboard_group_svg",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "import_history_backup",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "import_legacy_data",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "inspect_history_backup",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "install_update",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_all_apps",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_clipboard_apps",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_clipboard_groups",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "list_clipboard_items",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "notify_window_ready",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "open_clipboard_item_link",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "open_external_url",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "open_onboarding",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "open_preference_directory",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "open_preference_with_highlight",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "open_update_window",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "paste_clipboard_item",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "play_copy_sound",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "popup_clipboard_item_menu",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "position_window",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "read_clipboard",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "release_window_keepalive",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "reset_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "reset_storage_location",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "restart_as_admin",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "resume_global_shortcuts",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "reveal_clipboard_item",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "save_clipboard_image_to_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_autostart",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_clipboard_window_auto_hide_suspended",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_clipboard_window_editing",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_clipboard_window_pinned",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_onboarding_step",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_run_as_admin",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "set_window_dirty",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "show_clipboard_preview",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "show_context_submenu",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "show_taskbar_icon",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "show_window",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "skip_update_version",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "start_drag_clipboard_item",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "suspend_global_shortcuts",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "take_pending_backup",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "take_pending_preference_highlight",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "toggle_clipboard_item_favorite",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "toggle_clipboard_item_pinned",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "toggle_window",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "update_clipboard_group",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "update_clipboard_groups_layout",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "update_clipboard_item_group",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "update_clipboard_item_note",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "update_settings",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "write_to_clipboard",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "event",
+      "name": "clipboard://updated",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "event",
+      "name": "settings://updated",
+      "verdict": "",
+      "note": "独立枚举：emit/listen 的事件名"
+    },
+    {
+      "kind": "plugin",
+      "name": "dialog",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "global-shortcut",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "log",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "macos-permissions",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "opener",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "os",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "prevent-default",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "single-instance",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "plugin",
+      "name": "updater",
+      "verdict": "",
+      "note": "独立枚举：Cargo.toml 里的 tauri-plugin-*"
+    },
+    {
+      "kind": "frontend",
+      "name": "window.confirm",
+      "verdict": "",
+      "note": "独立枚举：前端源码里的浏览器专有 API"
+    },
+    {
+      "kind": "platform",
+      "name": "app_data_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "app_local_data_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "app_log_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "clipboard-rs",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "clipboard-rs",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "dirs::data_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "std::env::temp_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "std::process::Command",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "tauri_plugin_opener",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    }
+  ]
+}

@@ -158,14 +158,32 @@ func riskCoveredStep(id: String, facts: MigrationFacts): Bool {
  *
  * 截断是因为 note 可能很长（剪贴板那条带完整真机证据），报告正文不该被一整段淹没。
  */
+/**
+ * 按**字符边界**截断，被截了就加省略号。
+ *
+ * `String[0..n]` 的下标是**字节**下标：n 落在中文的续字节（0x80..0xBF）上就会切出一个
+ * 非法 UTF-8 字符串，后续任何 `String.fromUtf8` / 编码操作都会抛
+ * `IllegalArgumentException: Invalid utf8 byte sequence`（§4-113 / §4-116 同族）。
+ * 0.39.168 实测：HuLa 的 verify note 里中英混排，正好卡在 160 字节处 ⇒ `t2h:report` 直接失败。
+ */
+public func clipAtUtf8Boundary(s: String, maxBytes: Int64): String {
+    if (s.size <= maxBytes) {
+        return s
+    }
+    let b = s.toArray()
+    var n = maxBytes
+    // b[n] 是"下一个字符的首字节"位置：只要它还是续字节，就把切点往前挪
+    while (n > 0 && (Int64(b[n]) & 0xC0) == 0x80) {
+        n -= 1
+    }
+    return s[0..n] + "…"
+}
+
 public func firstNoteOf(notes: ArrayList<String>): String {
     for (n in notes) {
         let t = n.trimAscii()
         if (t.size > 0) {
-            if (t.size > 160) {
-                return t[0..160] + "…"
-            }
-            return t
+            return clipAtUtf8Boundary(t, 160)
         }
     }
     return ""

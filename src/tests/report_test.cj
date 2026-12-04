@@ -304,3 +304,47 @@ public func testConclusionNumeratorIsFeaturePass(): Unit {
     f.verifyNotVerified = 0
     @Assert(reportConclusion(f).contains("4/4 项有结论"), true)
 }
+
+/**
+ * 0.39.168：`firstNoteOf` 用 `t[0..160]` 按**字节**截断，切在中文的续字节上会产出
+ * 非法 UTF-8 ⇒ 后续 `String.fromUtf8` 抛 `Invalid utf8 byte sequence`（HuLa 的 report 就这么崩的）。
+ * 这三条钉住"截点必须落在字符首字节"。
+ */
+@Test
+public func testClipAtUtf8BoundaryKeepsValidUtf8(): Unit {
+    // 中文 3 字节/字：60 个「中」= 180 字节，160 这个切点必然落在续字节上
+    var s = ""
+    for (_ in 0..60) {
+        s += "中"
+    }
+    let cut = clipAtUtf8Boundary(s, 160)
+    // ① 必须被截断并带省略号
+    @Assert(cut.size < s.size, true)
+    @Assert(cut.endsWith("…"), true)
+    // ② 截断结果必须是合法 UTF-8（能原样往返）——旧实现这里就抛异常
+    @Assert(String.fromUtf8(cut.toArray()), cut)
+    // ③ 剪掉省略号后长度不超过上限
+    @Assert(cut.size <= 160 + 3, true)
+}
+
+@Test
+public func testClipAtUtf8BoundaryNoOpWhenShort(): Unit {
+    // 未超限：原样返回，不许硬加省略号
+    @Assert(clipAtUtf8Boundary("短", 160), "短")
+    @Assert(clipAtUtf8Boundary("", 160), "")
+}
+
+@Test
+public func testClipAtUtf8BoundaryAsciiExactBoundary(): Unit {
+    // 纯 ASCII：切点正好在字符边界上，不该再往前挪。
+    // 注意「…」是 U+2026，UTF-8 占 **3 字节**，所以截断后长度 = 160 + 3 = 163（不是 161）。
+    var s = ""
+    for (_ in 0..200) {
+        s += "a"
+    }
+    let cut = clipAtUtf8Boundary(s, 160)
+    @Assert(cut.size, 163)
+    @Assert(cut.startsWith("a"), true)
+    @Assert(cut.endsWith("…"), true)
+}
+

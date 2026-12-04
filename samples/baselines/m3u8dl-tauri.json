@@ -1,0 +1,80 @@
+{
+  "schema": "lingqu/baseline/v1",
+  "project": "m3u8dl-tauri",
+  "source": "独立枚举（grep/正则，**不读扫描器输出**）：#[tauri::command] 函数名、emit/listen 事件名、Cargo.toml 的 tauri-plugin-*、前端浏览器专有 API、平台 API 符号。生成于 2026-12-04，用于 C2 双向 diff。",
+  "note": "verdict 留空 = 未逐条判定，只验「有没有被识别到」（C2 = 漏识别率）；留空也避免误算结论分歧。",
+  "items": [
+    {
+      "kind": "command",
+      "name": "cancel_download",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "detect_ffmpeg",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "get_task",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "open_in_explorer",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pick_folder",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "pick_m3u8_file",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "command",
+      "name": "start_download",
+      "verdict": "",
+      "note": "独立枚举：源码里的 #[tauri::command] 函数"
+    },
+    {
+      "kind": "platform",
+      "name": "app_data_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "dirs::data_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "rfd::",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "std::env::temp_dir",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    },
+    {
+      "kind": "platform",
+      "name": "std::process::Command",
+      "verdict": "",
+      "note": "独立枚举：源码里出现的平台 API 符号"
+    }
+  ]
+}
