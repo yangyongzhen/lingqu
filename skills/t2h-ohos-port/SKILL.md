@@ -73,8 +73,8 @@ lingqu-cli probe  --path . --auto --max 8   # 真机点一下再判定
 | [toolchain.md](references/toolchain.md) | 配链接器：gnullvm vs NDK clang |
 | [arkweb-shims.md](references/arkweb-shims.md) | 前端三坑：polyfill、必须 `remove()` |
 | [signing.md](references/signing.md) | **装不上 9568322 先读**：三条路径、码表 |
-| [pitfalls.md](references/pitfalls.md) | 按报错原文索引 |
-| [startup-and-first-screen.md](references/startup-and-first-screen.md) | **界面不对先读**：取证、早期 hook、EPERM、`defaultPage`×label |
+| [pitfalls.md](references/pitfalls.md) | **起来即退 / `.so` 一加载就 abort / 白屏**先读；另按报错原文索引（`Name mismatch` 是告警、段作用域、EPERM…） |
+| [startup-and-first-screen.md](references/startup-and-first-screen.md) | **界面不对先读**：取证、早期 hook、EPERM、`defaultPage`×label；**进程起来就退**先按隔离法（换旧 `.so`）判是谁的问题 |
 | [native-ui-bridge.md](references/native-ui-bridge.md) | **命令是空壳**：桥骨架、主线程铁律、uri≠路径 |
 | [plugin-adaptation.md](references/plugin-adaptation.md) | 插件无对应物：cfg 门控 → 三层适配 → limit |
 | [device-probe.md](references/device-probe.md) | 真机证明功能可用：闭环六步 |
