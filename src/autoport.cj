@@ -461,7 +461,16 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "`cargo build --target aarch64-unknown-linux-ohos --release` → "
     d += "`" + cliRef + " hap --path .`（**只有 hvigor 会编译 `.ets`**，"
     d += "前两步全绿而 `.ets` 少个 import，真机上点了就是不弹框）。\n"
-    d += "**别自己开浏览器、别猜路径**：要人操作就用 `lingqu-decision` 说清要人做什么。\n\n"
+    d += "**别自己开浏览器、别猜路径**：要人操作就用 `lingqu-decision` 说清要人做什么。\n"
+    // 0.39.179（用户问「devecocli 沉淀了吗」）：它早就写在技能 references 里，但**任务书没写**
+    // ⇒ agent 不会主动去读技能，等于不知道有这个工具（§4-130 同族：能力在、说明书没给 = 只能瞎摸）。
+    d += "**备用工具 `devecocli`**（HarmonyOS 官方工具集 CLI，`@deveco/deveco-cli`）：`devecocli build` 打 HAP、" +
+        "`devecocli run --device <serial>` 构建+安装+启动、还能查官方文档与设备日志。" +
+        "它**不在你继承的 PATH 上**，用绝对路径 `\"$APPDATA/npm/devecocli.cmd\"`（装法与子命令见技能 " +
+        "`references/cli-and-selfcheck.md`）。\n" +
+        "分工：**优先**用本项目的 `hap` / `deploy`（已封装 hvigor + hdc，落档齐全、闸门可查）；" +
+        "只在它们卡住时（`00308018`、ohpm 异常、`hdc install` 报错）才用 devecocli 交叉验证——" +
+        "**别拿 devecocli 替代落档**，判断仍只认 `.lingqu/`。\n\n"
 
     // 0.39.55：让 agent **自己把踩的坑写下来**。它的文字汇报会留在会话里，而会话会被压缩
     // （实测"21/24/30 条早期消息 → 摘要"），细节一压缩就淡；落成文件才留得住、才能进报告与技能库。
@@ -780,14 +789,18 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "所以「有 signed.hap」≠「能装」，判据是这三样对不对得上：`mode` / 材料 / profile 里的 UDID。\n"
     d += "顺序固定，别跳步：\n"
     d += "1. `sign --path .` —— 体检：读 `mode`（debug/release）、材料是否齐全、profile 里有没有本机 UDID；\n"
-    d += "2. `sign --login` —— AGC 登录：**必须人在浏览器里授权一次**，回调到本机后才有 token；\n"
-    d += "3. `sign --auto --path .` —— 自动签发：注册设备 → 申请调试证书 → 申请 profile → " +
-        "按 DevEco 命名落盘 → 写回 `build-profile.json5`（原文件先备份）；\n"
-    d += "4. 再重跑 `hap --path .` → `deploy --path .`。\n"
-    d += "**第 2 步你替不了，也不许假扮**：不要自己 `start` / `rundll32` / `open` 去打开 AGC 网页登录——" +
+    d += "2. **`sign --auto --path .`** —— 自动签发：注册设备 → 申请调试证书 → 申请 profile → " +
+        "按 DevEco 命名落盘 → 写回 `build-profile.json5`（原文件先备份）。\n" +
+        "   **令牌失效时它会自己起登录**，并把授权链接交回来（结果里 `needLogin` / `loginUrl`，界面也会给按钮）；\n" +
+        "   人在浏览器授权完成后，**直接重跑同一条 `sign --auto`** 就行——不需要你再单独跑 `--login`；\n"
+    d += "3. 再重跑 `hap --path .` → `deploy --path .`。\n"
+    d += "**签名只走 `sign --auto` 这一条路**（0.39.179 用户实测：agent 在签名上反复绕圈烧轮次）：\n" +
+        "不许去 DevEco 手工点签名、**不要自己 `start` / `rundll32` / `open`** 开 AGC 网页登录、不许换别的签名方案——" +
         "那样拿不到本机回调的 tempToken，也不会把设备注册进 profile，等于白花一次人工介入。\n"
-    d += "要人登录时，用 `lingqu-decision` 块一次性说清三件事：**为什么必须登录 / 点哪里" +
-        "（应用界面的「华为账号登录」按钮，或 `sign --login`）/ 本机 UDID 是多少**；说完停下等人，别绕圈。\n"
+    d += "**第 2 步里的人那一环你替不了，也不许假扮**（AGC 授权**必须人在浏览器里授权一次**）：" +
+        "需要授权时，用 `lingqu-decision` 块一次性说清三件事：" +
+        "**为什么必须登录 / 点哪里（界面「华为账号登录」按钮，或结果里的 `loginUrl`）/ 本机 UDID 是多少**；" +
+        "说完停下等人，别绕圈。\n"
     d += "报错对照（先对号，别乱改代码）：\n"
     d += "- `9568320 no signature file` → 压根没签上，走上面第 2、3 步；\n"
     d += "- `9568322 signature verification failed due to not trusted app source` → 三种，先分清是哪种：" +

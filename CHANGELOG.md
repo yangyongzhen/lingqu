@@ -5,6 +5,46 @@
 
 ---
 
+## [0.39.179] - 2026-12-05
+
+**用户真机跑一键迁移，卡在签名：`sign --auto` 报了 token 失效，可 agent 没去登录、界面也没给入口，
+于是在签名上反复绕圈烧轮次。用户两句话定调：「应该优先让其自动签名啊，别来回去找其他的签名在那反复烧轮次」
+「如果没有连接真机，应弹出个提醒吧」。**
+
+### 1. 自动签名自己把登录起起来（不再指望 agent 再跑一条命令）
+现场复盘：`sign --auto` 落档 `mode=auto-failed`、error「拉团队列表失败（token 可能已失效，重跑 `sign --login`）」；
+**agent 从没执行 `--login`**（`.lingqu/` 里没有任何 `sign-login` 输出，轨迹里只有它把这句话复述出来）；
+界面那边 `signLoginState=idle`、`signLoginUrl=''`，而 `signLoginState` 的自动启动只在**回合结束**时才触发，
+那一轮 `aiPortActive` 一直是 true ⇒ 入口一次都没递出去。
+
+处置（D-015：把器官递到手上）：
+- `AutoSignOutcome` 加 `needLogin` / `loginUrl`；
+- 两个 token 失败分支（无令牌 / 拉团队失败）改调 `startLoginForAuto()`：**自己起登录**、最多等 2s 取授权链接、
+  把「已自动打开授权页（链接）」+「授权完直接重跑 `sign --auto`」+「别去 DevEco 手工签名、别换方案」写进 error；
+- 落档 `lingqu/sign/v1` 增 `needLogin` / `loginUrl`，`nextStep` 相应改写（不再让 agent 去跑 `--login`）。
+
+### 2. 界面：命中登录提示就**立刻**给入口
+原来只在回合结束判断；agent 报完这句还会继续绕圈，人却看不到任何东西。现在工具报错一命中 `loginHintOf`
+就起登录 + 提示一次（`CJ.loginPrompted`，每回合一次），不用等回合结束。
+
+### 3. 任务书：签名只走 `sign --auto`
+把顺序改成「体检 → **`sign --auto`**（token 失效会自己起登录）→ 授权后重跑同一条 → `hap` → `deploy`」，
+并写死反例：不许去 DevEco 手工点签名、不许自己 `start`/`rundll32`/`open` 开 AGC 网页、不许换别的签名方案。
+`src/tests/autoport_test.cj` 加回归断言钉住这四条。
+
+### 4. 没连真机要提醒（工具在 ≠ 设备在）
+- `t2h:env` 增 `deviceCount` / `deviceSerial` / `deviceOk` / `deviceHint`（用 `liveHdcTargetsText` +
+  `onlineHdcTargetsOf`，与部署同口径）；
+- 体检面板单列一行「鸿蒙真机：已连接（序列号）/ **未连接**（附连法：USB 调试或 `hdc tconn <ip>:<port>`，
+  连好点「重新体检」）」；
+- 一键迁移启动时若没设备：**不阻塞**，但当场提示「装 / 启 / 验三步会被跳过（构建与 HAP 装配照常）」；
+- `ui_report` 增 `envDeviceCount` / `envDeviceSerial`（前后端两处一起加）。
+
+### 未验
+- 真实授权链路没走完（需要人扫/点浏览器）；本轮只验到「失败即自动起登录 + 链接回投 + 断言绿」，
+  真机上跑一次完整授权后能否续上 `sign --auto`，留待下次真机跑。
+- 没连真机的提醒只做了字段与文案，视觉未截图。
+
 ## [0.39.178] - 2026-12-05
 
 **用户点破：HuLa 上次移植失败的真因之一是「OHOS 无 ALSA」——`tauri-plugin-mic-recorder` / `rodio` 那条链。

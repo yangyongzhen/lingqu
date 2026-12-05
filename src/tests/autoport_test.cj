@@ -731,3 +731,29 @@ public func testAutoportEnvMissingDetailCarriesUrl(): Unit {
     // 只要必需项：build 不需要 deveco，所以明细里不该出现它
     @Assert(!detail.contains("hint-deveco"))
 }
+
+/*
+ * 签名纪律：只走 sign --auto（0.39.179）。
+ *
+ * 现场（HuLa 真机跑一键迁移）：`sign --auto` 因 token 失效失败，任务书那句「重跑 sign --login」
+ * agent 看到了却没执行（轨迹里只有它复述这句话），界面也没入口 ⇒ 它在签名上反复绕圈烧轮次。
+ * 用户原话：「应该优先让其自动签名啊，别来回去找其他的签名在那反复烧轮次」。
+ * 判据：任务书必须写死「签名只走 sign --auto」，并说明 **token 失效时它自己起登录**、
+ * 人只需授权后重跑同一条；同时明令不许去 DevEco 手工签名/换别的方案。
+ */
+@Test
+public func testDirectivePinsSigningToAutoOnly(): Unit {
+    let inp = AutoPortInput()
+    inp.project = "hula-clean"
+    inp.projectDir = "E:/test/hula-clean"
+    inp.cliPath = "C:/lingqu/lingqu-cli.exe"
+    inp.device = true
+    let d = buildAutoPortDirective(inp)
+    @Assert(d.contains("sign --auto"), true)
+    // ① 自己起登录（不再要 agent 单独跑 --login）
+    @Assert(d.contains("自己起登录"), true)
+    // ② 只这一条路
+    @Assert(d.contains("签名只走"), true)
+    // ③ 反例写死：别去 DevEco 手工签名
+    @Assert(d.contains("不许去 DevEco 手工点签名"), true)
+}

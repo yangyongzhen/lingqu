@@ -41,6 +41,17 @@ public class AutoSignOutcome {
     public var generatedKeys: Bool = false
     /** 口令长度（只回长度，绝不回明文） */
     public var passwordLen: Int64 = 0
+    /**
+     * 需要人在浏览器里授权一次（0.39.179）。
+     *
+     * 现场（HuLa 真机跑一键迁移）：`sign --auto` 因 token 失效失败，把处置写成
+     * 「重跑 `sign --login`」——agent 看到这句话但**没去执行**（轨迹里只有它把这句话复述出来），
+     * 于是一边是它继续绕圈、一边是界面没有任何登录入口，人也不知道要授权。
+     * 判据（D-015：把器官递到手上）：**自动签名自己把登录起起来**，把链接交出去，别指望 agent 再跑一条命令。
+     */
+    public var needLogin: Bool = false
+    /** 本次自动启动的登录地址（空 = 没起 / 已在跑但还没算出 url） */
+    public var loginUrl: String = ""
 
     public func add(s: String): Unit {
         this.steps.add(s)
@@ -66,6 +77,9 @@ public class AutoSignOutcome {
         o.put("backup", JsonString(this.backup))
         o.put("generatedKeys", JsonBool(this.generatedKeys))
         o.put("passwordLen", JsonInt(this.passwordLen))
+        // 0.39.179：登录入口随结果一起回投——调用方（CLI 输出 / 界面按钮）不用再猜
+        o.put("needLogin", JsonBool(this.needLogin))
+        o.put("loginUrl", JsonString(this.loginUrl))
         return o
     }
 }
@@ -104,11 +118,51 @@ public class AutoSignInput {
  *
  * `token` 里必须带 `accessToken` / `userId` / `teamId`；缺团队时这里会重新拉一次。
  */
+/**
+ * 0.39.179（用户实测原话）：「内置的 cjh 助手，不会执行自动签名吗？没看到让弹出网页授权登录？」
+ * 「应该优先让其自动签名啊，别来回去找其他的签名在那反复烧轮次」。
+ *
+ * 现场：`sign --auto` 因 token 失效失败，处置只写「重跑 `sign --login`」——agent 看到但**没执行**
+ * （轨迹里只有它复述这句话），界面那边也没入口（`signLoginState=idle`），于是它继续绕圈。
+ * 判据（D-015：把器官递到手上）：**自动签名自己把登录起起来**并把链接交出去，别指望 agent 再跑一条命令。
+ */
+func startLoginForAuto(out: AutoSignOutcome): Unit {
+    out.needLogin = true
+    try {
+        startSignLogin(true)
+    } catch (e: Exception) {
+        out.add("① 登录：启动失败（${e}）")
+        out.error = "登录没起来（${e}）；点界面「华为账号登录」授权后重跑 `sign --auto --path .`；" +
+            "**不要**绕道去 DevEco 手工签名或换别的签名方案。"
+        return
+    }
+    // 回调服务器算授权 URL 是异步的：实测 < 1s，这里最多等 2s（拿不到也不卡住）
+    var url = ""
+    for (_ in 0..10) {
+        let st = signLoginStatusJson()
+        url = strFieldOf(st, "url")
+        if (url.size > 0) {
+            break
+        }
+        sleep(Duration.millisecond * 200)
+    }
+    out.loginUrl = url
+    if (url.size > 0) {
+        out.error = "令牌已失效，**已自动打开 AGC 授权页**（${url}）；在浏览器里授权完成后直接重跑 " +
+            "`sign --auto --path .` 即可（不用再单独跑 `--login`）；" +
+            "**不要**去 DevEco 手工点签名、也别换别的签名方案。"
+    } else {
+        out.error = "令牌已失效，已启动 AGC 登录；点界面「华为账号登录」授权后重跑 `sign --auto --path .`；" +
+            "**不要**绕道去 DevEco 手工签名或换别的签名方案。"
+    }
+}
+
 public func autoSign(inp: AutoSignInput, token: AgcLoginOutcome): AutoSignOutcome {
     let out = AutoSignOutcome()
     // ---------------- ① 令牌 ----------------
     if (token.accessToken == "" || token.userId == "") {
-        out.error = "没有可用的登录令牌：先跑 `sign --login` 完成一次浏览器授权"
+        startLoginForAuto(out)
+        out.error = "没有可用的登录令牌。" + out.error
         return out
     }
     var teamId = token.teamId
@@ -118,7 +172,8 @@ public func autoSign(inp: AutoSignInput, token: AgcLoginOutcome): AutoSignOutcom
                 teamId = t.id
                 out.add("② 团队：拉到 ${t.name}（${t.id}）")
             case None =>
-                out.error = "拉团队列表失败（token 可能已失效，重跑 `sign --login`）"
+                startLoginForAuto(out)
+                out.error = "拉团队列表失败（token 可能已失效）。" + out.error
                 return out
         }
     } else {

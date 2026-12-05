@@ -2807,6 +2807,27 @@ withBridge(function(tauri){
     window.__envMiss = miss;
     window.__envMissIds = missIds.join(',');
     window.__envScopes = scopes.join(',');
+    // 0.39.179（用户实测）：「如果没有连接真机，应弹出个提醒吧」。
+    // 体检里的 hdc 项只证明**工具在**；设备在不在是另一件事——不说清，人会以为一切就绪，
+    // 一直跑到 deploy 才发现被跳过。
+    window.__envDeviceCount = (typeof d.deviceCount === 'number') ? d.deviceCount : -1;
+    window.__envDeviceSerial = String(d.deviceSerial || '');
+    var devRow = $('envDevice');
+    if (!devRow && list && list.parentNode) {
+      devRow = document.createElement('div');
+      devRow.id = 'envDevice';
+      devRow.className = 'evi';
+      list.parentNode.insertBefore(devRow, list.nextSibling);
+    }
+    if (devRow) {
+      if (d.deviceOk === true) {
+        devRow.innerHTML = '<span class="pill ok">已连接</span><span class="t"><b>鸿蒙真机</b>'
+          + '<div class="muted small mono">' + esc(String(d.deviceSerial || '')) + '</div></span>';
+      } else {
+        devRow.innerHTML = '<span class="pill warn">未连接</span><span class="t"><b>鸿蒙真机</b>'
+          + '<div class="muted small" style="color:#b26a00">' + esc(String(d.deviceHint || '没检测到真机')) + '</div></span>';
+      }
+    }
   }
   function loadEnv(){
     invoke('t2h:env').then(function(d){
@@ -3455,6 +3476,8 @@ withBridge(function(tauri){
     // 之后 agent 又跑了 deploy 也失败 ⇒ 回合结束时 lastToolErr 已被 deploy 覆盖 ⇒ 判定不触发。
     CJ.needLoginSeen = false;
     CJ.needLoginErr = '';
+    // 0.39.179：每回合允许提示一次登录入口（新回合重置，别让上一轮的提示压掉这一轮）
+    CJ.loginPrompted = false;
     // 新回合开始就把「上一回合为什么停」清掉（0.39.63）：否则一条旧的 reason 会串到下一轮，
     // 让普通问答也被当成"迁移停了"（§4-105 同族：一次性快照不许当"现在"用）
     window.__turnEnd = null;
@@ -4473,6 +4496,13 @@ withBridge(function(tauri){
         }
         sendDirective(kick);
         AIP.active = true;
+        // 0.39.179（用户实测）：「如果没有连接真机，应弹出个提醒吧」。
+        // 不阻塞（构建与 HAP 装配照做），但必须**当场说清**装/启/验会被跳过——否则跑到最后才发现没验。
+        if (typeof window.__envDeviceCount === 'number' && window.__envDeviceCount === 0) {
+          aiPortNote('提示：当前没检测到鸿蒙真机 —— 装 / 启 / 验三步会被跳过（构建与 HAP 装配照常）。'
+            + '连上真机（USB 调试或 hdc tconn）后点「重新体检」再补跑即可。');
+          addSystemNote('⚠ 没检测到鸿蒙真机：这一轮只会跑到 HAP 装配，**不会**装到设备、也不会做真机验证。');
+        }
         // 新一轮开始：上一轮的「已交接」结论必须清掉，否则界面顶着旧结论看新回合
         AIP.handoff = false;
         AIP.turnEnded = false;
@@ -4747,9 +4777,20 @@ withBridge(function(tauri){
       CJ.lastToolErr = String(content == null ? '' : content).replace(/\s+/g, ' ').trim();
       CJ.lastToolErrName = String(name || '');
       // 0.39.91：登录这一类的失败**不许被后面的失败盖掉**——判定只看最后一条会漏（现场实测）。
+      // 0.39.179（用户实测：「没看到让弹出网页授权登录」「别让它在签名上反复烧轮次」）：
+      // **不能等回合结束**——agent 报完这句还会继续绕圈，而"要人授权"是当下就得给出的入口。
       if (loginHintOf(CJ.lastToolErr)) {
         CJ.needLoginSeen = true;
         CJ.needLoginErr = CJ.lastToolErr;
+        if (!CJ.loginPrompted) {
+          CJ.loginPrompted = true;
+          window.__needLogin = { tool: String(name || ''), at: Date.now(), why: CJ.lastToolErr.slice(0, 200) };
+          addSystemNote('签名需要你在浏览器里登录一次华为账号：已经替你起好登录，'
+            + '链接在「交叉编译 → 签名」那一屏（这是本轮唯一需要你动手的事；授权后它会自己继续）。');
+          try {
+            if (typeof window.__startSignLogin === 'function') { window.__startSignLogin(true); }
+          } catch (e) { /* 起登录失败不阻塞：链接仍可由签名屏的按钮再取 */ }
+        }
       }
       // ① 屏也要看见"哪条命令挂了"（0.39.52）：成功的工具不记（右栏有），失败必须进来说一句
       if (migAiActive()) {
@@ -8532,6 +8573,9 @@ withBridge(function(tauri){
       envOk: (typeof window.__envOk === 'number') ? window.__envOk : -1,
       envMiss: (typeof window.__envMiss === 'number') ? window.__envMiss : -1,
       envMissIds: String(window.__envMissIds || ''),
+      // 0.39.179：真机是否连接（-1 = 还没体检；0 = 没连；>0 = 在线设备数）
+      envDeviceCount: (typeof window.__envDeviceCount === 'number') ? window.__envDeviceCount : -1,
+      envDeviceSerial: String(window.__envDeviceSerial || ''),
       // 环境闸（0.39.174）：1 = 一键迁移被环境闸拦下（这时 AI 一步都没跑）；配合 envMissingIds 看缺什么。
       // 用户实测：工具链缺 6 项却照样放 agent 出去，白烧整轮 —— 这条读数就是"有没有真的拦住"的判据。
       envBlocked: (typeof window !== 'undefined' && window.__envGate) ? Number(window.__envGate.blocked || 0) : 0,

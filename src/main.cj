@@ -516,6 +516,29 @@ public class EnvCommand <: CommandHandler {
         var res = JsonObject()
         res.put("items", arr)
         res.put("cjhPort", JsonInt(cjhPort()))
+        // 0.39.179（用户实测）：「如果没有连接真机，应弹出个提醒吧」。
+        // 判据要点：体检里的 `hdc` 项只证明**工具在**，不证明**设备连着**——两件事必须分开
+        // （§4-219 同族：解析出一行 ≠ 在线；这里再收一层：二进制存在 ≠ 有设备）。
+        let hdcBin0 = hdcPathOr()
+        var devCount: Int64 = 0
+        var devSerial = ""
+        if (hdcBin0.size > 0) {
+            let online0 = onlineHdcTargetsOf(liveHdcTargetsText(hdcBin0))
+            devCount = online0.size
+            if (online0.size > 0) {
+                devSerial = online0[0].serial
+            }
+        }
+        res.put("deviceCount", JsonInt(devCount))
+        res.put("deviceSerial", JsonString(devSerial))
+        res.put("deviceOk", JsonBool(devCount > 0))
+        res.put("deviceHint", JsonString(if (devCount > 0) {
+            ""
+        } else {
+            "没检测到鸿蒙真机：装/启/验三步会被跳过（构建与 HAP 装配不受影响）。" +
+                "连法：USB 打开「开发者模式 + USB 调试」后重插，或无线调试 `hdc tconn <ip>:<port>`；" +
+                "连好后点「重新体检」"
+        }))
         // 界面自检开关：置 1 时页面会自己跑一遍「开设置 → 折叠 → 展开 → 发一句」并逐步上报；
         // 置 approval 时改为发一条会触发危险操作审批的指令（验证审批卡）。
         res.put("uiProbe", JsonString(envOr("LINGQU_UI_PROBE", "")))
@@ -2426,6 +2449,9 @@ public class UiReportCommand <: CommandHandler {
         // 环境闸（0.39.174）：1 = 一键迁移被拦下、AI 一步没跑；envMissingIds = 缺的项（逗号分隔）
         o.put("envBlocked", JsonInt(argInt(args, "envBlocked", 0)))
         o.put("envMissingIds", JsonString(argStr(args, "envMissingIds", "")))
+        // 0.39.179：真机是否连接（-1 未体检 / 0 没连 / >0 在线数）——「工具在 ≠ 设备在」
+        o.put("envDeviceCount", JsonInt(argInt(args, "envDeviceCount", -1)))
+        o.put("envDeviceSerial", JsonString(argStr(args, "envDeviceSerial", "")))
         // 归档留痕（0.39.175）：落档被「从头重跑」搬走过时，界面必须说出来（不是悄悄变空）
         o.put("resumeArchived", JsonInt(argInt(args, "resumeArchived", 0)))
         o.put("resumeArchiveNote", JsonString(argStr(args, "resumeArchiveNote", "")))
@@ -4065,11 +4091,19 @@ public class SignCommand <: CommandHandler {
                 // 「这份结论是哪一代的」：回读要靠它说清"旧档 vs 现状"（§4-109 / §4-133）
                 root3.put("generatedAt", JsonInt(DateTime.now().toUnixTimeStamp().toMilliseconds()))
                 root3.put("ok", JsonBool(result.ok))
+                // 0.39.179：登录入口随落档一起留痕——消费者不用再猜"到底该跑哪条命令"
+                root3.put("needLogin", JsonBool(result.needLogin))
+                root3.put("loginUrl", JsonString(result.loginUrl))
                 if (!result.ok) {
                     root3.put("error", JsonString(result.error))
-                    root3.put("nextStep", JsonString(
-                        "重跑 `lingqu-cli sign --login` 换新令牌后 `sign --auto --path .`；" +
-                        "材料口令解不开时加 `--newKeys`"))
+                    root3.put("nextStep", JsonString(if (result.needLogin) {
+                        "**已在浏览器打开 AGC 授权页**" +
+                            (if (result.loginUrl != "") { "（${result.loginUrl}）" } else { "（链接见界面「华为账号登录」）" }) +
+                            "；授权完成后直接重跑 `lingqu-cli sign --auto --path .`（不用再跑 --login）；" +
+                            "别去 DevEco 手工签名、也别换别的签名方案"
+                    } else {
+                        "重跑 `lingqu-cli sign --auto --path .`；材料口令解不开时加 `--newKeys`"
+                    }))
                 }
                 var modeObj = JsonObject()
                 modeObj.put("mode", JsonString(if (result.ok) { "auto" } else { "auto-failed" }))
