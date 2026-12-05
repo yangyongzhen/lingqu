@@ -174,10 +174,10 @@
 |---|---|---|---|
 | **[cc-switch](https://github.com/farion1231/cc-switch)** | Claude Code / Codex / Gemini CLI 的 All-in-One 配置管理器（Tauri v2 + React），社区热门项目 | 移植版开源：[**qq8864/cc-switch-harmonyos**](https://atomgit.com/qq8864/cc-switch-harmonyos)——Rust 交叉编译出 `libcc_switch_lib.so`，napi-ohos 桥接 + ArkWeb 渲染原版 React 前端，**前端零框架改动** | 真机装机 + 启动 + 界面可用（HAP）；走的是**手工桥接路线**，未跑 8 步流水线，故无 `verify` 落档（不计入 A4） |
 | **[note-gen](https://github.com/codexu/note-gen)** | AI 笔记 / 写作工具（Tauri v2 + Next.js），GitHub 热门项目 | 移植版开源：[**qq8864/note-gen-ohos**](https://atomgit.com/qq8864/note-gen-ohos)（含真机截图 `ohos/screenshots/` 与 `.lingqu/` 落档）；灵渠 8 步流水线全流程驱动 | **8 步 8/8**；移植验收 **83%**（移植项 7：通 5 / 未过 1 / 未测 1）；原应用业务功能 180 条单列冒烟不计入；人工介入 0 处 |
-| **[habit-tree](https://atomgit.com/qq8864/habit-tree)** | 习惯养成打卡（Tauri 2 + redb 本地库） | 移植版开源：[**qq8864/habit-tree**](https://atomgit.com/qq8864/habit-tree)（仓内 `shots/` 有真机截图） | 8 步 **8/8**；按 A4 新口径（只数移植项）**100%**——移植 5 项：通 4 / 免判 1（4 处平台 API 已全部落地，`open_url` 走 NAPI 桥投 Want）/ 未测 0；真机截图 + hilog 证据齐全；0 处人工介入 |
+| **[habit-tree](https://atomgit.com/qq8864/habit-tree)** | 习惯养成打卡（Tauri 2 + redb 本地库） | 移植版开源：[**qq8864/habit-tree**（`ohos` 分支）](https://atomgit.com/qq8864/habit-tree/tree/ohos)（仓内 `shots/` 有真机截图） | 8 步 **8/8**；按 A4 新口径（只数移植项）**100%**——移植 5 项：通 4 / 免判 1（4 处平台 API 已全部落地，`open_url` 走 NAPI 桥投 Want）/ 未测 0；真机截图 + hilog 证据齐全；0 处人工介入 |
 | **[m3u8dl-tauri](https://atomgit.com/qq8864/m3u8dl-tauri)** | m3u8 视频下载器（Tauri 2 + 子进程编排） | 源码镜像：[**qq8864/m3u8dl-tauri**](https://atomgit.com/qq8864/m3u8dl-tauri)；移植版（含 `.lingqu/` 落档）：[**qq8864/m3u8dl-tauri-ohos**](https://atomgit.com/qq8864/m3u8dl-tauri-ohos) | 8 步 **8/8**、真实 HAP 装机启动；按 A4 新口径 **100%**——移植 5 项：通 4 / 免判 1（「选择文件 / 保存目录」已接 NAPI 桥 + ArkTS `DocumentViewPicker`，桌面侧仍 `rfd::FileDialog`；`temp_dir` 已改为沙箱 `files/tmp`；真机选目录/选文件待下次设备在线复验）；此前「核心功能 40%」含原应用业务功能，不再作为 A4 依据 |
-| **[rust-music](https://atomgit.com/qq8864/rust-music)** | 音乐播放器（Rust + Tauri 2，对齐 cj-tauri `examples/music`） | 源码镜像：[**qq8864/rust-music**](https://atomgit.com/qq8864/rust-music) | 8 步 **8/8**、真机起得来；按 A4 新口径 **80%**——移植 6 项：通 4 / 未过 1（2 处平台 API 无落地降级）/ 未测 1（events 未逐条触发）。0.39.106 修掉扫描器「只认 `src-tauri/`」导致该扁平布局工程清单恒为 0、分母缩成 3 项虚高成 100% 的假绿 |
-| **[juCang / 聚藏](https://atomgit.com/qq8864/juCang)** | 收藏聚合阅读器（Tauri 2 + React 19，本地优先） | 源码镜像：[**qq8864/juCang**](https://atomgit.com/qq8864/juCang) | 装配链打通（HAP 34 MB 出包、真机启动）；旧口径 **85%**，`events` 项待真机实测 |
+| **[rust-music](https://atomgit.com/qq8864/rust-music)** | 音乐播放器（Rust + Tauri 2，对齐 cj-tauri `examples/music`） | 源码镜像：[**qq8864/rust-music**](https://atomgit.com/qq8864/rust-music)；移植版（含 `.lingqu/` 8 步落档与真机截图）：[**qq8864/rust-music-ohos**](https://atomgit.com/qq8864/rust-music-ohos) | 8 步 **8/8**、真机起得来；按 A4 新口径 **80%**——移植 6 项：通 4 / 未过 1（2 处平台 API 无落地降级）/ 未测 1（events 未逐条触发）。0.39.106 修掉扫描器「只认 `src-tauri/`」导致该扁平布局工程清单恒为 0、分母缩成 3 项虚高成 100% 的假绿 |
+| **[juCang / 聚藏](https://atomgit.com/qq8864/juCang)** | 收藏聚合阅读器（Tauri 2 + React 19，本地优先） | 源码镜像：[**qq8864/juCang**](https://atomgit.com/qq8864/juCang)；**移植版未单独开源**（未建 `*-ohos` 仓，读数取自当时落档） | 装配链打通（HAP 34 MB 出包、真机启动）；旧口径 **85%**，`events` 项待真机实测 |
 | **[EcoPaste](https://github.com/EcoPasteHub/EcoPaste)** | 跨平台剪贴板管理工具（Tauri 2 + Vue，7.6k★） | 移植版开源：[**qq8864/ecopaste-ohos**](https://atomgit.com/qq8864/ecopaste-ohos)（含真机截图与 `.lingqu/` 落档）；**`sign --auto` 正式自签**（`auto_debug_…`，profile 含本机 UDID）→ `libeco_paste_lib.so` 交叉编译 → HAP 装配 → 真机装机启动 | **8 步 8/8**、真机进程常驻 + 前台是本应用、onboarding 6/6 → 主界面正常渲染；移植验收 **85%**（移植项 7：通 6 / 未过 1）——那 1 项是 `platform-api`：**剪贴板在鸿蒙三方应用不可用**（`getDataSync()` 返回 `records=0`，声明 `READ_PASTEBOARD` 则设备拒装 `9568289`），属平台限制、报告如实计为未通过；业务功能（剪贴板历史）不在移植分母，风险段单独写明 |
 
 > **口径说明**：通过率只数**移植验收项**（装得上 / 起得来 / 渲染得出 / 前端资源进包 / IPC 与事件通道 / 平台能力有落地等价物）；
@@ -195,7 +195,8 @@
 | **DBX** | [**qq8864/dbx-ohos**](https://atomgit.com/qq8864/dbx-ohos) | 移植验收 **83%** · signed HAP **99.6 MB** · 8 步 **8/8** | 新建连接 / 插件中心 / 系统文件选择（Picker 端到端回填沙箱路径） |
 | **EcoPaste** | [**qq8864/ecopaste-ohos**](https://atomgit.com/qq8864/ecopaste-ohos) | 移植验收 **85%**（`platform-api` 登记 platform limit）· signed HAP **21.7 MB** | onboarding 首页 / 「Open」走 Want 打开系统浏览器 |
 | **N_m3u8DL-Tauri** | [**qq8864/m3u8dl-tauri-ohos**](https://atomgit.com/qq8864/m3u8dl-tauri-ohos) | HAP **8,664,788 B**、`errorCount=0`；**未签名 ⇒ 真机未取证**（如实标注） | 待补（仓内 README 已写明缺什么、怎么复现） |
-| **habit-tree** | [**qq8864/habit-tree**](https://atomgit.com/qq8864/habit-tree) | 移植验收 **100%**（移植 5 项：通 4 / 免判 1）· 8 步 **8/8** · 人工介入 **0** 处 | `shots/`：详情 / 网格 / 首页（鼓）三张 + 庆祝动画两段截图；**`.lingqu/` 落档当时未纳入本仓**（要复核请在本机跑一遍 `lingqu-cli verify`） |
+| **habit-tree** | [**qq8864/habit-tree · `ohos` 分支**](https://atomgit.com/qq8864/habit-tree/tree/ohos) | 移植验收 **100%**（移植 5 项：通 4 / 免判 1）· 8 步 **8/8** · 人工介入 **0** 处 | `shots/`：详情 / 网格 / 首页（鼓）三张 + 庆祝动画两段截图；**`.lingqu/` 落档当时未纳入本仓**（要复核请在本机跑一遍 `lingqu-cli verify`） |
+| **rust-music** | [**qq8864/rust-music-ohos**](https://atomgit.com/qq8864/rust-music-ohos) | 移植验收 **80%**（移植 6 项：通 4 / 未过 1 / 未测 1，取历史落档）· 8 步 **8/8** · 真机起得来 | `.lingqu/evidence/`：真机两张截图；`.lingqu/` 8 步落档（scan/deps/port/build/hap/sign/deploy/verify/report）+ `export/` 清单随仓；`gen/ohos` 未入仓（`.gitignore` 里的 `/gen`），要复现 HAP 请用迁移台重新生成 |
 | **note-gen** | [**qq8864/note-gen-ohos**](https://atomgit.com/qq8864/note-gen-ohos) | 移植验收 **83%**（移植项 7：通 5 / 未过 1 / 未测 1）· signed HAP **34.8 MB** · 8 步 **8/8** | `ohos/screenshots/`：首页 / 新建笔记 / 新建画布（真机探针取证，含 `dumpLayout` 前后对比）· `.lingqu/` 落档随仓提交 |
 | **墨记 MarkNote** | [**qq8864/mark_note**](https://atomgit.com/qq8864/mark_note) | R-2 压测样本：`deps` 497 条（判 13 不可用 / 9 需 patch） | — |
 | **cc-switch** | [**qq8864/cc-switch-harmonyos**](https://atomgit.com/qq8864/cc-switch-harmonyos) | 手工桥接路线（未跑 8 步，不计入 A4） | 真机装机 + 界面可用 |
@@ -210,12 +211,12 @@
 
 | 样本 | 上游开源地址 | 测到哪一步 | 备注 |
 |---|---|---|---|
-| cc-switch | [farion1231/cc-switch](https://github.com/farion1231/cc-switch) | 真机装机 + 启动 + 界面可用（HAP） | 走手工桥接路线，未跑 8 步流水线 |
+| cc-switch | [farion1231/cc-switch](https://github.com/farion1231/cc-switch)（移植版：[cc-switch-harmonyos](https://atomgit.com/qq8864/cc-switch-harmonyos)） | 真机装机 + 启动 + 界面可用（HAP） | 走手工桥接路线，未跑 8 步流水线 |
 | note-gen | [codexu/note-gen](https://github.com/codexu/note-gen)（移植版：[note-gen-ohos](https://atomgit.com/qq8864/note-gen-ohos)） | 8 步 **8/8**；移植验收 **83%** | 业务功能 180 条单列冒烟；人工介入 0 处 |
-| habit-tree | [qq8864/habit-tree](https://atomgit.com/qq8864/habit-tree) | 8 步 **8/8**；移植验收 **100%** | 0 处人工介入 |
+| habit-tree | [qq8864/habit-tree](https://atomgit.com/qq8864/habit-tree)（移植版：[habit-tree · `ohos` 分支](https://atomgit.com/qq8864/habit-tree/tree/ohos)） | 8 步 **8/8**；移植验收 **100%** | 0 处人工介入 |
 | m3u8dl-tauri | [qq8864/m3u8dl-tauri](https://atomgit.com/qq8864/m3u8dl-tauri)（移植版：[m3u8dl-tauri-ohos](https://atomgit.com/qq8864/m3u8dl-tauri-ohos)） | 8 步 **8/8**；移植验收 **100%** | 原生选择框已接 ArkTS `DocumentViewPicker` |
-| rust-music | [qq8864/rust-music](https://atomgit.com/qq8864/rust-music) | 8 步 **8/8**；移植验收 **80%** | 扁平布局；`rust-music-3` 源码已不在本机，80% 取历史落档 |
-| juCang / 聚藏 | [qq8864/juCang](https://atomgit.com/qq8864/juCang) | HAP 出包 + 真机启动；旧口径 85% | `events` 项待真机实测 |
+| rust-music | [qq8864/rust-music](https://atomgit.com/qq8864/rust-music)（移植版：[rust-music-ohos](https://atomgit.com/qq8864/rust-music-ohos)） | 8 步 **8/8**；移植验收 **80%** | 扁平布局；移植版仓刚发布（含 `.lingqu/` 8 步落档 + 真机截图 + 导出清单）；**80% 取历史落档**（`rust-music-3` 源码已不在本机，按 D-020 口径不再重算） |
+| juCang / 聚藏 | [qq8864/juCang](https://atomgit.com/qq8864/juCang) | HAP 出包 + 真机启动；旧口径 85% | `events` 项待真机实测；**移植版未单独开源**（读数取自当时落档，未建 `*-ohos` 仓） |
 | atomMqtt | [qq8864/atomMqtt](https://gitcode.com/qq8864/atomMqtt) | 仅签名体检落档 | 扁平布局；未进 8 步流水线 |
 | atomgitcli | [nutpi/atomgitcli](https://atomgit.com/nutpi/atomgitcli) | 仅签名体检落档 | **非 Tauri 工程**（Rust CLI），作为工具链体检对象纳入 |
 | mark_note | [qq8864/mark_note](https://atomgit.com/qq8864/mark_note) | **R-2 压测已出结果**：`deps` 497 条（判 13 不可用 / 9 需 patch）；`build` exit 101——唯一 crate 级失败点 `libdbus-sys`（矩阵原判"可用"⇒ **FN**，已回填 `R2-DEPS-013`） | 墨记 MarkNote（Tauri v2 + Rust `satteri` + React 19）；`src-tauri` 布局 |
