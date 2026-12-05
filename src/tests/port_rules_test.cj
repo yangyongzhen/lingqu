@@ -219,3 +219,32 @@ public func testPlatformLimitReasonOnlyCoversAudioFamily(): Unit {
     @Expect(platformLimitReasonOf("tauri_plugin_opener"), "")
     @Expect(platformLimitReasonOf(""), "")
 }
+
+/*
+ * R2-PORT-019（0.39.186）：Cargo.toml 段作用域检查。
+ *
+ * 现场（HuLa 白屏真因）：`[target.'cfg(not(target_env = "ohos"))'.dependencies]` 被插进
+ * `[dependencies]` 中间 ⇒ 它后面的普通依赖全变成"非鸿蒙"作用域，鸿蒙侧少编一批 crate，
+ * `.so` 比正常小 0.8 MB、加载即 abort（signal:6，连入口第一行都没跑）。
+ * 换回正确布局重编后，产物与"能跑"的那份逐字节同尺寸（42,209,208 B），真机进程起来。
+ */
+@Test
+public func testCargoSectionScopeCheckFlagsTargetInsideDependencies(): Unit {
+    let bad = "[dependencies]\ntauri = \"2\"\n[target.'cfg(not(target_env = \"ohos\"))'.dependencies]\nfoo = \"1\"\n[features]\na = []\n"
+    let res = applyCargoTomlRules(bad)
+    var flagged = false
+    for (o in res.outcomes) {
+        if (o.id == "R2-PORT-019" && o.note.contains("插在")) {
+            flagged = true
+        }
+    }
+    @Assert(flagged, true)
+    // 正确布局：target 段在所有普通依赖之后 ⇒ 不许误报
+    let good = "[dependencies]\ntauri = \"2\"\n[features]\na = []\n[target.'cfg(not(target_env = \"ohos\"))'.dependencies]\nfoo = \"1\"\n"
+    let res2 = applyCargoTomlRules(good)
+    for (o in res2.outcomes) {
+        if (o.id == "R2-PORT-019") {
+            @Assert(o.note.contains("插在"), false)
+        }
+    }
+}

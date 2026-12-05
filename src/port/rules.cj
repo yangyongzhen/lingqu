@@ -62,6 +62,7 @@ public func portRules(): ArrayList<PortRule> {
     out.add(PortRule("R2-PORT-016", "reqwest 关 default-tls + 补 rustls-tls（防 openssl-sys）", false))
     out.add(PortRule("R2-PORT-017", "桥两侧检测（Rust call_arkts ↔ ArkTS 分发器），只报不写", true))
     out.add(PortRule("R2-PORT-018", "音频族（cpal/alsa/rodio/mic-recorder）依赖移出 OHOS ⇒ not(target_env=\"ohos\") 段", false))
+    out.add(PortRule("R2-PORT-019", "Cargo.toml 段作用域检查：not-ohos 段不许插在 [dependencies] 里（只报不写）", true))
     return out
 }
 

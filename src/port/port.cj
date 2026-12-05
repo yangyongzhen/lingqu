@@ -946,6 +946,43 @@ func ruleAudioFamilyOffOhos(lines: ArrayList<String>, out: RuleOutcome): ArrayLi
     return spliceLines(kept, ins, 0, block.toArray())
 }
 
+/**
+ * R2-PORT-019（0.39.186）：Cargo.toml 段作用域检查（只报不写）。
+ *
+ * 现场（HuLa 2026-12-06 实测，白屏真因）：`[target.'cfg(not(target_env = "ohos"))'.dependencies]`
+ * 被插进了 `[dependencies]` 中间 ⇒ **它后面的普通依赖全被划进"非鸿蒙"作用域**，
+ * 鸿蒙上少编一批 crate，`.so` 比正常小 0.8 MB，加载即 abort（`signal:6`、无栈、连入口第一行都没跑）。
+ * 换回正确布局的 Cargo.toml 重编，产物体积与"能跑"的那份**逐字节同尺寸**（42,209,208 B）、真机进程起来。
+ *
+ * 判据：`[dependencies]` 之后、下一个 `[target*]`/`[features]`/`[patch*]` 之前，
+ * **不允许**再出现 `[target...]` 段头（那会把后面的依赖改成条件依赖）。
+ */
+func ruleCargoSectionScopeCheck(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
+    var inDeps = false
+    for (i in 0..lines.size) {
+        let t = lines[i].trimAscii()
+        if (!t.startsWith("[") || t.startsWith("[[")) {
+            continue
+        }
+        if (t == "[dependencies]") {
+            inDeps = true
+            continue
+        }
+        if (inDeps && t.startsWith("[target") && t.contains("dependencies")) {
+            out.note = "第 ${i + 1} 行：`${t}` 插在 `[dependencies]` 中间——它后面的普通依赖会变成条件依赖，" +
+                "鸿蒙侧不再编译，`.so` 加载即 abort（0.39.186 实测）。修法：把这个段整体移到所有普通依赖之后" +
+                "（与 android/ios 那几个 target 段并列）"
+            return lines
+        }
+        if (inDeps && (t.startsWith("[features") || t.startsWith("[patch") || t == "[profile]" ||
+            t.startsWith("[profile.") || t.startsWith("[lib") || t.startsWith("[build-dependencies"))) {
+            inDeps = false
+        }
+    }
+    out.note = "`[dependencies]` 段内没有插入 target 段头——作用域正常"
+    return lines
+}
+
 // ===== 规则执行器（T4-1 的"跑"半边）=====
 /** 对 Cargo.toml 文本按序执行六条规则；幂等——改过的文件再跑 applied 全 false */
 public func applyCargoTomlRules(text: String): PortResult {
@@ -989,6 +1026,11 @@ public func applyCargoTomlRules(text: String): PortResult {
     var o16 = RuleOutcome("R2-PORT-016", false, "", "", "")
     lines = ruleReqwestRustls(lines, o16)
     res.outcomes.add(o16)
+
+    // 019 段作用域检查（只报不写；0.39.186 白屏真因）
+    var o19 = RuleOutcome("R2-PORT-019", false, "", "", "")
+    lines = ruleCargoSectionScopeCheck(lines, o19)
+    res.outcomes.add(o19)
 
     // 018 音频族移出 OHOS（0.39.178：deps 侧 R2-DEPS-017 只有建议，这里把它机械执行）
     var o18 = RuleOutcome("R2-PORT-018", false, "", "", "")
