@@ -236,3 +236,20 @@
 
 **判据**：`ps -A | grep <bundle>` 有主/render 两进程 = 真的起来了；`OnPageEnd httpStatusCode:200` = 页面渲染完成
 （verify 0.39.181 起按这条卡）。
+
+## `.so` 一加载就 abort（2026-12-06，HuLa 白屏真因）
+
+**现象**：装机后进程立刻死（`appspawn: … exit with signal:6`），入口函数第一行都没执行（beacon 无文件）；
+`.so` 体积比上一版能跑的大/小近 1 MB；hilog 里只有一条普通的 `Name mismatch` **告警**（干扰项，能跑的那份也报）。
+
+**判据（30 秒）**
+```bash
+grep -n "^\[" src-tauri/Cargo.toml     # 看段顺序
+```
+`[dependencies]` 之后、下一个 `[target*]` / `[features]` / `[patch*]` 之前**不该**再出现
+`[target...dependencies]`。出现了就是它：TOML 的 section 一直延续到下一个段头，后面的普通依赖会被划进
+"非鸿蒙"作用域，鸿蒙侧少编一批 crate。
+
+**处置**：把该段整体移到所有普通依赖之后（与 android/ios 那几个 target 段并列），重编即可。
+`port` 会以 **R2-PORT-019** 报出位置与后果。实测：错误布局 43,044,752 B、正确布局 42,209,208 B，
+后者真机 `ps -A` = 2 进程。
