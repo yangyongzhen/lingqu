@@ -580,3 +580,25 @@ public func offlineRoundIsRefusedUnlessAllowed(): Unit {
     @Assert(autoPortOfflineGuardOf(true, false), "")
     @Assert(autoPortOfflineGuardOf(true, true), "")
 }
+
+/*
+ * 「CLI 不在手上就不开跑」（0.39.170）。
+ *
+ * 现场（用户实测，新机器上的单文件包）：任务书里只有裸命令名 `lingqu-cli`，agent 撞
+ * `exit code: 127 … lingqu-cli: command not found` 后原地摸索二十多轮，界面上还写着"在跑"。
+ * 判据：cliPath 为空 ⇒ 必须给出可照做的三条修法；有路径 ⇒ 放行（不许拦正在干活的 agent）。
+ */
+@Test
+public func testAutoportCliGuardOnlyBlocksWhenMissing(): Unit {
+    // 有路径：放行（已在仓库里正常构建时不该被拦）
+    @Expect(autoportCliErrorOf("E:\\work\\cli\\main.exe", ""), "")
+    // 空 / 只有空白：拦，且文案里要有"找不到 lingqu-cli"与三条修法（用户照做就能修好）
+    let e1 = autoportCliErrorOf("", "cli/target/release/bin/main.exe / lingqu-cli.exe")
+    @Assert(e1.contains("找不到 lingqu-cli"))
+    @Assert(e1.contains("cjpm build"))
+    @Assert(e1.contains("LINGQU_CLI"))
+    // 已查过的位置要带到文案里，否则用户不知道我们找过哪儿
+    @Assert(e1.contains("cli/target/release/bin/main.exe"))
+    // 空白串也算没有（与 resolveCliExe 的"空串 = 没找到"同口径）
+    @Assert(autoportCliErrorOf("   ", "").contains("找不到 lingqu-cli"))
+}

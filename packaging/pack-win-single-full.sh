@@ -93,6 +93,16 @@ while IFS= read -r line; do
     ASSET_COUNT=$((ASSET_COUNT + 1))
     ASSET_ID=$((ASSET_ID + 1))
 done < packaging/pack-assets.txt
+# 随包 lingqu-cli（0.39.170）：AI 的"手"。单文件包以前不带它，新机器上任务书只剩裸命令名，
+# agent 撞 `lingqu-cli: command not found` 后原地摸索二十多轮（用户实测）。
+# 它 10 MB 左右，走与 cjh 同一套 RT_RCDATA：释放到 %LOCALAPPDATA%\lingqu\cjh，运行期按 SHA256 校验后才用。
+CLI_EXE="$ROOT/cli/target/release/bin/main.exe"
+[ -f "$CLI_EXE" ] || die "缺 cli/target/release/bin/main.exe —— 先 `cd cli && cjpm build`；单文件包必须带上 lingqu-cli"
+cp "$CLI_EXE" "$WORK/lingqu-cli.exe"
+printf '%d RCDATA "%s"\n' "$ASSET_ID" "$(to_win "$WORK/lingqu-cli.exe")" >> "$RC_FILE"
+printf '    { %d, "lingqu-cli.exe" },\n' "$ASSET_ID" >> "$MAP_HDR"
+ASSET_COUNT=$((ASSET_COUNT + 1))
+ASSET_ID=$((ASSET_ID + 1))
 printf '};\n' >> "$MAP_HDR"
 [ "$ASSET_COUNT" -gt 0 ] || die "pack-assets.txt 里没有有效条目"
 echo "      随包资源 $ASSET_COUNT 个；WebView2Loader ${LOADER_BYTES} 字节"
@@ -170,6 +180,15 @@ done < <(sed -n 's/^public let \(PACKED_[A-Z0-9_]*_B64\): String = "".*/\1/p' "$
         echo "      $n：$((${#v} / 1024)) KB(base64)" >&2
     done
 } > "$PA"
+# 随包 CLI 的指纹：运行期 `packedCliUsable()` 拿它对盘上那份，不符就不交给 agent（§2.3 同一条纪律）
+if command -v sha256sum >/dev/null 2>&1; then
+    CLI_SHA="$(sha256sum "$CLI_EXE" | awk '{print $1}')"
+else
+    die "缺 sha256sum（Git Bash coreutils）——随包 CLI 必须有指纹"
+fi
+[ ${#CLI_SHA} -eq 64 ] || die "算 CLI 的 SHA256 失败（got='$CLI_SHA'）"
+printf 'public let PACKED_CLI_SHA256: String = "%s"\n' "$CLI_SHA" >> "$PA"
+echo "      lingqu-cli.exe：$(stat -c%s "$CLI_EXE") 字节（sha256 ${CLI_SHA:0:12}…）"
 
 # ---------- ③ 改派生 cjpm.toml：静态三件套 + 静态桥 + 资源对象 ----------
 echo "[3/6] 临时改 $TOML（静态链接 + 静态桥），构建后无条件还原"

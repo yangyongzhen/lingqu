@@ -25,3 +25,13 @@ public let PACKED_CAPS_B64: String = ""
  * （内嵌副本只含正文、不含 `references` 下的 md 文件；要带参考文档就置 LINGQU_SKILL_SRC 指向仓库重装）。
  */
 public let PACKED_SKILL_B64: String = ""
+
+/**
+ * 随包 `lingqu-cli.exe` 的 SHA256（空 = 本次构建**没有**内嵌 CLI）。
+ *
+ * 为什么只有哈希、没有 base64：CLI 是个 10 MB 的可执行文件，走 PE 资源（`packaging/pack-assets.txt`
+ * 那套 RT_RCDATA）随包释放，不需要编进仓颉源码；这里只留一份指纹。
+ * 运行期判据（`cliExeUsable`）：从释放目录拿到的 `lingqu-cli.exe` **必须**对得上这份哈希才允许交给 agent
+ * —— 与 cjh vendor 同一条纪律（来路不明的同名文件不该被静默执行，§2.3）。
+ */
+public let PACKED_CLI_SHA256: String = ""

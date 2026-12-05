@@ -2812,20 +2812,27 @@ withBridge(function(tauri){
     invoke('t2h:env').then(function(d){
       window.__envLoaded = true;   // 0.39.148：探针必须等它，否则 __scanPath 还没到就退回「上次工程」
       renderEnv(d);
-      // 启动带回上次工程（0.39.44）：**localStorage 在本应用里被 WebView2 拒**（实测 setItem 抛
-      // SecurityError，见 LINGQU_UI_PROBE=store），所以"记住的工程"只能由后端给——
-      // 它就是上一次 `t2h:ui_report` 落档里的 currentProject（`t2h:env` 的 lastProject）。
-      if (d && d.lastProject) {
-        var cur = (typeof PROJECT !== 'undefined') ? String(PROJECT.path || '') : '';
-        // 0.39.48：上次那个工程**已经不在了**（被删/移走/换了机器）就别带回来——
-        // 带回来等于把"路径不存在"直接甩给用户（后端用 exists 判的，页面没这能力）
-        if (d.lastProjectOk === false) {
-          window.__projRestore = { path: String(d.lastProject), source: 'backend-missing' };
-          window.__projRestoreSkipped = String(d.lastProject);
-        } else if (!cur) {
-          window.__projRestore = { path: String(d.lastProject), source: 'backend' };
-          setCurrentProject(String(d.lastProject));
-        }
+      // 启动带回上次工程（0.39.44 / 0.39.170）：**localStorage 在本应用里被 WebView2 拒**
+      // （实测 setItem 抛 SecurityError，见 LINGQU_UI_PROBE=store），所以"记住的工程"只有两条来源：
+      //   ① 后端落档（上次 ui_report 的 currentProject，`t2h:env` 的 lastProject + lastProjectReason）；
+      //   ② initProjectBar 记下的线索（saved/recent，**页面没有文件系统能力，验不了存在性**）。
+      // 0.39.169 的现场是「连续 4 轮都恢复到已删除的 note-gen-2」，而旧代码有两个洞：
+      //   · 只要 `lastProjectOk !== false` 就恢复（后端漏给这个键时被当成"可以恢复"，§4-160 默认真值）；
+      //   · 线索已经把 PROJECT.path 填上时，后端**根本不再参与判断**（`else if (!cur)`）。
+      // 现在一律走纯函数 decideProjectRestore：后端 ok ⇒ 它说了算；后端 missing ⇒ 一律清掉；
+      // 后端没记录才允许用线索，且来源标成 hint-*（明确"未经校验"）。
+      var dec = decideProjectRestore(d, window.__projHint || {});
+      window.__projRestore = { path: dec.path, source: dec.source };
+      window.__projRestoreReason = dec.reason;
+      window.__projRestoreSrc = (d && d.lastProjectSrc) ? String(d.lastProjectSrc) : '';
+      if (dec.skipped) { window.__projRestoreSkipped = dec.skipped; }
+      var curP = (typeof PROJECT !== 'undefined') ? String(PROJECT.path || '') : '';
+      if (dec.path) {
+        if (normPathKey(curP) !== normPathKey(dec.path)) { setCurrentProject(dec.path); }
+      } else if (dec.reason === 'missing' && curP && normPathKey(curP) === normPathKey(dec.skipped)) {
+        // 线索把同一个已失效路径带回来了：清掉，并在输入框里说清为什么（别留一个不存在的路径）
+        setCurrentProject('');
+        if ($('projPath')) { $('projPath').placeholder = '上次的工程已不存在：' + dec.skipped + '（请重新选择）'; }
       }
       // 环境体检回包里带 uiProbe 标志：非空则自动跑一轮界面自检序列。
       // 这样「版面对不对、通道通不通」不再依赖肉眼看截图，CI / 无视觉能力场景也能验证。
@@ -8315,6 +8322,13 @@ withBridge(function(tauri){
       projRestorePath: (typeof window !== 'undefined' && window.__projRestore) ? String(window.__projRestore.path || '') : '',
       // 0.39.48：上次工程"不存在"而**没有**被带回来的那条路径（空 = 没发生这件事）
       projRestoreSkipped: String(window.__projRestoreSkipped || ''),
+      // 恢复裁决证据（0.39.170）：ok/missing/empty/unverified + 后端读的是哪份报告文件 +
+      // 线索（localStorage saved/recent）当时提议了哪个路径——三样齐了才排得动
+      // 「为什么带回来的是它」（0.39.169 现场改文件却不生效，就是因为没有这三样）。
+      projRestoreReason: String(window.__projRestoreReason || ''),
+      projRestoreSrc: String(window.__projRestoreSrc || ''),
+      projHintSrc: (typeof window !== 'undefined' && window.__projHint) ? String(window.__projHint.source || '') : '',
+      projHintPath: (typeof window !== 'undefined' && window.__projHint) ? String(window.__projHint.path || '') : '',
       restoreFail: (typeof window !== 'undefined' && window.__restore) ? String(window.__restore.fail || '') : '',
       // 存储自检（0.39.44）：before|after + 读回的值 + 抛错名，用来判定 localStorage 能否持久化
       storeProbe: (typeof window !== 'undefined' && window.__store)
@@ -9422,7 +9436,34 @@ withBridge(function(tauri){
           rfails.push(c[0] + '→' + got.source + ':' + got.path);
         }
       });
-      window.__restore = { cases: rcases.length, fail: rfails.join(' | ') };
+      // 0.39.170：恢复裁决改成"后端说了算"，这里对 decideProjectRestore 做表驱动断言。
+      // 每条都对应一个真实踩过的坑，别删：
+      //   · backend-ok：后端查过存在性，线索再"新"也不许覆盖它（旧代码的 `else if (!cur)` 就是这坑）
+      //   · backend-missing：已删除的工程一律不带（0.39.169 现场：连续 4 轮带回 note-gen-2）
+      //   · hint 只在后端 empty 时用，且 source 必须标 hint-*（"未经校验"要写在证据里）
+      //   · 老后端只给 Bool：缺键时**不许**默认成可恢复（§4-160）
+      var dcases = [
+        // [说明, env, hint, 期望 path, 期望 source]
+        ['backend-ok', { lastProject: 'E:/a/b', lastProjectOk: true, lastProjectReason: 'ok' },
+          { path: 'E:/a/old', source: 'recent' }, 'E:/a/b', 'backend'],
+        ['backend-missing', { lastProject: 'E:/gone', lastProjectOk: false, lastProjectReason: 'missing' },
+          { path: 'E:/gone', source: 'saved' }, '', 'backend-missing'],
+        ['backend-empty-hint', { lastProject: '', lastProjectOk: false, lastProjectReason: 'empty' },
+          { path: 'E:/a/b', source: 'saved' }, 'E:/a/b', 'hint-saved'],
+        ['backend-empty-none', { lastProject: '', lastProjectReason: 'empty' }, { path: '', source: 'none' }, '', 'none'],
+        ['legacy-bool-true', { lastProject: 'E:/a/b', lastProjectOk: true }, {}, 'E:/a/b', 'backend'],
+        ['legacy-bool-false', { lastProject: 'E:/gone', lastProjectOk: false }, {}, '', 'backend-missing'],
+        // 老后端漏键：bp 有值但两个判据都没有 ⇒ unknown（不带），不许当"可以恢复"
+        ['legacy-missing-key', { lastProject: 'E:/a/b' }, {}, '', 'backend-missing'],
+        ['garbage', null, null, '', 'none']
+      ];
+      dcases.forEach(function(c){
+        var got = decideProjectRestore(c[1], c[2]);
+        if (got.path !== c[3] || got.source !== c[4]) {
+          rfails.push('decide:' + c[0] + '→' + got.source + ':' + got.path);
+        }
+      });
+      window.__restore = { cases: rcases.length + dcases.length, fail: rfails.join(' | ') };
       reportUi('restore-cases');
       // 写一次当前工程，供下一次启动验证 projRestored=saved
       setTimeout(function(){ setCurrentProject('C:/Users/yang/Desktop/test/m3u8dl-tauri'); }, 1200);
@@ -9757,6 +9798,43 @@ function pickRestoreProject(saved, recent){
     }
   }
   return { path: '', source: 'none' };
+}
+
+/**
+ * 纯函数：启动时**到底**带哪个工程回来（0.39.170）。
+ *
+ * 起因（用户实测，0.39.169 记录）：连续 4 轮启动都恢复到已被删除的 `note-gen-2`；把
+ * `.lingqu/ui-report.json` 的 `currentProject` 改成正确工程、甚至换全新 `WEBVIEW2_USER_DATA_FOLDER`
+ * 都不生效。旧实现有两个洞（都在 `loadEnv` 里）：
+ *   ① `lastProjectOk !== false` 就恢复 —— 后端漏给这个键时被当成"可以恢复"（§4-160：判据不许有默认真值）；
+ *   ② `else if (!cur)` —— 线索（saved/recent）已经把工程填上时，**后端根本不参与判断**，
+ *      而线索是页面自己读的 localStorage，**没有文件系统能力，验不了存在性**。
+ *
+ * 规则（一律按"谁有证据谁说话"）：
+ *   · 后端 `ok`    → 用它（后端查过存在性）；
+ *   · 后端 `missing` → **不带**，并把同一个失效路径当成 skipped（界面据此清空 + 说明原因）；
+ *   · 后端 `empty`（没记录）→ 才允许用线索，source 记成 `hint-saved`/`hint-recent`（明示"未经校验"）；
+ *   · 其它未知 reason（老后端/异常）→ 按"不可用"处理，不恢复（宁可让人重选，也不带一个可疑路径）。
+ */
+function decideProjectRestore(env, hint){
+  env = env || {};
+  hint = hint || {};
+  var bp = String(env.lastProject === undefined || env.lastProject === null ? '' : env.lastProject).trim();
+  var reason = String(env.lastProjectReason === undefined || env.lastProjectReason === null ? '' : env.lastProjectReason);
+  if (!reason) {
+    // 兼容老后端：只给 Bool 时，`true` 才算 ok，其余（含缺键）都不是
+    if (env.lastProjectOk === true) { reason = 'ok'; }
+    else if (env.lastProjectOk === false) { reason = bp ? 'missing' : 'empty'; }
+    else { reason = bp ? 'unknown' : 'empty'; }
+  }
+  if (reason === 'ok' && bp) { return { path: bp, source: 'backend', reason: 'ok', skipped: '' }; }
+  if (bp && reason !== 'empty') { return { path: '', source: 'backend-missing', reason: reason, skipped: bp }; }
+  var hp = String(hint.path === undefined || hint.path === null ? '' : hint.path).trim();
+  var hs = String(hint.source === undefined || hint.source === null ? '' : hint.source);
+  if (hp && (hs === 'saved' || hs === 'recent')) {
+    return { path: hp, source: 'hint-' + hs, reason: 'unverified', skipped: '' };
+  }
+  return { path: '', source: 'none', reason: 'empty', skipped: '' };
 }
 
 /**
@@ -10163,6 +10241,9 @@ function openClonePanel(open){
   PROJECT.path = rest.path;
   if (rest.path && rest.source === 'recent') { rememberProject(rest.path); }  // 顺手把「当前工程」键补回去
   window.__projRestore = rest;   // 回投 ui_report 的 projRestored / projRestorePath
+  // 0.39.170：线索只当"提议"，最终由后端裁决（`t2h:env` 的 lastProjectReason）。
+  // 单拎一个变量记着它是为了证据可查：projHintSrc/projHintPath 会随 ui_report 回投。
+  window.__projHint = rest;
   var top = $('projPath'), btnOpen = $('btnProjOpen'), btnRecent = $('btnProjRecent');
   var btnClone = $('btnProjClone'), btnGo = $('btnCloneGo'), btnCancel = $('btnCloneCancel');
   if (top) {

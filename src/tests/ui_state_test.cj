@@ -62,3 +62,61 @@ public func testShouldRestoreLastProjectChecksExistence(): Unit {
     // 反例：磁盘上没有就一律不带（哪怕路径写得再正确）
     @Expect(shouldRestoreLastProject("E:\\deleted\\proj", false), false)
 }
+
+/*
+ * 恢复裁决升成三态（0.39.170）。
+ *
+ * 现场（0.39.169 记录）：连续 4 轮启动都恢复到**已被删除**的 `note-gen-2`，而
+ * `shouldRestoreLastProject(不存在)` 本应拦住。根因收窄到"Bool 判据装不下两种事实"：
+ * 「压根没记录」与「记录指向一个已删除目录」在 Bool 里都是 false，界面只能拿
+ * `=== false` 去猜，一旦后端漏给这个键就被当成"可以恢复"（§4-160：判据不许有默认真值）。
+ */
+@Test
+public func testLastProjectVerdictThreeStates(): Unit {
+    // 没记录（含只有空白）→ empty：界面据此允许退回未校验的线索
+    @Expect(lastProjectVerdictOf("", true), "empty")
+    @Expect(lastProjectVerdictOf("   ", true), "empty")
+    // 记录在、目录已不在 → missing：界面一律清掉，并把这条路径写进 projRestoreSkipped
+    @Expect(lastProjectVerdictOf("E:\\gone\\proj", false), "missing")
+    @Expect(lastProjectVerdictOf("E:\\gone\\proj", true), "ok")
+    @Expect(lastProjectVerdictOf("E:\\work\\proj", true), "ok")
+    // 老 Bool 判据必须与新三态同源：只有 ok 才允许带回来
+    @Assert(shouldRestoreLastProject("E:\\work\\proj", true))
+    @Assert(!shouldRestoreLastProject("E:\\gone\\proj", false))
+    @Assert(!shouldRestoreLastProject("   ", true))
+}
+
+/*
+ * CLI 候选的绝对/相对判定（0.39.170）。
+ *
+ * 起因：单文件包以前不带 lingqu-cli，任务书只能退化到裸命令名，agent 撞
+ * `exit code: 127 … lingqu-cli: command not found` 后白烧一轮。修法是让候选里同时有
+ * 「相对当前目录的开发态产物」与「随包释放目录的绝对路径」——两者必须分开处理，
+ * 否则 `cwd + sep + "D:/..."` 会拼出一个不存在的路径（这正是 0.37.0 断过的那一族）。
+ */
+@Test
+public func testCliCandidateAbsolute(): Unit {
+    @Expect(cliCandidateIsAbsolute("D:/work/lingqu-cli.exe"), true)
+    @Expect(cliCandidateIsAbsolute("D:\\work\\lingqu-cli.exe"), true)
+    @Expect(cliCandidateIsAbsolute("/usr/local/bin/lingqu-cli"), true)
+    @Expect(cliCandidateIsAbsolute("\\\\server\\share\\lingqu-cli.exe"), true)
+    // 相对：开发态产物与发布态同目录那份，都按 CWD 展开
+    @Expect(cliCandidateIsAbsolute("cli/target/release/bin/main.exe"), false)
+    @Expect(cliCandidateIsAbsolute("lingqu-cli.exe"), false)
+    @Expect(cliCandidateIsAbsolute(""), false)
+    // 单字符不许越界（取第二个字符前要判长度）
+    @Expect(cliCandidateIsAbsolute("D"), false)
+}
+
+/*
+ * 随包 CLI 只认"对得上指纹"的那份（0.39.170，§2.3 同一条纪律）。
+ *
+ * 普通构建里 `PACKED_CLI_SHA256` 是空串（没内嵌 CLI），此时**任何路径都不许**被当成
+ * "随包那份"——否则会绕过校验去执行一个来路不明的同名文件。
+ */
+@Test
+public func testPackedCliUsableRefusesUnverified(): Unit {
+    @Assert(!packedCliUsable(""))
+    @Assert(!packedCliUsable("cli/target/release/bin/main.exe"))
+    @Assert(!packedCliUsable("C:\\no\\such\\lingqu-cli.exe"))
+}

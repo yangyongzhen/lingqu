@@ -5,6 +5,60 @@
 
 ---
 
+## [0.39.170] - 2026-12-05
+
+**用户在新机器上用单文件包实跑一键迁移，抓到两个"器官没递到手上"的硬问题：环境缺了不告诉去哪下、`lingqu-cli` 根本不在包里（agent 撞 127 白烧一轮）。顺带修掉上一轮记下的「上次工程」恢复口径。**
+
+### 现象
+1. 新环境体检一片「缺失」，但只写「随 DevEco 一起装」这类话——**没说装什么、去哪下、装完怎么让应用认得**。
+2. `lingqu-cli` 不在 PATH：任务书只能写裸命令名，agent 撞
+   `exit code: 127 stdout: /usr/bin/bash: line 2: lingqu-cli: command not found` 后原地摸索二十多轮
+   （日志里能看到它先怀疑落档、再怀疑工程指引、再去找"替代入口"）。
+3. 单文件包**只产出一个 `main.exe`**，根本没有 CLI ⇒ 这个问题在任何干净机器上都必然复现。
+4. `0.39.169` 记录的另一条：连续 4 轮启动都恢复到**已被删除**的 `note-gen-2`，
+   改 `.lingqu/ui-report.json` 的 `currentProject`、换全新 `WEBVIEW2_USER_DATA_FOLDER` 都不生效。
+
+### 根因
+1. **环境体检的 hint 只写了"它属于谁"，没写"怎么得到它"**；而且 `lingqu-cli` **压根不在体检表里**
+   —— 界面「缺 N 项」里看不出致命的那一项。
+2. `resolveCliExe()` 的候选只有「开发态产物 / 主程序同目录」，单文件包两者都不存在 ⇒ 空串 ⇒
+   任务书退化到裸命令名；`autoport_start` 拿到空路径也照样开跑（"用不了"没有第三态，§4-136 同族）。
+3. 恢复口径用的是 **Bool + 两个洞**：`lastProjectOk !== false` 就恢复（后端漏键时按"可以"处理，
+   §4-160 默认真值）；`else if (!cur)` 让 localStorage 线索一旦填上，**后端就不再参与判断**，
+   而线索是页面读的、没有文件系统能力、验不了存在性。
+
+### 处置
+1. **体检文案改成三问**：装什么 / 去哪下 / 装完怎么指路（rustup、llvm-mingw、DevEco、NDK 都给了地址），
+   并**新增 `lingqu-cli` 一项**（带三条修法）。
+2. **`autoport_start` 先确认"手"在不在**：`autoportCliErrorOf()`（纯函数）判空即拒跑，
+   文案里点名已查过的位置与三条修法；不再让 agent 白烧轮次。
+3. **单文件包带上 CLI**：`packaging/pack-win-single-full.sh` 把 `cli/target/release/bin/main.exe`
+   作为 PE 资源（RT_RCDATA，名字 `lingqu-cli.exe`）随包，生成 `PACKED_CLI_SHA256` 指纹；
+   `resolveCliExe()` 新增「随包释放目录」候选，并**先触发一次释放**；
+   释放那份必须过 SHA256（`packedCliUsable`）——不符就清掉重放，仍不符就当没有（§2.3 同一条纪律）。
+4. **恢复改成三态裁决**：后端 `t2h:env` 回 `lastProjectReason`（`empty`/`missing`/`ok`）+
+   `lastProjectSrc`（**读的是哪份文件的绝对路径**），`shouldRestoreLastProject` 委托给它；
+   页面 `decideProjectRestore()`（纯函数）按「后端 ok 才带 / missing 一律清 / 只有 empty 才允许用线索」，
+   并把 `projRestoreReason`/`projRestoreSrc`/`projHintSrc`/`projHintPath` 回投 ui_report（§4-60 两处一起加）。
+
+### 证据（本机实跑）
+- `cjpm build` **零警告**；`cjpm test` **709/709**（`FAILED: 0 / ERROR: 0`，新增 4 组用例）。
+- 重建 `targets/desktop`（10,275,840 B）后连跑四次探针，读数：
+  - `LINGQU_UI_PROBE=restore`：`projRestoreReason=ok`、`projRestoreSrc=E:\...\.lingqu\ui-report.json`（绝对路径）、
+    `projHintSrc=none`、`errorCount=0`、`restoreFail=''`；
+  - 把 `currentProject` 改成不存在的 `E:/tmp/lingqu-gone-proj-170` 后再启动：
+    `projRestoreReason=missing`、`currentProject=''`（清空）、`projRestoreSkipped='E:/tmp/lingqu-gone-proj-170'`；
+  - CLI 移走：`envTotal=9 / envOk=8 / envMiss=1 / envMissIds='lingqu-cli'`；
+  - CLI 在位：`envTotal=9 / envOk=9 / envMiss=0 / envMissIds=''`。
+- **未验**：单文件包**没有真打一遍**（打包要静态全量重编，本轮只做了 `bash -n` 语法校验）⇒
+  「CLI 随包释放 + 哈希校验」这条只有代码与脚本，等下次发版时必须看 `%LOCALAPPDATA%\lingqu\cjh\lingqu-cli.exe`
+  是否落在盘上、`env` 的 `lingqu-cli` 是否「就绪」；`autoport_start` 的界面级拦截也未实跑覆盖
+  （探针 45 s 内没走到 `startAiPort`，只有纯函数单测 + 上面那条体检证据）。
+
+### 顺带发现（未修）
+- `.lingqu/ui-report.log` 自 2026-11-19 起不再增长：落盘实现是「读全文 → 拼一行 → 覆写」，文件已到 83 MB，
+  每次写都要重写一遍，实测失败且异常被吞（§4-14 同族）。这轮查日志时才发现，另开一轮修。
+
 ## [0.39.169] - 2026-12-04
 
 **交付前复核：A1–A5 逐条取数，补第 5 个样本、5 份人工基线、评测报告；顺带修掉 `t2h:report` 在中文截断处必崩的真缺陷。**

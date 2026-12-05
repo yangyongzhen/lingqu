@@ -123,11 +123,28 @@ public func addCheckScoped(arr: JsonArray, id: String, label: String, scope: Str
  * 左栏徽标全「未开始」，用户点下去只得到「路径不存在」——正是 0.39.44 文档里如实记下的那个缺口。
  * 存在性由调用方查（页面没有文件系统能力），这里只做判定，便于单测。
  */
-public func shouldRestoreLastProject(last: String, existsOnDisk: Bool): Bool {
+/**
+ * 纯函数：「上次用过的工程」的裁决**三态**（0.39.170）。
+ *
+ * 为什么不再用 Bool：0.39.169 的现场是「连续 4 轮启动都恢复到已被删除的 `note-gen-2`」，
+ * 而 `lastProjectOk` 是个 Bool —— 它分不清「压根没记录」与「记录指向一个已删除的目录」，
+ * 界面也只能拿 `=== false` 去猜（一旦后端没给这个键，默认就当成"可以恢复"）。
+ * 三态才能把原因写清并回投成证据（`lastProjectReason`）。
+ *
+ * 取值：`empty`（没记录）/ `missing`（记录在、目录已不在）/ `ok`（可以带回来）。
+ */
+public func lastProjectVerdictOf(last: String, existsOnDisk: Bool): String {
     if (last.trimAscii() == "") {
-        return false
+        return "empty"
     }
-    return existsOnDisk
+    if (!existsOnDisk) {
+        return "missing"
+    }
+    return "ok"
+}
+
+public func shouldRestoreLastProject(last: String, existsOnDisk: Bool): Bool {
+    return lastProjectVerdictOf(last, existsOnDisk) == "ok"
 }
 
 /**
@@ -197,6 +214,18 @@ public func lastProjectOf(text: String): String {
     }
 }
 
+/**
+ * 「上次工程」记录所在文件的**绝对**路径（0.39.170）。
+ *
+ * 为什么要回投它：`lastProjectFromReport()` 读的是**当前工作目录**下的相对路径，
+ * 从仓库根起 `run-dev.sh` 与从 `dist/<包名>/` 起双击读的就不是同一份文件。
+ * 0.39.169 现场"把 ui-report.json 的 currentProject 改成 HuLa 却不生效"，
+ * 第一步就该能回答"你到底读的哪份"——把它回投成 `lastProjectSrc`，省掉一轮猜。
+ */
+func lastProjectReportPath(): String {
+    return hostPath(getWorkingDirectory().toString() + "/.lingqu/ui-report.json")
+}
+
 /** 上次用过的工程：读 `.lingqu/ui-report.json`（上一次 ui_report 落的档，本来就带 currentProject）。 */
 func lastProjectFromReport(): String {
     let p = ".lingqu/ui-report.json"
@@ -224,19 +253,25 @@ public class EnvCommand <: CommandHandler {
 
         var arr = JsonArray()
 
+        // 提示文案口径（0.39.170，用户实测「缺了没提示让下载，也没提示在哪下载」）：
+        // 每条缺失都必须回答三件事 —— **装什么 / 去哪下 / 装完怎么让本应用认得**。
+        // 只写"随 DevEco 一起装"等于没说：新机器上没有 DevEco 的人不知道下一步做什么。
         addCheckScoped(arr, "rustc", "Rust 工具链（rustc / cargo）", "交叉编译",
             firstExisting([
                 joinPath(home, ".cargo\\bin\\rustc.exe"),
                 "C:\\Program Files\\Rust\\bin\\rustc.exe"
             ]),
-            "装 rustup 后应在 %USERPROFILE%\\.cargo\\bin；迁移要靠它交叉编译 .so")
+            "装 rustup（https://rustup.rs/ ，Windows 下 rustup-init.exe 一路回车）→ 组件勾 x86_64-pc-windows-gnu；" +
+            "装完在 %USERPROFILE%\\.cargo\\bin，重开应用即可。交叉编译 .so 全靠它")
 
         // 只判「Windows 宿主」这一态：别的平台上 gnullvm 的 C 编译器前提根本不存在，
         // 拿它报缺失就是拿不相干的项污染结论（用户实测指出过这一点）。
         if (hostIsWindows()) {
             addCheckScoped(arr, "llvm-mingw", "llvm-mingw（宿主 C 编译器）", "仅 Windows 主机构建",
                 firstExisting(llvmMingwClangCandidates()),
-                "gnullvm 通道不自带 C 编译器：凡依赖里有需要编译的 C 代码，缺它就会报 linker x86_64-w64-mingw32-clang not found。装好把它加进 PATH 即可")
+                "gnullvm 通道不自带 C 编译器，缺它会报 linker x86_64-w64-mingw32-clang not found。" +
+                "去哪下：https://github.com/mstorsjo/llvm-mingw/releases （选 llvm-mingw-*-ucrt-x86_64.zip）→ " +
+                "解压后把它的 bin 目录加进 PATH（或设 LINGQU_LLVM_MINGW=<解压根>）")
         }
 
         // NDK：环境变量与「DEVECO_HOME 那套 SDK」并列做候选，按**clang 文件**是否存在判定
@@ -248,36 +283,51 @@ public class EnvCommand <: CommandHandler {
         ndkCands.add(joinPath(devNdk, "llvm/bin/clang.exe"))
         addCheckScoped(arr, "ohos-ndk", "OHOS NDK（clang / sysroot）", "交叉编译",
             firstExisting(ndkCands.toArray()),
-            "设 NATIVE_OHOS_SDK 指向 SDK 的 native 目录（DevEco 下载 SDK 后就有）")
+            "DevEco Studio 里打开 SDK Manager，勾 HarmonyOS SDK（含 native）下载；装完设 " +
+            "NATIVE_OHOS_SDK=<SDK 根>/default/openharmony/native（或设 DEVECO_HOME 让应用自己推）")
 
         addCheckScoped(arr, "deveco", "DevEco Studio", "HAP 装配",
             firstExisting([deveco]),
-            "设 DEVECO_HOME 指向 DevEco Studio 安装目录（打包 HAP 需要 hvigor / ohpm）")
+            "去哪下：https://developer.huawei.com/consumer/cn/deveco-studio/ （需华为账号）；" +
+            "装完设 DEVECO_HOME=<安装目录>。打包 HAP 需要的 hvigor / ohpm / hdc 都在它里面")
 
         addCheckScoped(arr, "hvigor", "hvigor 构建器", "HAP 装配",
             firstExisting([
                 joinPath(deveco, "tools\\hvigor\\bin\\hvigorw.bat"),
                 joinPath(deveco, "tools\\hvigor\\bin\\hvigorw")
             ]),
-            "它随 DevEco 一起装；缺了说明 DEVECO_HOME 没指对")
+            "它随 DevEco 一起装（DevEco 安装目录的 tools/hvigor/bin）；报缺失基本都是 DEVECO_HOME 没指对，" +
+            "先确认那个目录下真有 tools/hvigor/bin/hvigorw.bat")
 
         addCheckScoped(arr, "ohpm", "ohpm 包管理器", "HAP 装配",
             firstExisting([
                 joinPath(deveco, "tools\\ohpm\\bin\\ohpm.bat"),
                 joinPath(deveco, "tools\\ohpm\\bin\\ohpm")
             ]),
-            "它随 DevEco 一起装；HAP 装配前要装 oh 依赖")
+            "同样随 DevEco 一起装（tools/ohpm/bin）；HAP 装配前要装 oh 依赖。缺它先查 DEVECO_HOME")
 
         // hdc 复用 hdcPathOr()：环境变量→推导→常见安装路径都在里面验过（0.39.95）。
         // 以前这里自己用裸 DEVECO_SDK_HOME 拼了一份，环境变量一过期就报「缺失」。
         addCheckScoped(arr, "hdc", "hdc 设备桥", "真机部署",
             hdcPathOr(),
-            "它随 SDK 走；部署到鸿蒙 PC 真机靠它。找不到时设 DEVECO_HOME / DEVECO_SDK_HOME 指向有效安装")
+            "它随 HarmonyOS SDK 走（<SDK>/default/openharmony/toolchains/hdc.exe）；部署到真机全靠它。" +
+            "找不到就设 DEVECO_HOME 或 DEVECO_SDK_HOME 指向有效安装，再把 toolchains 加进 PATH")
 
         // cjh 复用 cjh_host 的解析（env → 已部署 → 仓内 vendor，vendor 还要过 SHA256）
         addCheckScoped(arr, "cjh", "AI 引擎 cjh（内置）", "AI 面板",
             cjhBinPath(),
-            "把 cjh.exe 放到 vendor/cjh/win-x64/ 或用 LINGQU_CJH 指向它；缺了 AI 面板不可用（其余功能照常）")
+            "单文件包自带（首次运行会释放到 %LOCALAPPDATA%\\lingqu\\cjh）；仓库里跑就放 vendor/cjh/win-x64/，" +
+            "或用 LINGQU_CJH 指向 cjh.exe。缺了 AI 面板不可用（其余功能照常）")
+
+        // lingqu-cli（0.39.170）：agent 的"手"里最关键的一件。它不在时任务书只能退化到裸命令名，
+        // 用户实测 agent 撞 `exit code: 127 … lingqu-cli: command not found` 后原地摸索二十多轮。
+        // 这一项以前**压根不在体检表里**，所以界面上"环境缺 7 项"里看不出致命的那一项。
+        let cliNow = resolveCliExe()
+        addCheckScoped(arr, "lingqu-cli", "lingqu-cli（AI 用的命令行）", "一键迁移 / AI 面板",
+            cliNow,
+            "它与主程序同一份业务代码：① 仓库里 `cd cli && cjpm build` → 产物 cli/target/release/bin/main.exe；" +
+            "② 把该 exe 拷到主程序同目录并命名 lingqu-cli.exe；③ 或设 LINGQU_CLI=<绝对路径>。" +
+            "缺它时「一键迁移」会直接拒绝启动（不再让 agent 白烧轮次）")
 
         var res = JsonObject()
         res.put("items", arr)
@@ -290,16 +340,23 @@ public class EnvCommand <: CommandHandler {
         res.put("exportProbeMs", JsonInt(intEnvOr("LINGQU_EXPORT_PROBE_MS", 600000)))
         // 上次用过的工程（0.39.44）：页面启动时用它把工程带回来（localStorage 不可用，
         // 见 lastProjectOf 的注释与 `LINGQU_UI_PROBE=store` 自检）。
-        res.put("lastProject", JsonString(lastProjectFromReport()))
+        // 0.39.170：判据从 Bool 升成三态，并**同批**回投"读的是哪份文件"——
+        // 0.39.169 现场出现过"改了 ui-report.json 却不生效"，而报告里既没有原因、也没有文件路径。
+        let lp = lastProjectFromReport()
+        var lpExists = false
+        if (lp.trimAscii() != "") {
+            lpExists = exists(Path(hostPath(lp)))
+        }
+        let lpVerdict = lastProjectVerdictOf(lp, lpExists)
+        res.put("lastProject", JsonString(lp))
         // 上次工程还在不在（0.39.48）：0.39.44 只带回路径、不校验存在性，于是"上次工程被删/移走"
         // 时顶层仍显示旧路径、徽标全「未开始」，用户点下去只会得到「路径不存在」。
         // 这里让后端判一次（页面没有文件系统能力），带不回来就当没有。
-        let lp = lastProjectFromReport()
-        var lpOk = false
-        if (lp.trimAscii() != "") {
-            lpOk = exists(Path(hostPath(lp)))
-        }
-        res.put("lastProjectOk", JsonBool(shouldRestoreLastProject(lp, lpOk)))
+        res.put("lastProjectOk", JsonBool(lpVerdict == "ok"))
+        // empty（没记录）/ missing（记录在、目录已不在）/ ok —— 界面据此显式说清原因
+        res.put("lastProjectReason", JsonString(lpVerdict))
+        // 记录文件绝对路径：从不同 CWD 起（仓库根 vs dist/<包名>）读的不是同一份，证据先摆出来
+        res.put("lastProjectSrc", JsonString(lastProjectReportPath()))
         // 扫描探针：给了路径就在启动时跑一次 t2h:scan，把指标回投到 ui_report（无视觉也能验扫描器）
         res.put("scanPath", JsonString(envOr("LINGQU_SCAN_PATH", "")))
         // 克隆探针（0.39.48）：`LINGQU_UI_PROBE=clone` 时页面用这个地址跑一遍"填地址→被拦→真克隆"，
@@ -2332,6 +2389,12 @@ public class UiReportCommand <: CommandHandler {
         o.put("backendProbeFail", JsonString(argStr(args, "backendProbeFail", "")))
         // 上次工程不存在而未被带回（0.39.48）：空 = 没发生；有值 = 那条路径已不在
         o.put("projRestoreSkipped", JsonString(argStr(args, "projRestoreSkipped", "")))
+        // 恢复裁决证据（0.39.170）：ok/missing/empty/unverified + 后端读的报告文件绝对路径 +
+        // 线索（localStorage saved/recent）提议的路径。0.39.169 那次"改文件不生效"就是因为缺这三样。
+        o.put("projRestoreReason", JsonString(argStr(args, "projRestoreReason", "")))
+        o.put("projRestoreSrc", JsonString(argStr(args, "projRestoreSrc", "")))
+        o.put("projHintSrc", JsonString(argStr(args, "projHintSrc", "")))
+        o.put("projHintPath", JsonString(argStr(args, "projHintPath", "")))
         // 假数据清账（0.39.49）：mockLeft=页面上还剩几块「占位示意」（必须是 0）；
         // execLogLines/execLogLast=执行日志是真记的；pipeline=⑤ 屏五格的真实态
         o.put("mockLeft", JsonInt(argInt(args, "mockLeft", 0)))
@@ -6296,6 +6359,73 @@ let gAutoPortLock = Mutex()
 let gAutoPort = AutoPortState()
 
 /** `lingqu-cli` 可执行文件的候选位置（纯路径拼接；逐个判存在在 `resolveCliExe`） */
+/** 候选是不是宿主绝对路径（Windows 看盘符，POSIX 看 `/`）——相对候选才按 CWD 展开 */
+public func cliCandidateIsAbsolute(c: String): Bool {
+    if (c.size == 0) {
+        return false
+    }
+    if (c.startsWith("/") || c.startsWith("\\")) {
+        return true
+    }
+    // "D:/x"、"D:\x"：第二字符是冒号即盘符
+    if (c.size >= 2) {
+        let b = c.toArray()
+        if (b[1] == 58) {
+            return true
+        }
+    }
+    return false
+}
+
+/**
+ * 随包释放出来的 CLI 路径（单文件包形态；拿不到安装目录回空串）。
+ *
+ * 单文件包里 `lingqu-cli.exe` 是 PE 资源（见 `packaging/pack-assets.txt`），
+ * 与 cjh 一起释放到 `%LOCALAPPDATA%\lingqu\cjh`。
+ */
+func packedCliPath(): String {
+    let dir = cjhInstallDir()
+    if (dir.size == 0) {
+        return ""
+    }
+    return dir + cjhPathSep() + "lingqu-cli.exe"
+}
+
+/**
+ * 纯函数：随包那份 CLI 能不能交给 agent 用。
+ *
+ * 两个条件都要满足（与 cjh 同一条纪律，§2.3）：本次构建确实内嵌了 CLI（哈希常量非空），
+ * 且盘上那份的 SHA256 与它**逐字一致**。校验不过绝不执行——释放目录是用户可写的，
+ * 同名文件来路不明时宁可报"没有 CLI"，也不要让 agent 去跑一个被换掉的二进制。
+ */
+public func packedCliUsable(p: String): Bool {
+    if (PACKED_CLI_SHA256.size == 0) {
+        return false
+    }
+    if (p.size == 0 || !fileReadable(p)) {
+        return false
+    }
+    return sha256FileHex(p) == PACKED_CLI_SHA256
+}
+
+/**
+ * 纯函数：`t2h:autoport_start` 的前置拦截文案（空串 = CLI 在手，可以开跑）。
+ *
+ * 起因（用户实测，新机器上的单文件包）：任务书里只有裸命令名 `lingqu-cli`，agent 撞
+ * `exit code: 127 … lingqu-cli: command not found` 后原地摸索二十多轮，整轮预算白烧，
+ * 界面上却只看到"在跑"（§4-136 那族的又一变体：**用不了**也要有第三态）。
+ * D-015 的判据是"把器官递到它手上"——递不出去就不该放它去干，而且要说清怎么修。
+ */
+public func autoportCliErrorOf(cliPath: String, whereText: String): String {
+    if (cliPath.trimAscii().size > 0) {
+        return ""
+    }
+    return "找不到 lingqu-cli —— AI 拿不到工具就只能撞 command not found" +
+        "（用户实测一轮白烧 20+ 次工具调用）。三选一修好再跑：① 在仓库里 `cd cli && cjpm build`；" +
+        "② 把 lingqu-cli.exe 放到主程序同目录；③ 设 LINGQU_CLI=<绝对路径>。" +
+        "已查过（相对当前目录 ${getWorkingDirectory().toString()}）：${whereText}"
+}
+
 func cliExeCandidates(): Array<String> {
     let out = ArrayList<String>()
     let env = envOr("LINGQU_CLI", "")
@@ -6308,18 +6438,64 @@ func cliExeCandidates(): Array<String> {
     // 发布态：和主程序同目录（packaging 会把 lingqu-cli 放旁边）
     out.add("lingqu-cli.exe")
     out.add("bin/lingqu-cli.exe")
+    // 单文件包：随包释放出来的那份
+    out.add(packedCliPath())
     return out.toArray()
 }
 
-/** 找到能给 agent 用的 `lingqu-cli` **绝对路径**；找不到回空串（任务书会退化，不编假路径） */
+/**
+ * 找到能给 agent 用的 `lingqu-cli` **绝对路径**；找不到回空串（任务书会退化，不编假路径）。
+ *
+ * 0.39.170：单文件包以前**根本不带 CLI**，于是新机器上任务书只有裸命令名，agent 撞
+ * `exit code: 127 … lingqu-cli: command not found` 后原地摸索（用户实测）。现在
+ * ① 候选里含随包释放目录；② 都没有时**先触发一次内嵌释放**再看；
+ * ③ 随包那份必须过 SHA256（`packedCliUsable`），过不了就当没有。
+ */
 func resolveCliExe(): String {
     // 必须是绝对路径：agent 的 bash cwd 是**目标工程**，相对路径 `cli\target\...` 在那里不存在。
     // 0.37.0 首次实跑就是这么断的（任务书里给了相对路径，AI 一次工具都没调起来）。
     let cwd = getWorkingDirectory().toString()
-    for (c in cliExeCandidates()) {
-        if (exists(Path(c))) {
-            return hostPath(cwd + cjhPathSep() + c)
+    let found0 = cliExeIn(cwd)
+    if (found0.size > 0) {
+        return found0
+    }
+    // 单文件包：CLI 与 cjh 一起作为 PE 资源随 exe 走，首次用时释放（幂等；普通构建返回 0）
+    let packed = packedCliPath()
+    if (packed.size > 0 && PACKED_CLI_SHA256.size > 0) {
+        // 盘上没有 ⇒ 释放；有但**内容对不上指纹** ⇒ 先删再释放一次。
+        // 为什么要删：框架的释放是"目标已在且大小一致就跳过"，同体积但内容被换过的那份不会被刷新，
+        // 而我们要的正是"只有对得上指纹的那份才允许执行"（§4-122 同族：文件在 ≠ 内容对）。
+        if (!exists(Path(packed))) {
+            let _ = extractEmbeddedCjh()
+        } else if (!packedCliUsable(packed)) {
+            try {
+                remove(Path(packed))
+            } catch (e: Exception) {
+                eprintln("[lingqu] 清掉校验不过的随包 CLI 失败：${packed}（${e}）")
+            }
+            let _ = extractEmbeddedCjh()
         }
+    }
+    return cliExeIn(cwd)
+}
+
+/** 按 `cliExeCandidates()` 的顺序找第一个可用的，返回**绝对**路径（找不到回空串） */
+func cliExeIn(cwd: String): String {
+    for (c in cliExeCandidates()) {
+        if (c.size == 0) {
+            continue
+        }
+        let p = if (cliCandidateIsAbsolute(c)) { c } else { cwd + cjhPathSep() + c }
+        if (!exists(Path(p))) {
+            continue
+        }
+        // 随包释放目录那份额外要过哈希：同一路径也允许用户手工放置，但那时哈希常量是空的，
+        // 走的是上面"同目录"候选——这里只对**安装目录**里那份收紧。
+        if (p == packedCliPath() && !packedCliUsable(p)) {
+            eprintln("[lingqu] 随包 CLI 校验不过，不予执行：${p}")
+            continue
+        }
+        return hostPath(p)
     }
     return ""
 }
@@ -6359,6 +6535,30 @@ public class AutoPortStartCommand <: CommandHandler {
             scope = "all"
         }
 
+        // ---- ⓿ 先确认"手"在不在（0.39.170）----
+        // 用户实测（新机器上的单文件包）：任务书里只写裸命令名 `lingqu-cli`，agent 撞
+        // `exit code: 127 … lingqu-cli: command not found` 之后原地摸索二十多轮，整轮预算白烧。
+        // D-015 的判据是"把器官递到它手上"——递不出去就不该放它去干。
+        let cliPath = resolveCliExe()
+        let cliBlocked = autoportCliErrorOf(cliPath, "")
+        if (cliBlocked.size > 0) {
+            let cands = cliExeCandidates()
+            // 注意：`where` 是仓颉关键字（与 `quote` 同族，§4-20），变量名换个写法
+            var whereText = ""
+            for (c in cands) {
+                if (whereText.size > 0) {
+                    whereText += " / "
+                }
+                whereText += c
+            }
+            var o = JsonObject()
+            o.put("ok", JsonBool(false))
+            o.put("error", JsonString(autoportCliErrorOf(cliPath, whereText)))
+            o.put("cliPath", JsonString(""))
+            o.put("cliCandidates", JsonString(whereText))
+            return o
+        }
+
         // ---- ① 准备现场：技能 / 工程 AGENTS.md + 工作区 / 工具路径 ----
         // 三件都是幂等的；缺哪件 agent 就"看不见工具"，所以每次开始前补一遍（不猜、不静默失败）
         var skillNote = ""
@@ -6385,7 +6585,6 @@ public class AutoPortStartCommand <: CommandHandler {
         } catch (e: Exception) {
             agentNote = "写入异常：${e}"
         }
-        let cliPath = resolveCliExe()
         let device = migrateHasDevice()
 
         // ---- ② 当前落档（让 AI 一上手就知道从哪继续）----
