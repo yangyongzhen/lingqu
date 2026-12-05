@@ -401,6 +401,14 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
         d += "```bash\nlingqu-cli resume --path .\nlingqu-cli scan --path .\n```\n"
         d += "（`lingqu-cli` 不在 PATH 里的话，让应用帮你定位，或直接读 `.lingqu/` 落档做判断。）\n"
     }
+    // 0.39.174（用户实测）：agent 为了读状态自己写了一段 python 解析落档，脚本里 `len(None)` 直接炸
+    // （exit code 1 / `TypeError: object of type 'NoneType' has no len()`），它随后判定"无法再推进"
+    // 结束了整轮，人只看到「为什么停：模型自己结束了这一轮」。`resume` 早就把 8 步解析好了——
+    // 这条必须写进任务书（§4-130：能力已有、说明书没给 = agent 只能瞎摸）。
+    d += "**读状态先跑 `resume`**：它已经把 8 步的结论、下一步、每步 summary 解析成 JSON 了，" +
+        "别自己写解析脚本。确实要自己解析落档时，字段**可能缺省或为 null**（某步没跑过时尤其如此）：" +
+        "一律先 `(x or [])` / `(x or '')` 再 `len()`——`len(None)` 会让整条命令 exit 1，" +
+        "而这一炸往往就是本轮停下来的原因。\n"
     // 0.39.108（AGENTS §4-130 的教训）：**能力已经有、说明书没给 = agent 只能瞎摸**。
     // 「原生 UI 能力」这一类缺口重复率极高（选文件/选目录/分享/相册/打开外部应用），而它撞出来的
     // 第一反应往往是"自己开个浏览器/自己猜路径"，白烧一轮人工介入。顺序、铁律、验证三步写死在这里；

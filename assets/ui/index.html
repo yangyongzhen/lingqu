@@ -3532,10 +3532,15 @@ withBridge(function(tauri){
     // 只有"确实还没迁完"才提醒（已全部有结论就别再喊，§4-41 那课的同类）
     if (!done) {
       if (reasons.length === 0) { reasons.push('模型自己结束了这一轮（它认为无法再推进）'); }
+      // 0.39.174（用户实测）：这段话只说"迁移还没完成、可点停止"，没说**报错是谁的**、也没说下一步。
+      // 现场是 agent 自己写的 python 解析脚本 `len(None)` 炸了，它据此判定"无法再推进"收尾，
+      // 人只看到「为什么停」却不知道该怎么办 ⇒ 把「报错归属」与「继续 / 停止」两个动作写进去。
       var msg = '为什么停：' + reasons.join('；') + '。迁移还没完成'
-        + '（监管态仍在跑，可点「停止」收尾）'
+        + '（监管态仍在跑：点「继续」让它接着做，或点「停止」收尾）'
         + tail
-        + (lastErr ? '' : '（没有工具报错——那就是轮次/模型侧的原因，不是命令失败）');
+        + (lastErr
+            ? '（这条报错来自 agent 自己执行的命令，不是灵渠崩了——把它贴回聊天再点「继续」，它就能接着修）'
+            : '（没有工具报错——那就是轮次/模型侧的原因，不是命令失败）');
       window.__turnEnd = { reason: reasons.join('；'), lastErr: lastErr.slice(0, 200), tool: errName };
       addError(msg, 'turn_budget');
 
@@ -4376,6 +4381,53 @@ withBridge(function(tauri){
       r = r || {};
       if (r.ok !== true) {
         if ($('btnAiPort')) { $('btnAiPort').disabled = false; }
+        // 0.39.174 环境闸：工具链没就绪就**不开 AI**，把"缺什么 / 去哪下"整段摆到屏幕上。
+        // 用户实测（新机器）：缺 6 项工具链照样放 agent 出去，它一路撞 127、编译失败，白烧整轮才停；
+        // 而且原话要「明确的提醒和链接」—— 所以每项都给一个**能点**的「打开下载页」。
+        if (r.envBlocked === true) {
+          var miss = String(r.envMissing || '');
+          var missN = miss.split(',').filter(function(x){ return String(x || '').length > 0; }).length;
+          window.__envGate = { blocked: 1, missing: miss, err: String(r.error || '') };
+          aiPortNote('环境未就绪：缺 ' + missN + ' 项（见下方红卡，按提示装完再点「开始」）');
+          var detail = [];
+          try { detail = JSON.parse(String(r.envMissingDetail || '[]')) || []; } catch (e) { detail = []; }
+          var rows = '';
+          for (var di = 0; di < detail.length; di++) {
+            var it = detail[di] || {};
+            rows += '<div style="margin:7px 0;padding:8px 10px;border:1px solid rgba(255,123,114,.35);border-radius:8px">'
+              + '<b>' + esc(String(it.label || it.id || '')) + '</b>'
+              + (it.scope ? ' <span class="muted small">　' + esc(String(it.scope)) + '</span>' : '')
+              + '<div class="small muted" style="margin-top:4px;word-break:break-all">' + esc(String(it.hint || '')) + '</div>'
+              + (it.url ? '<div style="margin-top:6px"><a href="' + esc(String(it.url)) + '" data-envurl="' +
+                  esc(String(it.url)) + '">🔗 打开下载页：' + esc(String(it.url)) + '</a></div>' : '')
+              + '</div>';
+          }
+          if (!rows && r.error) { rows = '<div class="small" style="word-break:break-all">' + esc(String(r.error)) + '</div>'; }
+          addError('<b>环境未就绪，AI 自动迁移没有启动</b>（不让你白烧轮次）。缺 ' + missN +
+                   ' 项，先装好下面这些、回到「工具链体检」重新体检，再点「开始」：' + rows, 'env_blocked');
+          // 链接必须真的能打开：WebView 里 target=_blank 不保证唤起系统浏览器 ⇒ 统一走 t2h:open_url
+          var box = chatBox();
+          var cards2 = box ? box.querySelectorAll('.errmsg') : [];
+          var lastCard = cards2.length > 0 ? cards2[cards2.length - 1] : null;
+          if (lastCard) {
+            var links = lastCard.querySelectorAll('a[data-envurl]');
+            for (var li = 0; li < links.length; li++) {
+              (function(a){
+                a.onclick = function(ev){
+                  if (ev && ev.preventDefault) { ev.preventDefault(); }
+                  var u = String(a.getAttribute('data-envurl') || '');
+                  if (!u) { return; }
+                  invoke('t2h:open_url', { url: u }).then(function(x){
+                    x = x || {};
+                    if (x.ok !== true) { aiPortNote('打开浏览器失败：' + String(x.error || '') + '；可手动复制：' + u); }
+                  }).catch(function(){ aiPortNote('打开浏览器失败；可手动复制：' + u); });
+                };
+              })(links[li]);
+            }
+          }
+          reportUi('autoport-env-blocked');
+          return;
+        }
         aiPortNote('准备失败：' + String(r.error || '未知原因'));
         reportUi('autoport-start-failed');
         return;
@@ -8445,6 +8497,10 @@ withBridge(function(tauri){
       envOk: (typeof window.__envOk === 'number') ? window.__envOk : -1,
       envMiss: (typeof window.__envMiss === 'number') ? window.__envMiss : -1,
       envMissIds: String(window.__envMissIds || ''),
+      // 环境闸（0.39.174）：1 = 一键迁移被环境闸拦下（这时 AI 一步都没跑）；配合 envMissingIds 看缺什么。
+      // 用户实测：工具链缺 6 项却照样放 agent 出去，白烧整轮 —— 这条读数就是"有没有真的拦住"的判据。
+      envBlocked: (typeof window !== 'undefined' && window.__envGate) ? Number(window.__envGate.blocked || 0) : 0,
+      envMissingIds: (typeof window !== 'undefined' && window.__envGate) ? String(window.__envGate.missing || '') : '',
       envScopes: String(window.__envScopes || ''),
       // 0.39.87：AI 跑完扫描/依赖后界面回读落档的证据。
       // 断言口径：stepFillN>0 ∧ stepFillLast 含 'scan' 或 'deps' ∧ scanRows>0（① 屏不再是空的）。

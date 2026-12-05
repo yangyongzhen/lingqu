@@ -251,103 +251,267 @@ func lastProjectFromReport(): String {
     }
 }
 
+/**
+ * 一条环境体检结果（0.39.174：抽成纯数据，供「工具链体检」与「一键迁移前置闸」共用同一份事实）。
+ *
+ * 为什么不再让体检命令自己拼 JSON：环境闸要拿**同一份**结论判"能不能开跑"。
+ * 两处各写一遍，迟早出现"体检说缺 6 项、闸却放行"这种自相矛盾（§4-139 同族：同一件事必须同源）。
+ */
+public struct EnvCheck {
+    public let id: String
+    public let label: String
+    public let scope: String
+    /** 找到的路径（空 = 缺失）——与 `addCheckScoped` 的 `found` 同一口径 */
+    public let found: String
+    public let hint: String
+
+    public init(id: String, label: String, scope: String, found: String, hint: String) {
+        this.id = id
+        this.label = label
+        this.scope = scope
+        this.found = found
+        this.hint = hint
+    }
+
+    public func ok(): Bool {
+        return this.found.size > 0
+    }
+}
+
+/**
+ * 当前机器的环境体检项（唯一定义处）。
+ *
+ * 提示文案口径（0.39.170，用户实测「缺了没提示让下载，也没提示在哪下载」）：
+ * 每条缺失都必须回答三件事 —— **装什么 / 去哪下 / 装完怎么让本应用认得**。
+ */
+public func envChecks(): Array<EnvCheck> {
+    let home = envOr("USERPROFILE", "")
+    // 路径类环境变量**必须验存在**才采用，否则落到推导值（AGENTS §4-38）：
+    // 本机 DEVECO_SDK_HOME 仍指着已删除的旧 DevEco（`D:\Program Files\Huawei\DevEco Studio\sdk`），
+    // 直接拿来拼路径就必然判「hdc/NDK 缺失」，而它们其实都在 DEVECO_HOME 那套 SDK 里。
+    let deveco = devecoHomeOr()
+    let ndkEnv = envOr("NATIVE_OHOS_SDK", "").trimAscii()
+    let out = ArrayList<EnvCheck>()
+
+    out.add(EnvCheck("rustc", "Rust 工具链（rustc / cargo）", "交叉编译",
+        firstExisting([
+            joinPath(home, ".cargo\\bin\\rustc.exe"),
+            "C:\\Program Files\\Rust\\bin\\rustc.exe"
+        ]),
+        "装 rustup（https://rustup.rs/ ，Windows 下 rustup-init.exe 一路回车）→ 组件勾 x86_64-pc-windows-gnu；" +
+        "装完在 %USERPROFILE%\\.cargo\\bin，重开应用即可。交叉编译 .so 全靠它"))
+
+    // 只判「Windows 宿主」这一态：别的平台上 gnullvm 的 C 编译器前提根本不存在，
+    // 拿它报缺失就是拿不相干的项污染结论（用户实测指出过这一点）。
+    if (hostIsWindows()) {
+        out.add(EnvCheck("llvm-mingw", "llvm-mingw（宿主 C 编译器）", "仅 Windows 主机构建",
+            firstExisting(llvmMingwClangCandidates()),
+            "gnullvm 通道不自带 C 编译器，缺它会报 linker x86_64-w64-mingw32-clang not found。" +
+            "去哪下：https://github.com/mstorsjo/llvm-mingw/releases （选 llvm-mingw-*-ucrt-x86_64.zip）→ " +
+            "解压后把它的 bin 目录加进 PATH（或设 LINGQU_LLVM_MINGW=<解压根>）"))
+    }
+
+    // NDK：环境变量与「DEVECO_HOME 那套 SDK」并列做候选，按**clang 文件**是否存在判定
+    var ndkCands = ArrayList<String>()
+    if (ndkEnv.size > 0) {
+        ndkCands.add(joinPath(ndkEnv, "llvm/bin/clang.exe"))
+    }
+    let devNdk = joinPath(joinPath(deveco, "sdk"), "default/openharmony/native")
+    ndkCands.add(joinPath(devNdk, "llvm/bin/clang.exe"))
+    out.add(EnvCheck("ohos-ndk", "OHOS NDK（clang / sysroot）", "交叉编译",
+        firstExisting(ndkCands.toArray()),
+        "DevEco Studio 里打开 SDK Manager，勾 HarmonyOS SDK（含 native）下载；装完设 " +
+        "NATIVE_OHOS_SDK=<SDK 根>/default/openharmony/native（或设 DEVECO_HOME 让应用自己推）"))
+
+    out.add(EnvCheck("deveco", "DevEco Studio", "HAP 装配",
+        firstExisting([deveco]),
+        "去哪下：https://developer.huawei.com/consumer/cn/deveco-studio/ （需华为账号）；" +
+        "装完设 DEVECO_HOME=<安装目录>。打包 HAP 需要的 hvigor / ohpm / hdc 都在它里面"))
+
+    out.add(EnvCheck("hvigor", "hvigor 构建器", "HAP 装配",
+        firstExisting([
+            joinPath(deveco, "tools\\hvigor\\bin\\hvigorw.bat"),
+            joinPath(deveco, "tools\\hvigor\\bin\\hvigorw")
+        ]),
+        "它随 DevEco 一起装（DevEco 安装目录的 tools/hvigor/bin）；报缺失基本都是 DEVECO_HOME 没指对，" +
+        "先确认那个目录下真有 tools/hvigor/bin/hvigorw.bat"))
+
+    out.add(EnvCheck("ohpm", "ohpm 包管理器", "HAP 装配",
+        firstExisting([
+            joinPath(deveco, "tools\\ohpm\\bin\\ohpm.bat"),
+            joinPath(deveco, "tools\\ohpm\\bin\\ohpm")
+        ]),
+        "同样随 DevEco 一起装（tools/ohpm/bin）；HAP 装配前要装 oh 依赖。缺它先查 DEVECO_HOME"))
+
+    // hdc 复用 hdcPathOr()：环境变量→推导→常见安装路径都在里面验过（0.39.95）。
+    out.add(EnvCheck("hdc", "hdc 设备桥", "真机部署",
+        hdcPathOr(),
+        "它随 HarmonyOS SDK 走（<SDK>/default/openharmony/toolchains/hdc.exe）；部署到真机全靠它。" +
+        "找不到就设 DEVECO_HOME 或 DEVECO_SDK_HOME 指向有效安装，再把 toolchains 加进 PATH"))
+
+    // cjh 复用 cjh_host 的解析（env → 已部署 → 仓内 vendor，vendor 还要过 SHA256）
+    // 0.39.170：新机器上「算不了 SHA256」与「真的没有引擎」是两回事，提示必须分开写。
+    let cjhBin = cjhBinPath()
+    let cjhHint = if (cjhBin.size == 0 && gOpensslNote == "no-openssl") {
+        "AI 引擎 cjh 校验没通过：本机加载不到 OpenSSL（libcrypto-3-x64.dll / libssl-3-x64.dll），" +
+        "算不了 SHA256 ⇒ 引擎被判不可用。单文件包会把它随包释放到 %LOCALAPPDATA%\\lingqu\\cjh" +
+        "（启动时已尝试释放 ${gExtractedAssets} 个文件）；仓库里跑就放 vendor/cjh/win-x64/，或设 LINGQU_CJH 指向 cjh.exe"
+    } else {
+        "单文件包自带（首次运行会释放到 %LOCALAPPDATA%\\lingqu\\cjh）；仓库里跑就放 vendor/cjh/win-x64/，" +
+        "或用 LINGQU_CJH 指向 cjh.exe。缺了 AI 面板不可用（其余功能照常）"
+    }
+    out.add(EnvCheck("cjh", "AI 引擎 cjh（内置）", "AI 面板", cjhBin, cjhHint))
+
+    // lingqu-cli（0.39.170）：agent 的"手"里最关键的一件。
+    out.add(EnvCheck("lingqu-cli", "lingqu-cli（AI 用的命令行）", "一键迁移 / AI 面板",
+        resolveCliExe(),
+        "它与主程序同一份业务代码：① 仓库里 `cd cli && cjpm build` → 产物 cli/target/release/bin/main.exe；" +
+        "② 把该 exe 拷到主程序同目录并命名 lingqu-cli.exe；③ 或设 LINGQU_CLI=<绝对路径>。" +
+        "缺它时「一键迁移」会直接拒绝启动（不再让 agent 白烧轮次）"))
+
+    return out.toArray()
+}
+
+/**
+ * 纯函数：某个操作范围（scope）**必需**哪些体检项。
+ *
+ * 为什么按 scope 分：全流程要 DevEco 那一套，而"只改代码 / 只读落档"（port、deps）根本用不到——
+ * 一律按全流程拦就成了"拿不相干的项阻塞"，用户实测为此诘问过（§4-95 同族）。
+ */
+public func autoportRequiredEnvIdsOf(scope: String): Array<String> {
+    match (scope) {
+        case "build" => return ["rustc", "llvm-mingw", "ohos-ndk", "cjh", "lingqu-cli"]
+        case "hap" => return ["deveco", "hvigor", "ohpm", "cjh", "lingqu-cli"]
+        case "sign" => return ["deveco", "cjh", "lingqu-cli"]
+        case "deploy" => return ["hdc", "cjh", "lingqu-cli"]
+        case "verify" => return ["hdc", "cjh", "lingqu-cli"]
+        case "probe" => return ["hdc", "cjh", "lingqu-cli"]
+        // 全流程（一键迁移）
+        case "all" => return ["rustc", "llvm-mingw", "ohos-ndk", "deveco", "hvigor", "ohpm", "hdc", "cjh", "lingqu-cli"]
+        // 只改代码 / 只读落档：只要有引擎与 CLI
+        case _ => return ["cjh", "lingqu-cli"]
+    }
+}
+
+/** 纯函数：该 scope 还缺哪些必需项（返回 id 列表，空 = 全齐） */
+public func autoportEnvMissingIdsOf(items: Array<EnvCheck>, scope: String): Array<String> {
+    let need = autoportRequiredEnvIdsOf(scope)
+    let out = ArrayList<String>()
+    for (id in need) {
+        // 体检表里**没有**这一项（例如非 Windows 宿主的 llvm-mingw）⇒ 不适用，不算缺
+        for (c in items) {
+            if (c.id == id) {
+                if (!c.ok()) {
+                    out.add(id)
+                }
+                break
+            }
+        }
+    }
+    return out.toArray()
+}
+
+/**
+ * 纯函数：「一键迁移」的前置环境闸。返回 "" = 放行；否则是给人看的拦截说明。
+ *
+ * 起因（用户实测，新机器）：工具链缺 6 项，点「一键迁移」照样把 agent 放出去了，
+ * 它一路撞 127/编译失败，白烧整轮才停。判据：**环境没就绪就不该开跑**，
+ * 并且要把"缺什么、去哪下"直接摆在人面前（体检的 hint 已经是这个口径）。
+ */
+public func autoportEnvBlockOf(items: Array<EnvCheck>, scope: String): String {
+    let missing = autoportEnvMissingIdsOf(items, scope)
+    if (missing.size == 0) {
+        return ""
+    }
+    var lines = "环境还没就绪，AI 自动迁移没有启动（不让你白烧轮次）。缺 ${missing.size} 项：\n"
+    for (id in missing) {
+        for (c in items) {
+            if (c.id == id) {
+                lines += "• ${c.label}（${c.scope}）—— ${c.hint}\n"
+                break
+            }
+        }
+    }
+    lines += "装好后回到「工具链体检」点「重新体检」，再点「开始」即可。"
+    return lines
+}
+
+/**
+ * 纯函数：从一段提示文案里取**第一个 http(s) 链接**（取不到回空串）。
+ *
+ * 用途（0.39.174）：环境闸拦下时，界面要给每个缺失项一个**能点的**「打开下载页」按钮。
+ * 用户实测原话是"给出明确的提醒和链接，提示用户先安装环境"——光有文字链接不算给到。
+ * 实现按字节扫：URL 本身是纯 ASCII，遇到空白 / 非 ASCII（中文标点）就截断，不会切坏 UTF-8（§4-116 同族）。
+ */
+public func firstUrlOf(text: String): String {
+    let bytes = text.toArray()
+    var start: Int64 = -1
+    let i1 = text.indexOf("https://")
+    let i2 = text.indexOf("http://")
+    match (i1) {
+        case Some(v) => start = v
+        case None => match (i2) {
+            case Some(w) => start = w
+            case None => return ""
+        }
+    }
+    if (start < 0) {
+        return ""
+    }
+    var end = start
+    while (end < bytes.size) {
+        let b = bytes[end]
+        // 空白 / 非 ASCII（中文标点、全角括号）/ 控制字符：URL 到此为止
+        if (b == 32 || b == 9 || b == 10 || b == 13 || b >= 128) {
+            break
+        }
+        end += 1
+    }
+    // 去掉尾随的 ASCII 标点（句号 / 逗号 / 分号 / 右括号 / 右方括号）
+    while (end > start) {
+        let b = bytes[end - 1]
+        if (b == 46 || b == 44 || b == 59 || b == 41 || b == 93) {
+            end -= 1
+        } else {
+            break
+        }
+    }
+    if (end <= start) {
+        return ""
+    }
+    return String.fromUtf8(bytes[start..end])
+}
+
+/** 缺项明细（JSON 数组字符串）：id / label / scope / hint / url —— 界面按它渲染可点链接 */
+public func autoportEnvMissingDetailOf(items: Array<EnvCheck>, scope: String): String {
+    let arr = JsonArray()
+    for (id in autoportEnvMissingIdsOf(items, scope)) {
+        for (c in items) {
+            if (c.id == id) {
+                var o = JsonObject()
+                o.put("id", JsonString(c.id))
+                o.put("label", JsonString(c.label))
+                o.put("scope", JsonString(c.scope))
+                o.put("hint", JsonString(c.hint))
+                o.put("url", JsonString(firstUrlOf(c.hint)))
+                arr.add(o)
+                break
+            }
+        }
+    }
+    return arr.toJsonString()
+}
+
 public class EnvCommand <: CommandHandler {
     public init() {}
 
     public func handle(_: String, _: JsonObject, _: IpcContext): JsonValue {
-        let home = envOr("USERPROFILE", "")
-        // 路径类环境变量**必须验存在**才采用，否则落到推导值（AGENTS §4-38）：
-        // 本机 DEVECO_SDK_HOME 仍指着已删除的旧 DevEco（`D:\Program Files\Huawei\DevEco Studio\sdk`），
-        // 直接拿来拼路径就必然判「hdc/NDK 缺失」，而它们其实都在 DEVECO_HOME 那套 SDK 里。
-        let deveco = devecoHomeOr()
-        let ndkEnv = envOr("NATIVE_OHOS_SDK", "").trimAscii()
-
         var arr = JsonArray()
-
-        // 提示文案口径（0.39.170，用户实测「缺了没提示让下载，也没提示在哪下载」）：
-        // 每条缺失都必须回答三件事 —— **装什么 / 去哪下 / 装完怎么让本应用认得**。
-        // 只写"随 DevEco 一起装"等于没说：新机器上没有 DevEco 的人不知道下一步做什么。
-        addCheckScoped(arr, "rustc", "Rust 工具链（rustc / cargo）", "交叉编译",
-            firstExisting([
-                joinPath(home, ".cargo\\bin\\rustc.exe"),
-                "C:\\Program Files\\Rust\\bin\\rustc.exe"
-            ]),
-            "装 rustup（https://rustup.rs/ ，Windows 下 rustup-init.exe 一路回车）→ 组件勾 x86_64-pc-windows-gnu；" +
-            "装完在 %USERPROFILE%\\.cargo\\bin，重开应用即可。交叉编译 .so 全靠它")
-
-        // 只判「Windows 宿主」这一态：别的平台上 gnullvm 的 C 编译器前提根本不存在，
-        // 拿它报缺失就是拿不相干的项污染结论（用户实测指出过这一点）。
-        if (hostIsWindows()) {
-            addCheckScoped(arr, "llvm-mingw", "llvm-mingw（宿主 C 编译器）", "仅 Windows 主机构建",
-                firstExisting(llvmMingwClangCandidates()),
-                "gnullvm 通道不自带 C 编译器，缺它会报 linker x86_64-w64-mingw32-clang not found。" +
-                "去哪下：https://github.com/mstorsjo/llvm-mingw/releases （选 llvm-mingw-*-ucrt-x86_64.zip）→ " +
-                "解压后把它的 bin 目录加进 PATH（或设 LINGQU_LLVM_MINGW=<解压根>）")
+        // 0.39.174：体检项**只在 envChecks() 里定义一次**。环境闸（autoportEnvBlockOf）拿同一份事实
+        // 判断"能不能开跑"——两处各拼一遍，迟早出现"体检说缺 6 项、闸却放行"这种自相矛盾（§4-139 同族）。
+        for (c in envChecks()) {
+            addCheckScoped(arr, c.id, c.label, c.scope, c.found, c.hint)
         }
-
-        // NDK：环境变量与「DEVECO_HOME 那套 SDK」并列做候选，按**clang 文件**是否存在判定
-        var ndkCands = ArrayList<String>()
-        if (ndkEnv.size > 0) {
-            ndkCands.add(joinPath(ndkEnv, "llvm/bin/clang.exe"))
-        }
-        let devNdk = joinPath(joinPath(deveco, "sdk"), "default/openharmony/native")
-        ndkCands.add(joinPath(devNdk, "llvm/bin/clang.exe"))
-        addCheckScoped(arr, "ohos-ndk", "OHOS NDK（clang / sysroot）", "交叉编译",
-            firstExisting(ndkCands.toArray()),
-            "DevEco Studio 里打开 SDK Manager，勾 HarmonyOS SDK（含 native）下载；装完设 " +
-            "NATIVE_OHOS_SDK=<SDK 根>/default/openharmony/native（或设 DEVECO_HOME 让应用自己推）")
-
-        addCheckScoped(arr, "deveco", "DevEco Studio", "HAP 装配",
-            firstExisting([deveco]),
-            "去哪下：https://developer.huawei.com/consumer/cn/deveco-studio/ （需华为账号）；" +
-            "装完设 DEVECO_HOME=<安装目录>。打包 HAP 需要的 hvigor / ohpm / hdc 都在它里面")
-
-        addCheckScoped(arr, "hvigor", "hvigor 构建器", "HAP 装配",
-            firstExisting([
-                joinPath(deveco, "tools\\hvigor\\bin\\hvigorw.bat"),
-                joinPath(deveco, "tools\\hvigor\\bin\\hvigorw")
-            ]),
-            "它随 DevEco 一起装（DevEco 安装目录的 tools/hvigor/bin）；报缺失基本都是 DEVECO_HOME 没指对，" +
-            "先确认那个目录下真有 tools/hvigor/bin/hvigorw.bat")
-
-        addCheckScoped(arr, "ohpm", "ohpm 包管理器", "HAP 装配",
-            firstExisting([
-                joinPath(deveco, "tools\\ohpm\\bin\\ohpm.bat"),
-                joinPath(deveco, "tools\\ohpm\\bin\\ohpm")
-            ]),
-            "同样随 DevEco 一起装（tools/ohpm/bin）；HAP 装配前要装 oh 依赖。缺它先查 DEVECO_HOME")
-
-        // hdc 复用 hdcPathOr()：环境变量→推导→常见安装路径都在里面验过（0.39.95）。
-        // 以前这里自己用裸 DEVECO_SDK_HOME 拼了一份，环境变量一过期就报「缺失」。
-        addCheckScoped(arr, "hdc", "hdc 设备桥", "真机部署",
-            hdcPathOr(),
-            "它随 HarmonyOS SDK 走（<SDK>/default/openharmony/toolchains/hdc.exe）；部署到真机全靠它。" +
-            "找不到就设 DEVECO_HOME 或 DEVECO_SDK_HOME 指向有效安装，再把 toolchains 加进 PATH")
-
-        // cjh 复用 cjh_host 的解析（env → 已部署 → 仓内 vendor，vendor 还要过 SHA256）
-        // 0.39.170：新机器上「算不了 SHA256」与「真的没有引擎」是两回事，提示必须分开写——
-        // 用户实测报的就是 `CryptoException: Can not load openssl library or function SHA256_Init`
-        // 却只看到"把 cjh.exe 放进 vendor/cjh/win-x64"，方向完全被带偏。
-        let cjhBin = cjhBinPath()
-        let cjhHint = if (cjhBin.size == 0 && gOpensslNote == "no-openssl") {
-            "AI 引擎 cjh 校验没通过：本机加载不到 OpenSSL（libcrypto-3-x64.dll / libssl-3-x64.dll），" +
-            "算不了 SHA256 ⇒ 引擎被判不可用。单文件包会把它随包释放到 %LOCALAPPDATA%\\lingqu\\cjh" +
-            "（启动时已尝试释放 ${gExtractedAssets} 个文件）；仓库里跑就放 vendor/cjh/win-x64/，或设 LINGQU_CJH 指向 cjh.exe"
-        } else {
-            "单文件包自带（首次运行会释放到 %LOCALAPPDATA%\\lingqu\\cjh）；仓库里跑就放 vendor/cjh/win-x64/，" +
-            "或用 LINGQU_CJH 指向 cjh.exe。缺了 AI 面板不可用（其余功能照常）"
-        }
-        addCheckScoped(arr, "cjh", "AI 引擎 cjh（内置）", "AI 面板", cjhBin, cjhHint)
-
-        // lingqu-cli（0.39.170）：agent 的"手"里最关键的一件。它不在时任务书只能退化到裸命令名，
-        // 用户实测 agent 撞 `exit code: 127 … lingqu-cli: command not found` 后原地摸索二十多轮。
-        // 这一项以前**压根不在体检表里**，所以界面上"环境缺 7 项"里看不出致命的那一项。
-        let cliNow = resolveCliExe()
-        addCheckScoped(arr, "lingqu-cli", "lingqu-cli（AI 用的命令行）", "一键迁移 / AI 面板",
-            cliNow,
-            "它与主程序同一份业务代码：① 仓库里 `cd cli && cjpm build` → 产物 cli/target/release/bin/main.exe；" +
-            "② 把该 exe 拷到主程序同目录并命名 lingqu-cli.exe；③ 或设 LINGQU_CLI=<绝对路径>。" +
-            "缺它时「一键迁移」会直接拒绝启动（不再让 agent 白烧轮次）")
 
         var res = JsonObject()
         res.put("items", arr)
@@ -2259,6 +2423,9 @@ public class UiReportCommand <: CommandHandler {
         o.put("envOk", JsonInt(argInt(args, "envOk", -1)))
         o.put("envMiss", JsonInt(argInt(args, "envMiss", -1)))
         o.put("envMissIds", JsonString(argStr(args, "envMissIds", "")))
+        // 环境闸（0.39.174）：1 = 一键迁移被拦下、AI 一步没跑；envMissingIds = 缺的项（逗号分隔）
+        o.put("envBlocked", JsonInt(argInt(args, "envBlocked", 0)))
+        o.put("envMissingIds", JsonString(argStr(args, "envMissingIds", "")))
         o.put("envScopes", JsonString(argStr(args, "envScopes", "")))
         o.put("depsRows", JsonInt(argInt(args, "depsRows", 0)))
         o.put("stepFillN", JsonInt(argInt(args, "stepFillN", 0)))
@@ -6650,6 +6817,33 @@ public class AutoPortStartCommand <: CommandHandler {
             o.put("cliPath", JsonString(""))
             o.put("cliCandidates", JsonString(whereText))
             return o
+        }
+
+        // ---- ⓪-b 环境闸（0.39.174）----
+        // 用户实测（新机器）：工具链缺 6 项（rustc / llvm-mingw / NDK / DevEco / hvigor / ohpm / hdc），
+        // 点「一键迁移」照样把 agent 放出去了，它一路撞 127、编译失败，白烧整轮才停。
+        // 判据：**环境没就绪就不该开跑**——把"缺什么、去哪下"直接摆在人面前（hint 早就是这个口径），
+        // 并按 scope 只拦这一步真正需要的项（只改代码的半自动不该被 DevEco 缺席挡住）。
+        let envItems = envChecks()
+        let envBlock = autoportEnvBlockOf(envItems, scope)
+        if (envBlock.size > 0) {
+            var missingText = ""
+            for (id in autoportEnvMissingIdsOf(envItems, scope)) {
+                if (missingText.size > 0) {
+                    missingText += ","
+                }
+                missingText += id
+            }
+            var blocked = JsonObject()
+            blocked.put("ok", JsonBool(false))
+            blocked.put("envBlocked", JsonBool(true))
+            blocked.put("error", JsonString(envBlock))
+            blocked.put("envMissing", JsonString(missingText))
+            // 明细（id/label/scope/hint/url）：界面按它逐项渲染「打开下载页」按钮
+            blocked.put("envMissingDetail", JsonString(autoportEnvMissingDetailOf(envItems, scope)))
+            blocked.put("device", JsonBool(migrateHasDevice()))
+            eprintln("[lingqu][autoport] 环境未就绪，拒跑：缺 ${missingText}")
+            return blocked
         }
 
         // ---- ① 准备现场：技能 / 工程 AGENTS.md + 工作区 / 工具路径 ----

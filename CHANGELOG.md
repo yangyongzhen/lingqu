@@ -5,6 +5,49 @@
 
 ---
 
+## [0.39.174] - 2026-12-05
+
+**用户在新环境点「一键迁移」：工具链缺 6 项，AI 却照样被放出去，一路撞 127 / 编译失败，白烧整轮才停。要求「先检测环境，没就绪就提示引导并结束 AI」——本轮补上这道前置闸。**
+
+### 现象
+- 「工具链体检」已经能列出缺项（rustc / llvm-mingw / NDK / DevEco / hvigor / ohpm / hdc）并给出安装提示，
+  但**没有拦**：点「一键迁移」照旧把 agent 放出去；
+- agent 第一波就是 `command not found` / 编译失败，**轮次白烧**，人只看到最后一句「模型自己结束了这一轮」；
+- 用户点评（原文）：「应该先检测环境是否就绪，如果没就绪就该提示引导并结束 AI，不能让往下白烧轮次」
+  「给出明确的提醒和链接，提示用户先安装环境」。
+
+### 根因
+`autoport_start` 只有一道 **CLI** 闸（0.39.170），工具链一项都没拦；而体检与"能不能开跑"是两份口径
+——体检说缺 6 项，闸那边压根没看，于是"处处阻塞"却照样开跑。
+
+### 处置
+1. **体检项抽成唯一定义处** `envChecks(): Array<EnvCheck>`（纯数据）；`t2h:env` 与新的环境闸**消费同一份事实**
+   （两处各拼一遍必然出现"体检说缺、闸却放行"，§4-139 同族）。
+2. 新增 **`autoportEnvBlockOf(items, scope)`**：按 scope 判必需项——
+   `all` 要 rustc/llvm-mingw/NDK/DevEco/hvigor/ohpm/hdc/cjh/lingqu-cli；`build` 只要工具链；`hap` 只要 DevEco 那套；
+   `port`/`deps` 这类只改代码的只要 cjh + lingqu-cli（别拿不相干的项阻塞，§4-95 的教训）。
+3. `autoport_start` 在 CLI 闸之后、准备现场之前**直接拒跑**，返回 `envBlocked:true` + `envMissing` +
+   `envMissingDetail`（每项 id/label/scope/hint/**url**，`firstUrlOf()` 从提示里取链接）。
+4. 界面：红卡标题写「环境未就绪，AI 自动迁移没有启动（不让你白烧轮次）」，逐项列出装什么/去哪下，
+   每项带一个**能点**的「🔗 打开下载页」（走 `t2h:open_url`，不在 WebView 里赌 `target=_blank`）；
+   `ui_report` 增 `envBlocked` / `envMissingIds`（前后端两处一起加，§4-60）。
+5. 同轮两处配套（都来自用户上一轮的实测反馈）：
+   - 「为什么停」那张卡改成可操作：点明**报错来自 agent 自己执行的命令**，并给出「继续 / 停止」两个动作；
+   - 任务书补纪律：**读状态先跑 `resume`**（它已把 8 步解析好），确实要自己解析落档就 `(x or [])` 再 `len()`
+     —— 用户贴的 `TypeError: object of type 'NoneType' has no len()` 就是这么来的。
+
+### 证据
+- `cjpm build` **零警告**；`cjpm test` 全绿（新增 5 组用例：scope 必需集、放行、拦截文案、`firstUrlOf`、缺项明细带 url）；
+- **实跑**（把 `USERPROFILE` 指到空目录、DevEco/NDK 指到不存在路径、`LOCALAPPDATA` 全新）：
+  `envBlocked=1`、`envMissingIds='rustc'`、`aiPortActive=false`、`errorCount=0`；
+  该轮日志里有 `autoport-env-blocked`，**没有** `autoport-started` ⇒ AI 一步都没跑；
+- 缺项明细的链接由 `firstUrlOf()` 从体检提示里取（单测钉住 rustup / llvm-mingw / http / 尾随标点 / 无链接五档）。
+
+### 未验
+- 实跑只模拟到「rustc 缺失」（本机 DevEco/SDK 仍在默认路径上，其余项照样能解析到）——
+  闸的**判定逻辑**按 scope 由单测覆盖，未在真正"什么都没有"的机器上跑；
+- 界面那张红卡的**视觉**未截图（只断言了 `envBlocked` 与缺项清单；按钮点击走 `t2h:open_url`，与登录页同一路径）。
+
 ## [0.39.173] - 2026-12-05
 
 **用户看了 0.39.172 的包问："`lingqu-cli.exe` 为啥这么大？是不是没 strip？" —— 答对了，确实没 strip。**

@@ -625,3 +625,109 @@ public func testBashPathOfUsesForwardSlashes(): Unit {
     @Expect(bashPathOf("C:\\Program Files\\lingqu\\lingqu-cli.exe"),
         "C:/Program Files/lingqu/lingqu-cli.exe")
 }
+
+/*
+ * 环境闸（0.39.174）：工具链没就绪就不许开跑。
+ *
+ * 现场（用户实测，新机器）：体检报了 6 项缺失（rustc / llvm-mingw / NDK / DevEco / hvigor / ohpm / hdc），
+ * 点「一键迁移」照样把 agent 放出去，它一路撞 127 与编译失败，白烧整轮才停。
+ * 判据两条：① 必需项缺 ⇒ 返回拦截说明（带"缺什么 / 去哪下"）；② 只拦这一步真正需要的项。
+ */
+func envAllOk(): Array<EnvCheck> {
+    // 注意：**不含 llvm-mingw**（非 Windows 宿主就不该出现这一项）——顺带验证"表里没有的不算缺"
+    return [
+        EnvCheck("rustc", "Rust 工具链（rustc / cargo）", "交叉编译", "/x/rustc", "hint-rustc"),
+        EnvCheck("ohos-ndk", "OHOS NDK（clang / sysroot）", "交叉编译", "/x/clang", "hint-ndk"),
+        EnvCheck("deveco", "DevEco Studio", "HAP 装配", "/x/deveco", "hint-deveco"),
+        EnvCheck("hvigor", "hvigor 构建器", "HAP 装配", "/x/hvigor", "hint-hvigor"),
+        EnvCheck("ohpm", "ohpm 包管理器", "HAP 装配", "/x/ohpm", "hint-ohpm"),
+        EnvCheck("hdc", "hdc 设备桥", "真机部署", "/x/hdc", "hint-hdc"),
+        EnvCheck("cjh", "AI 引擎 cjh（内置）", "AI 面板", "/x/cjh", "hint-cjh"),
+        EnvCheck("lingqu-cli", "lingqu-cli（AI 用的命令行）", "一键迁移 / AI 面板", "/x/cli", "hint-cli")
+    ]
+}
+
+@Test
+public func testAutoportRequiredEnvIdsByScope(): Unit {
+    let all = autoportRequiredEnvIdsOf("all")
+    // 全流程：交叉编译 + HAP 装配 + 真机 + 引擎 + CLI 都要
+    @Assert(all.contains("rustc") && all.contains("ohos-ndk") && all.contains("deveco"))
+    @Assert(all.contains("hvigor") && all.contains("ohpm") && all.contains("hdc"))
+    @Assert(all.contains("cjh") && all.contains("lingqu-cli"))
+    // 只改代码 / 只读落档：不该被 DevEco / NDK 缺席挡住
+    let port = autoportRequiredEnvIdsOf("port")
+    @Assert(port.size == 2 && port.contains("cjh") && port.contains("lingqu-cli"))
+    // 交叉编译只需要工具链那一套
+    let build = autoportRequiredEnvIdsOf("build")
+    @Assert(build.contains("rustc") && build.contains("llvm-mingw") && build.contains("ohos-ndk"))
+    @Assert(!build.contains("deveco"))
+    // HAP 装配：DevEco 那一套，但不需要 rustc
+    let hap = autoportRequiredEnvIdsOf("hap")
+    @Assert(hap.contains("deveco") && hap.contains("hvigor") && hap.contains("ohpm"))
+    @Assert(!hap.contains("rustc"))
+    // 未知 scope 走最小集（别拿不相干的项阻塞）
+    let unknown = autoportRequiredEnvIdsOf("whatever")
+    @Assert(unknown.size == 2 && unknown.contains("lingqu-cli"))
+}
+
+@Test
+public func testAutoportEnvGatePassesWhenReady(): Unit {
+    let items = envAllOk()
+    // 全齐 ⇒ 不拦；且 llvm-mingw 不在表里也不算缺（非 Windows 宿主就是这样）
+    @Expect(autoportEnvBlockOf(items, "all"), "")
+    @Assert(autoportEnvMissingIdsOf(items, "all").size == 0)
+}
+
+@Test
+public func testAutoportEnvGateBlocksWithHint(): Unit {
+    // rustc 与 NDK 缺失 ⇒ 拦截，且把"缺什么 + 去哪下"写进去
+    let items = envAllOk()
+    items[0] = EnvCheck("rustc", "Rust 工具链（rustc / cargo）", "交叉编译", "", "hint-rustc")
+    items[1] = EnvCheck("ohos-ndk", "OHOS NDK（clang / sysroot）", "交叉编译", "", "hint-ndk")
+    let missing = autoportEnvMissingIdsOf(items, "all")
+    @Assert(missing.size == 2 && missing.contains("rustc") && missing.contains("ohos-ndk"))
+    let block = autoportEnvBlockOf(items, "all")
+    @Assert(block.size > 0)
+    @Assert(block.contains("缺 2 项"))
+    @Assert(block.contains("Rust 工具链"))
+    @Assert(block.contains("hint-rustc"))
+    // 同一次缺失，在"只改代码"的 scope 下**不该**被拦（rustc 不是那一步的必需项）
+    @Expect(autoportEnvBlockOf(items, "port"), "")
+}
+
+/*
+ * 从体检提示里取下载链接（0.39.174）——界面要给「打开下载页」按钮，取不到链接就只剩文字。
+ * 用户实测原话：「给出明确的提醒和链接，提示用户先安装环境」。
+ */
+@Test
+public func testFirstUrlOfExtractsLink(): Unit {
+    // 取第一个链接，遇中文标点截断（URL 是纯 ASCII，按字节切不会破坏 UTF-8）
+    @Expect(firstUrlOf("装 rustup（https://rustup.rs/ ，一路回车）→ 组件勾 gnu"),
+        "https://rustup.rs/")
+    @Expect(firstUrlOf("去哪下：https://github.com/mstorsjo/llvm-mingw/releases （选 zip）"),
+        "https://github.com/mstorsjo/llvm-mingw/releases")
+    // http 也认
+    @Expect(firstUrlOf("看 http://example.com/doc 这页"), "http://example.com/doc")
+    // 尾随的 ASCII 标点要剥掉（否则链接打不开）
+    @Expect(firstUrlOf("见 https://example.com/a)."), "https://example.com/a")
+    // 没有链接 / 空串
+    @Expect(firstUrlOf("它随 DevEco 一起装"), "")
+    @Expect(firstUrlOf(""), "")
+}
+
+/*
+ * 缺项明细要带**可点的下载链接**（0.39.174）。
+ * 用户原话：「给出明确的提醒和链接，提示用户先安装环境」——所以拦截回包里必须带 url，
+ * 界面才能渲染「打开下载页」按钮；只给文字等于没给到。
+ */
+@Test
+public func testAutoportEnvMissingDetailCarriesUrl(): Unit {
+    let items = envAllOk()
+    items[0] = EnvCheck("rustc", "Rust 工具链（rustc / cargo）", "交叉编译", "",
+        "装 rustup（https://rustup.rs/ ，Windows 下 rustup-init.exe 一路回车）")
+    let detail = autoportEnvMissingDetailOf(items, "build")
+    @Assert(detail.contains("\"id\": \"rustc\"") || detail.contains("\"id\":\"rustc\""))
+    @Assert(detail.contains("https://rustup.rs/"))
+    // 只要必需项：build 不需要 deveco，所以明细里不该出现它
+    @Assert(!detail.contains("hint-deveco"))
+}
