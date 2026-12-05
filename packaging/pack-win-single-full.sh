@@ -138,7 +138,20 @@ rm -rf cli/target
 CLI_EXE="$ROOT/cli/target/release/bin/main.exe"
 [ -f "$CLI_EXE" ] || die "静态 lingqu-cli 没产出"
 cp "$CLI_EXE" "$WORK/lingqu-cli.exe"
-echo "      lingqu-cli.exe（静态）：$(stat -c%s "$CLI_EXE") 字节"
+# strip：仓颉 release 产物带着完整调试信息（0.39.173 实测：静态 CLI 39,578,112 → 14,203,392 字节，省 64%）。
+# 主程序在 ⑥ 也做同一件事；这里两个坑一样：① 原生 llvm 工具只认 Windows 形式路径（`C:/…`，不是 `/e/…`）；
+# ② llvm-mingw 的 `strip.exe` 是包装器，真身 `llvm-strip` 有些发行包里缺失 ⇒ 失败要回退 SDK 自带 llvm-objcopy，
+# 并且**失败要报错**——不裁剪就嵌进去等于让包白涨 25 MB（这正是 0.39.172 的 74 MB 包）。
+CLI_RAW="$(stat -c%s "$WORK/lingqu-cli.exe")"
+CLI_W="$(to_win "$ROOT/$WORK/lingqu-cli.exe")"
+if strip "$CLI_W" 2>/dev/null; then
+    echo "      strip：${CLI_RAW} → $(stat -c%s "$WORK/lingqu-cli.exe") 字节（strip）"
+elif [ -f "$CANGJIE_HOME/third_party/llvm/bin/llvm-objcopy.exe" ] && \
+     "$(to_posix "$CANGJIE_HOME/third_party/llvm/bin/llvm-objcopy.exe")" --strip-all "$CLI_W" 2>/dev/null; then
+    echo "      strip：${CLI_RAW} → $(stat -c%s "$WORK/lingqu-cli.exe") 字节（llvm-objcopy 回退）"
+else
+    die "lingqu-cli strip 失败（仍 ${CLI_RAW} 字节）——不裁剪就嵌进包会让体积白涨 25 MB"
+fi
 
 # ---------- ①-b 应用侧静态桥 + 随包资源表（含上面那份 CLI） ----------
 
@@ -236,15 +249,17 @@ done < <(sed -n 's/^public let \(PACKED_[A-Z0-9_]*_B64\): String = "".*/\1/p' "$
         echo "      $n：$((${#v} / 1024)) KB(base64)" >&2
     done
 } > "$PA"
-# 随包 CLI 的指纹：运行期 `packedCliUsable()` 拿它对盘上那份，不符就不交给 agent（§2.3 同一条纪律）
+# 随包 CLI 的指纹：运行期 `packedCliUsable()` 拿它对盘上那份，不符就不交给 agent（§2.3 同一条纪律）。
+# 必须算**要嵌进去的那份**（$WORK/lingqu-cli.exe，已 strip），不是仓库里未裁剪的 CLI_EXE——
+# 二者内容不同，拿错等于"自己发的包自己验不过"（0.39.173）。
 if command -v sha256sum >/dev/null 2>&1; then
-    CLI_SHA="$(sha256sum "$CLI_EXE" | awk '{print $1}')"
+    CLI_SHA="$(sha256sum "$WORK/lingqu-cli.exe" | awk '{print $1}')"
 else
     die "缺 sha256sum（Git Bash coreutils）——随包 CLI 必须有指纹"
 fi
 [ ${#CLI_SHA} -eq 64 ] || die "算 CLI 的 SHA256 失败（got='$CLI_SHA'）"
 printf 'public let PACKED_CLI_SHA256: String = "%s"\n' "$CLI_SHA" >> "$PA"
-echo "      lingqu-cli.exe：$(stat -c%s "$CLI_EXE") 字节（sha256 ${CLI_SHA:0:12}…）"
+echo "      lingqu-cli.exe：$(stat -c%s "$WORK/lingqu-cli.exe") 字节（sha256 ${CLI_SHA:0:12}…）"
 
 # ---------- ③ 改派生 cjpm.toml：静态三件套 + 静态桥 + 资源对象 ----------
 echo "[3/6] 临时改 $TOML（静态链接 + 静态桥），构建后无条件还原"

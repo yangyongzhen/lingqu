@@ -5,6 +5,36 @@
 
 ---
 
+## [0.39.173] - 2026-12-05
+
+**用户看了 0.39.172 的包问："`lingqu-cli.exe` 为啥这么大？是不是没 strip？" —— 答对了，确实没 strip。**
+
+### 现象
+- 0.39.172 的包 **74 MB**，其中 `lingqu-cli.exe` 占 **39,578,112 B**；
+- 主程序（`main.exe`）在打包脚本里有 strip 这一步，我新加的「静态编 CLI」段落**漏了**。
+
+### 根因
+仓颉 release 产物带完整调试信息（`llvm-objdump -h` 能看到 7 个 debug 段）。主程序那条路径一直有
+`strip → 失败回退 llvm-objcopy` 的处理，CLI 是新加的产物，没人给它裁。
+
+### 处置
+1. 打包脚本 ①-a 段补上 strip，复用主程序那套（含两个已踩过的坑：原生 llvm 工具只认 `C:/…` 形式路径；
+   llvm-mingw 的 `strip.exe` 是包装器、真身缺失 ⇒ 回退 SDK 自带 `llvm-objcopy`）。
+   **且失败必须报错**——不裁剪就嵌进去等于让包白涨 25 MB（这次就是这么来的）。
+2. **指纹改算"要嵌进去的那份"**：`PACKED_CLI_SHA256` 原来算的是仓库里未裁剪的 `CLI_EXE`，
+   而嵌进去、释放出来的是裁剪后的副本 ⇒ 运行期 `packedCliUsable()` 会**自己发的包自己验不过**
+   （然后把 CLI 判成不可用、删掉重放、还是不符）。现在算 `$WORK/lingqu-cli.exe`。
+
+### 证据（干净 `LOCALAPPDATA` + 最小 PATH）
+- `lingqu-cli.exe`：**39,578,112 → 14,203,392 字节**（省 64%，`llvm-objcopy --strip-all`）；
+- 包 `main.exe`：**74 MB → 50 MB**（53,005,312 B，strip 前 78,379,520）；
+- 释放出来的 CLI 14,203,392 B，sha256 `6735b26f04b3…` 与内嵌 `PACKED_CLI_SHA256` 一致；
+- 任务书路径仍是正斜杠形式；`PATH=/c/Windows/System32:/c/Windows:/usr/bin:/bin` 直跑 ⇒ `rc=0`、
+  真输出 `[lingqu][resume] HuLa action=status done=8/8`（strip 没伤到功能）。
+
+### 未验
+- 仍未在物理干净机器上跑；`cjpm test` 本轮无代码改动（只是打包脚本），读数沿用 712/712。
+
 ## [0.39.172] - 2026-12-05
 
 **用户在新机器上跑 0.39.171 包，一键迁移第一步就撞 `exit code: 127`：`C:UsersGL2682AppDataLocallingqucjhlingqu-cli.exe: command not found`。修下去发现是两件事叠在一起。**
