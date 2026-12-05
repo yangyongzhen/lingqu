@@ -2426,6 +2426,9 @@ public class UiReportCommand <: CommandHandler {
         // 环境闸（0.39.174）：1 = 一键迁移被拦下、AI 一步没跑；envMissingIds = 缺的项（逗号分隔）
         o.put("envBlocked", JsonInt(argInt(args, "envBlocked", 0)))
         o.put("envMissingIds", JsonString(argStr(args, "envMissingIds", "")))
+        // 归档留痕（0.39.175）：落档被「从头重跑」搬走过时，界面必须说出来（不是悄悄变空）
+        o.put("resumeArchived", JsonInt(argInt(args, "resumeArchived", 0)))
+        o.put("resumeArchiveNote", JsonString(argStr(args, "resumeArchiveNote", "")))
         o.put("envScopes", JsonString(argStr(args, "envScopes", "")))
         o.put("depsRows", JsonInt(argInt(args, "depsRows", 0)))
         o.put("stepFillN", JsonInt(argInt(args, "stepFillN", 0)))
@@ -4784,7 +4787,15 @@ public class ResetRecordsCommand <: CommandHandler {
             res.put("error", JsonString("从头重跑需要工程路径"))
             return res
         }
-        let out = archiveMigrateRecords(path, nowText())
+        let stamp = nowText()
+        let out = archiveMigrateRecords(path, stamp)
+        // 0.39.175：归档必须**留痕可查**（0.39.169 现场：点过「从头重跑」后 CLI 报出 3/8 假低分，
+        // 而界面上没有任何一句说"刚归档过"）。索引写失败不判整次失败，但要把错误回投。
+        let idxErr = if (out.ok && out.moved.size > 0) {
+            writeArchiveIndex(path, out.archiveDir, out.moved.toArray(), stamp)
+        } else {
+            ""
+        }
         var mv = JsonArray()
         for (m in out.moved) {
             mv.add(JsonString(m))
@@ -4799,6 +4810,13 @@ public class ResetRecordsCommand <: CommandHandler {
         res.put("moved", mv)
         res.put("failed", fa)
         res.put("error", JsonString(out.error))
+        // 归档说明（空 = 这次没搬任何东西）：界面据此明说"搬走了几项、在哪"，而不是只清屏
+        res.put("archiveNote", JsonString(if (out.moved.size > 0) {
+            archiveNoticeOf(out.archiveDir, out.moved.size, stamp)
+        } else {
+            ""
+        }))
+        res.put("archiveIndexErr", JsonString(idxErr))
         return res
     }
 }
@@ -4902,6 +4920,22 @@ public class ResumeCommand <: CommandHandler {    public init() {}
         let repPath = if (writePath.size > 0) { reportOutPathOf(writePath, board.project) } else { "" }
         res.put("reportOut", JsonString(repPath))
         res.put("reportExists", JsonBool(repPath.size > 0 && exists(Path(repPath))))
+        // 归档留痕（0.39.175）：点过「从头重跑」之后 8 步落档被搬走，界面/CLI 只看到"什么都没跑过"，
+        // 0.39.169 现场因此写出过 3/8 的假低分报告。这里把索引读出来告诉消费者"这是归档过的空，不是没跑过"。
+        let idxText = if (writePath.size > 0) { readArchiveIndexText(writePath) } else { "" }
+        if (idxText.size > 0) {
+            let idxDir = jsonStrField(JsonValue.fromStr(idxText), "dir")
+            let idxTs = jsonStrField(JsonValue.fromStr(idxText), "ts")
+            let idxMoved = intFieldOf(JsonValue.fromStr(idxText), "movedCount", 0)
+            res.put("archived", JsonBool(true))
+            res.put("archiveDir", JsonString(idxDir))
+            res.put("archiveTs", JsonString(idxTs))
+            res.put("archiveMoved", JsonInt(idxMoved))
+            res.put("archiveNote", JsonString(archiveNoticeOf(idxDir, idxMoved, idxTs)))
+        } else {
+            res.put("archived", JsonBool(false))
+            res.put("archiveNote", JsonString(""))
+        }
         res.put("error", JsonString(err))
         res.put("outError", JsonString(outError))
         eprintln("[lingqu][resume] ${board.project} action=${action} " +
@@ -5463,6 +5497,16 @@ public class ReportCommand <: CommandHandler {
 
         let facts = collectReportFacts(projName, path, now)
         let doc = buildReport(facts)
+        // 0.39.175：归档过的工程，报告第一屏就要说清"进度从零开始是归档造成的"——
+        // 0.39.169 现场正是点过「从头重跑」后 CLI 写出 3/8 假低分，而报告里一个字都没提。
+        let idxText = if (path.size > 0) { readArchiveIndexText(path) } else { "" }
+        if (idxText.size > 0) {
+            let idxRoot = JsonValue.fromStr(idxText)
+            doc.archiveNote = archiveNoticeOf(
+                jsonStrField(idxRoot, "dir"),
+                intFieldOf(idxRoot, "movedCount", 0),
+                jsonStrField(idxRoot, "ts"))
+        }
         let md = renderReportMarkdown(doc)
         let html = renderReportHtml(doc)
 

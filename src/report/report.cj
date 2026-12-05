@@ -340,6 +340,9 @@ public class ReportDoc {
     // 风险分级（0.39.47）：独立于三段之外——三段说"做了什么/没做什么/要你做什么"，
     // 风险表说"虽然成功了，但还有哪些潜在问题"。两件事分开写，谁也不会被稀释。
     public var risk: ReportRisk = ReportRisk()
+    // 归档说明（0.39.175）：本工程的落档被「从头重跑」搬走过时必须写进报告——
+    // 0.39.169 现场点过重跑后 CLI 写出 3/8 的假低分，报告里一个字都没提"刚归档过"。
+    public var archiveNote: String = ""
 
     public init(title: String, project: String) {
         this.title = title
@@ -723,6 +726,9 @@ public func renderReportMarkdown(doc: ReportDoc): String {
         text += "- 生成时间：${doc.generatedAt}\n"
     }
     text += "- 结论：**${doc.conclusion}**\n\n"
+    if (doc.archiveNote != "") {
+        text += "> ⚠ 归档提示：${doc.archiveNote}\n\n"
+    }
     // 风险分级放在结论之后、三段之前：用户第一眼要问的正是"成功了吗？那还剩什么坑？"
     text += "## 风险分级\n\n"
     text += "- **${riskSummaryLine(doc.risk)}**\n\n"
@@ -774,6 +780,9 @@ public func renderReportHtml(doc: ReportDoc): String {
         text += "　生成时间：${escapeHtmlText(doc.generatedAt)}"
     }
     text += "</p>\n<p class=\"concl\">${escapeHtmlText(doc.conclusion)}</p>\n"
+    if (doc.archiveNote != "") {
+        text += "<p class=\"note\" style=\"color:#b26a00\">⚠ 归档提示：${escapeHtmlText(doc.archiveNote)}</p>\n"
+    }
     // 风险分级（0.39.47）：紧跟结论——"成功了，但还剩什么坑"是用户第一眼要找的东西
     text += "<h2>风险分级</h2>\n<p class=\"concl\">${escapeHtmlText(riskSummaryLine(doc.risk))}</p>\n"
     if (doc.risk.items.size > 0) {

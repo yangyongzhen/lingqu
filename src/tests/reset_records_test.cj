@@ -62,3 +62,33 @@ public func testArchiveDirNameFallback(): Unit {
     @Assert(archiveDirNameOf(""), "_archive-manual")
     @Assert(archiveDirNameOf("x"), "_archive-manual")
 }
+
+/*
+ * 归档必须留痕（0.39.175）。
+ *
+ * 现场（0.39.169）：点过「从头重跑」后 8 步落档被搬进 `_archive-<时间戳>/`，界面与 CLI 只看到
+ * "什么都没跑过"——CLI 随后写出 3/8 的假低分报告，而**没有任何一处**说"这是刚归档过"。
+ * 判据：归档过的工程，断点板与报告都要能说清"搬到哪、搬了几项、进度为什么从零开始"。
+ */
+@Test
+public func testArchiveNoticeOf(): Unit {
+    // 没归档过 ⇒ 空串（界面据此不显示任何提示，别凭空造一句）
+    @Expect(archiveNoticeOf("", 0, ""), "")
+    let n = archiveNoticeOf("C:/p/.lingqu/_archive-2026-12-05T20-30-00", 9, "2026-12-05T20:30:00")
+    // 搬到哪 / 搬了几项 / 为什么从零开始：三样缺一不可
+    @Assert(n.contains("_archive-2026-12-05T20-30-00"))
+    @Assert(n.contains("搬走 9 项"))
+    @Assert(n.contains("从零开始"))
+}
+
+@Test
+public func testArchiveIndexJsonCarriesMoved(): Unit {
+    let j = archiveIndexJsonOf("C:/p/.lingqu/_archive-x", ["scan", "deps"], "2026-12-05T20:30:00")
+    // schema 固定，消费方（断点板/报告）据此判断"这是归档索引"
+    @Assert(j.contains("lingqu/archive-index/v1"))
+    @Assert(j.contains("_archive-x"))
+    @Assert(j.contains("scan"))
+    // 计数与 moved 同源（界面读它显示"搬走 N 项"）
+    @Assert(j.contains("movedCount"))
+    @Assert(j.contains("2"))
+}

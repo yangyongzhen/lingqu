@@ -4541,7 +4541,11 @@ withBridge(function(tauri){
         aiPortNote('归档失败：' + String(r.error || '未知原因') + '（没有开始迁移）');
         return;
       }
-      migAiPush('ok', '已归档上一轮落档：' + moved + ' 项 → ' + String(r.archiveDir || '（本来就没有落档）'));
+      // 0.39.175：归档说明用后端给的那句（含"搬到哪、搬了几项"），并**立刻刷新断点板**——
+      // 否则屏幕上只剩一句聊天气泡，断点板看着像"从来没跑过"（0.39.169 现场就是这么被误读的）。
+      migAiPush('ok', r.archiveNote ? String(r.archiveNote)
+        : ('已归档上一轮落档：' + moved + ' 项 → ' + String(r.archiveDir || '（本来就没有落档）')));
+      try { loadResumeBoard(p); } catch (e) {}
       // 归档完立刻起迁移：否则用户还得再点一次，也不知道该点什么
       if (skipConfirm) { return; }   // 自检只验归档，不真发任务书（那会花模型轮次）
       startAiPort();
@@ -7024,6 +7028,19 @@ withBridge(function(tauri){
     return p;
   }
 
+  function ensureResumeArchiveEl(){
+    var el = $('resumeArchived');
+    if (el) { return el; }
+    var anchor = $('resumeHint');
+    if (!anchor || !anchor.parentNode) { return null; }
+    el = document.createElement('div');
+    el.id = 'resumeArchived';
+    el.className = 'small';
+    el.style.cssText = 'margin-top:6px;color:#b26a00';
+    anchor.parentNode.insertBefore(el, anchor.nextSibling);
+    return el;
+  }
+
   function renderResume(r){
     r = r || {};
     RESUME = {
@@ -7055,6 +7072,19 @@ withBridge(function(tauri){
     } else {
       hint.style.color = '';
       hint.textContent = RESUME.hint || '尚无断点记录';
+    }
+    // 归档留痕（0.39.175）：点过「从头重跑」后 8 步被搬走，屏幕上必须说清"这是归档过的空，不是没跑过"，
+    // 否则任何人（包括 CLI 报告）都会把 3/8 当成真实的低分。
+    window.__resumeArchive = (r.archived === true) ? String(r.archiveNote || '') : '';
+    var arcEl = ensureResumeArchiveEl();
+    if (arcEl) {
+      if (r.archived === true && r.archiveNote) {
+        arcEl.style.display = '';
+        arcEl.textContent = '⚠ ' + String(r.archiveNote);
+      } else {
+        arcEl.style.display = 'none';
+        arcEl.textContent = '';
+      }
     }
     var list = $('resumeList');
     list.innerHTML = '';
@@ -7609,18 +7639,13 @@ withBridge(function(tauri){
     if (raw) {
       arg.samples = raw;
       BATCH_INPUT_AUTO.used = 0;
-    } else {
-      // 没手填就用「**我用过的工程**」（当前工程 + 最近工程，localStorage 里就有）：
-      // 这是最贴近用户心里的"我迁过哪些"的一份清单，也省得先配环境变量。
-      var list = [];
-      var cur = String((typeof PROJECT !== 'undefined' && PROJECT.path) || '');
-      if (cur) { list.push(cur); }
-      projectRecent().forEach(function(x){ if (list.indexOf(x) < 0) { list.push(x); } });
-      if (list.length) {
-        arg.samples = list.join('|');
-        BATCH_INPUT_AUTO.used = 1;
-      }
     }
+    // 0.39.175：输入框空着时**不要**自己拼一份「当前工程 + 最近工程」传下去。
+    // 现场：进 ⑦ 屏会自动调一次 `t2h:batch`，而 `projectRecent()` 读的是 localStorage（本应用里被拒，恒空），
+    // 于是传下去的样本只有 1 个 ⇒ **把盘上 5 样本的矩阵覆盖成 1 样本**（0.39.169 实测 5 → 1）。
+    // 正确做法：什么都不传，让后端按自己的发现顺序来（页面 > `LINGQU_BATCH_SAMPLES` > 工作区扫描 >
+    // `.lingqu/batch/samples.txt` 记住的清单），那才是"我迁过哪些"的权威来源。
+    if (!raw) { BATCH_INPUT_AUTO.used = 1; }
     invoke('t2h:batch', arg).then(function(r){
       renderBatch(r || {});
     }).catch(function(e){
@@ -8501,6 +8526,9 @@ withBridge(function(tauri){
       // 用户实测：工具链缺 6 项却照样放 agent 出去，白烧整轮 —— 这条读数就是"有没有真的拦住"的判据。
       envBlocked: (typeof window !== 'undefined' && window.__envGate) ? Number(window.__envGate.blocked || 0) : 0,
       envMissingIds: (typeof window !== 'undefined' && window.__envGate) ? String(window.__envGate.missing || '') : '',
+      // 归档留痕（0.39.175）：1 = 该工程的落档被「从头重跑」搬走过；配合 resumeArchiveNote 断言"界面说了"
+      resumeArchived: (typeof window !== 'undefined' && String(window.__resumeArchive || '').length > 0) ? 1 : 0,
+      resumeArchiveNote: (typeof window !== 'undefined') ? String(window.__resumeArchive || '') : '',
       envScopes: String(window.__envScopes || ''),
       // 0.39.87：AI 跑完扫描/依赖后界面回读落档的证据。
       // 断言口径：stepFillN>0 ∧ stepFillLast 含 'scan' 或 'deps' ∧ scanRows>0（① 屏不再是空的）。

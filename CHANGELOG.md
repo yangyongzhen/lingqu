@@ -5,6 +5,47 @@
 
 ---
 
+## [0.39.175] - 2026-12-05
+
+**用户选的方向 B：「界面偷偷改落档」两处。都是"屏幕上的数字与盘上不一致，且没人说为什么"。**
+
+### 现象
+1. 点过「从头重跑」之后，8 步落档被搬进 `.lingqu/_archive-<时间戳>/`，界面与 CLI 只看到"什么都没跑过"
+   —— CLI `report` 随后写出 **3/8 的假低分**，报告里一个字都没提"刚归档过"（0.39.169 实测）。
+2. 进 ⑦ 迁移报告屏会自动跑一次 `t2h:batch`，把盘上 **5 样本的矩阵覆盖成 1 样本**（0.39.169 实测 5 → 1）。
+
+### 根因
+1. 归档只发一句聊天气泡，**落档里没有任何"我被归档过"的痕迹**；断点板/报告读到的就是"空"，
+   把"归档后的空"当成了"从没跑过"。
+2. 前端 `runBatch()` 在输入框空着时自己拼了一份「当前工程 + 最近工程」传给后端；而 `projectRecent()`
+   读的是 `localStorage`（本应用里被 WebView2 拒，恒空）⇒ 实际只传了 **1 个样本**，
+   把后端的权威发现（工作区扫描 / `.lingqu/batch/samples.txt` 记住的 5 个）覆盖掉了。
+
+### 处置
+1. **归档留痕**：`reset_records` 归档后写 `<工程>/.lingqu/archive-index.json`
+   （`lingqu/archive-index/v1`：dir / ts / movedCount 移走的目录清单），并把
+   `archiveNoticeOf()` 生成的一句话（搬到哪、搬了几项、所以进度从零开始）一路带下去：
+   - `t2h:reset_records` 回投 `archiveNote` / `archiveIndexErr`；
+   - `t2h:resume` 回投 `archived` / `archiveDir` / `archiveMoved` / `archiveNote`；
+   - **报告正文（md + html）** 在结论下方加一句「⚠ 归档提示：…」——CLI 与界面同一份报告；
+   - 界面：归档成功后立刻刷新断点板，并在提示行下方常驻一行黄色说明（`ui_report` 增
+     `resumeArchived` / `resumeArchiveNote`，前后端两处一起加）。
+2. **矩阵不再被单样本覆盖**：输入框空着时**不传** `samples`，让后端按自己的发现顺序来
+   （页面显式 > `LINGQU_BATCH_SAMPLES` > 工作区扫描 > `samples.txt`）——那才是"我迁过哪些"的权威来源。
+
+### 证据
+- `cjpm build` 零警告、`cjpm test` **719/719**（新增 2 组用例：归档提示文案、归档索引 JSON）；
+- 归档留痕：拿一个带 `archive-index.json` 的工程跑 `lingqu-cli report` ⇒ 生成的 md 里
+  **`归档提示` 命中 1 处**；`lingqu-cli resume` 回包 `archived=true`、
+  `archiveDir=E:/tmp/proj175/.lingqu/_archive-2026-12-05T20-30-00`、`archiveMoved=9`、`archiveNote` 完整；
+- 矩阵保护：进 ⑦ 屏实跑（`LINGQU_UI_SCREEN=report`）前后 `matrix.json` 的 `rows` **5 → 6**
+  （后端 `batchSource=workspace` 自行发现），`ui_report.batchSamples=6` ——**没有再被覆盖成 1**。
+
+### 未验
+- 归档提示的**视觉**（断点板那行黄字）只做了 `ui_report` 字段级断言，没截图；
+- 「已有多样本时保留」是按"不再覆盖"实现的：后端发现结果若少于既有矩阵，仍会按发现结果重写
+  （本轮实测是 5→6，未出现变少的情形）。
+
 ## [0.39.174] - 2026-12-05
 
 **用户在新环境点「一键迁移」：工具链缺 6 项，AI 却照样被放出去，一路撞 127 / 编译失败，白烧整轮才停。要求「先检测环境，没就绪就提示引导并结束 AI」——本轮补上这道前置闸。**

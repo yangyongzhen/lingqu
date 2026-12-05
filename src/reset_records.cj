@@ -2,6 +2,92 @@ package lingqu
 
 import std.collection.*
 import std.fs.*
+import stdx.encoding.json.*
+
+/**
+ * 归档索引文件名（`<工程>/.lingqu/archive-index.json`）。
+ *
+ * 为什么要有它（0.39.175，用户实测）：点过「从头重跑」之后，8 步落档被搬进 `_archive-<时间戳>/`，
+ * 界面与 CLI 只看到"什么都没跑过"——`report` 报出 3/8 的假低分，**没人知道那是刚归档过**
+ * （0.39.169 现场：HuLa 22:43 被归档，CLI 随后写出假低分报告）。
+ * 判据：归档这件事必须**留痕可查**，断点板/报告据此说明"这里的进度从零开始，是因为上一轮归档了"。
+ */
+public let ARCHIVE_INDEX_FILE: String = "archive-index.json"
+
+/** 纯函数：归档索引的 JSON 正文（schema 固定 `lingqu/archive-index/v1`） */
+public func archiveIndexJsonOf(dir: String, moved: Array<String>, stamp: String): String {
+    var o = JsonObject()
+    o.put("schema", JsonString("lingqu/archive-index/v1"))
+    o.put("dir", JsonString(dir))
+    o.put("ts", JsonString(stamp))
+    o.put("movedCount", JsonInt(moved.size))
+    var arr = JsonArray()
+    for (m in moved) {
+        arr.add(JsonString(m))
+    }
+    o.put("moved", arr)
+    return o.toJsonString()
+}
+
+/**
+ * 纯函数：「落档被归档过」的一句人话（空 = 没归档过）。
+ *
+ * 断点板与报告都用它，避免两处各写一句、迟早说法不一致（§4-139 同族）。
+ */
+public func archiveNoticeOf(dir: String, movedCount: Int64, ts: String): String {
+    if (dir.size == 0) {
+        return ""
+    }
+    let when = if (ts.size > 0) { ts + " " } else { "" }
+    return "本工程上一轮落档已于 ${when}归档到 `${dir}`（搬走 ${movedCount} 项）——所以这里的进度从零开始；" +
+        "要看旧结果就去那个目录，回退/对账都靠它。"
+}
+
+/**
+ * 读归档索引原文（`<工程>/.lingqu/archive-index.json`）；没有/读不到回空串。
+ *
+ * 断点板与报告都靠它回答"这些步骤为什么是空的"——空串 = 从没归档过（那才是真的没跑过）。
+ */
+public func readArchiveIndexText(projPath: String): String {
+    if (projPath.size == 0) {
+        return ""
+    }
+    try {
+        let p = lqDirOf(projPath) + cjhPathSep() + ARCHIVE_INDEX_FILE
+        if (!exists(Path(p))) {
+            return ""
+        }
+        let bytes = File.readFrom(p)
+        // `lenientUtf8` 在 `lingqu.compiler` 包里（本文件是 `lingqu`），不能直接引；这里只需读自己写的
+        // 索引（纯 UTF-8 JSON），解不出来就当没有——别让一个坏索引把断点板整条搞挂。
+        try {
+            return String.fromUtf8(bytes)
+        } catch (e: Exception) {
+            eprintln("[lingqu][reset] 归档索引不是合法 UTF-8：${e}")
+            return ""
+        }
+    } catch (e: Exception) {
+        eprintln("[lingqu][reset] 读归档索引失败：${e}")
+        return ""
+    }
+}
+
+public func writeArchiveIndex(projPath: String, dir: String, moved: Array<String>, stamp: String): String {
+    try {
+        let lq = lqDirOf(projPath)
+        if (lq.size == 0) {
+            return "拿不到工程的 .lingqu 目录"
+        }
+        if (!exists(Path(lq))) {
+            Directory.create(Path(lq), recursive: true)
+        }
+        let p = lq + cjhPathSep() + ARCHIVE_INDEX_FILE
+        File.writeTo(p, archiveIndexJsonOf(dir, moved, stamp).toArray())
+        return ""
+    } catch (e: Exception) {
+        return "${e}"
+    }
+}
 
 /*
  * 「从头重跑」的归档层（0.39.64，用户实测提出：「点 AI 一键迁移怎么直接完成了？那我没办法重新跑一遍吗？」）。
