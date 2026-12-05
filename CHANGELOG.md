@@ -5,6 +5,48 @@
 
 ---
 
+## [0.39.172] - 2026-12-05
+
+**用户在新机器上跑 0.39.171 包，一键迁移第一步就撞 `exit code: 127`：`C:UsersGL2682AppDataLocallingqucjhlingqu-cli.exe: command not found`。修下去发现是两件事叠在一起。**
+
+### 现象
+- agent 报 `exit code: 127`，命令名成了 `C:UsersGL2682AppDataLocallingqucjhlingqu-cli.exe`（反斜杠全没了），
+  它还以为"Windows 路径被当前 bash 解析错了"，去换写法重试；
+- 单文件包里的 `lingqu-cli.exe` 在新机器上也**根本跑不起来**（这条要等路径问题修好才暴露）。
+
+### 根因（两条）
+1. **路径是反斜杠形态**：任务书/工程上下文给 agent 的是 `C:\Users\…\lingqu-cli.exe`，
+   原样粘进 bash（未加引号）时 `\U` `\A` `\L` 被当转义吃掉 ⇒ `C:Users…`。
+   Windows 的 `CreateProcess` 本来就认正斜杠，是我们给了 bash 不友好的形态。
+2. **包里嵌的 CLI 是动态链接的**：`lingqu-cli.exe` 依赖 `libstdx.crypto.crypto.dll` /
+   `libcangjie-*.dll`，这些**不在**单文件包里；干净机器上直接
+   `error while loading shared libraries: libstdx.crypto.crypto.dll: cannot open shared object file`（exit 127）。
+   本机因为 PATH 里有 SDK 才一直没暴露。这比"没给 CLI"更糟——agent 会以为路径写错了。
+
+### 处置
+1. 新增纯函数 `bashPathOf()`（反斜杠 → 正斜杠）；`resolveCliExe()` 的返回值、任务书的
+   「工程目录」、工程上下文 `AGENTS.md` 里的工程根，全部改成正斜杠；任务书与工程上下文各加一条
+   纪律："路径照抄 `C:/…` 正斜杠形式，bash 会把未加引号的反斜杠当转义吃掉；带空格再整体加引号"。
+2. 打包脚本把 **CLI 静态化**（`--static --static-std` + 静态桥 + 全套 Win32 导入库）。
+   顺序上还绕开了一个鸡生蛋：CLI 要嵌进资源表，而静态 CLI 要先链接桥，桥里又引用资源表 ⇒
+   先给 CLI 编一份**空资源表**的桥用它把 CLI 编出来，再生成真正的资源表（含这份 CLI）→ windres → 应用桥。
+   顺带把三处"临时改写"的备份与 `trap` 提到脚本最前（0.39.172 实测：①-b 排在 trap 之前，
+   那里一失败 `cli/cjpm.toml` 就留在工作区没还原）。
+
+### 证据（干净 `LOCALAPPDATA` + 最小 PATH）
+- 包 `dist/lingqu-0.39.172-win-x64-full/main.exe` **78,380,032 B**（strip 前 103,754,240；比上版大 39 MB，
+  因为里面真的装下了静态 CLI）；
+- 释放目录 6 件齐，其中 `lingqu-cli.exe` **39,578,112 B**（静态），sha256 `7c91df2a97c8…`；
+- 任务书里 CLI 路径：`E:/tmp/cleanenv172b/lingqu/cjh/lingqu-cli.exe`（正斜杠，无反斜杠残留）；
+- **决定性验证**：`PATH=/c/Windows/System32:/c/Windows:/usr/bin:/bin`（故意不带 Cangjie/STDX/框架）
+  直接跑释放出来的 CLI ⇒ `rc=0`，真输出 `[lingqu][resume] HuLa action=status done=8/8`；
+- 同一份 PATH 下用反斜杠形态复现了用户的报错（`C:Usersxlingqu-cli.exe: command not found`）；
+- 门禁：`cjpm build` 零警告、`cjpm test` **712/712**（新增 `testBashPathOfUsesForwardSlashes`）。
+
+### 未验
+- 仍未在物理干净机器上跑（工具链缺席那一半）；包体积从 46 MB 涨到 74 MB 是静态 CLI 的代价，
+  要不要换"随包释放 DLL"的方案属产品取舍，本轮未做。
+
 ## [0.39.171] - 2026-12-05
 
 **用户把 0.39.170 的单文件包放到一台新机器上，环境体检直接失败：`CryptoException: Can not load openssl library or function SHA256_Init`，并判「没找到可用的 cjh」。根因是启动顺序反了。**

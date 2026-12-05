@@ -63,6 +63,28 @@ WORK="dist/.work-full"
 rm -rf "$WORK" "$OUT"
 mkdir -p "$WORK/bridge" "$OUT"
 
+# ---------- ⓿ 临时改写的备份与无条件还原 ----------
+# 本脚本会临时改三个文件：src/packed_assets.cj、targets/desktop/cjpm.toml、cli/cjpm.toml。
+# 备份与 trap 必须**装在最前面**：0.39.172 实测，把 CLI 那段放在 trap 之前时，
+# 那里一失败（自检写错了 grep）整个脚本就退出，被改的 cli/cjpm.toml 留在工作区（§4-50 的教训）。
+PA="src/packed_assets.cj"
+TOML="targets/desktop/cjpm.toml"
+CLI_TOML="cli/cjpm.toml"
+PA_BAK="$WORK/packed_assets.cj.bak"
+TOML_BAK="$WORK/desktop-cjpm.toml.bak"
+CLI_TOML_BAK="$WORK/cli-cjpm.toml.bak"
+cp "$PA" "$PA_BAK"
+cp "$TOML" "$TOML_BAK"
+cp "$CLI_TOML" "$CLI_TOML_BAK"
+restore() {
+    cp "$PA_BAK" "$PA"
+    cp "$TOML_BAK" "$TOML"
+    cp "$CLI_TOML_BAK" "$CLI_TOML"
+    rm -rf "$WORK"
+    echo "[i] 已还原 src/packed_assets.cj / targets/desktop/cjpm.toml / cli/cjpm.toml"
+}
+trap restore EXIT
+
 # ---------- ① 静态桥：WebView2Loader 字节 + 随包资源表 ----------
 echo "[1/6] 编静态桥（内嵌 WebView2Loader + 随包资源表）"
 LOADER_DLL="$NATIVE/webview2/WebView2Loader.dll"
@@ -73,6 +95,52 @@ LOADER_BYTES="$(stat -c%s "$LOADER_DLL")"
     od -An -v -tu1 "$LOADER_DLL" | awk '{for (i = 1; i <= NF; i++) printf "0x%02x,", $i; printf "\n"}'
     printf '};\n'
 } > "$WORK/bridge/webview2_loader_embed.h"
+
+# ---------- ①-a 先静态编出给 agent 的 CLI（这步必须在资源表之前） ----------
+# 为什么要这个顺序：CLI 要作为 RCDATA **嵌进**主程序（见下面 RC 那几行），
+# 而静态 CLI 又必须先链接静态桥；桥里引用了随包资源表 `CJ_PACK_ASSETS`，
+# 资源表里又要放 CLI —— 直接换顺序会打转。解法：先给 CLI 编一份**空资源表**的桥，
+# 用它把 CLI 静态编出来，再用这份 CLI 去生成真正的资源表。
+# 现场（0.39.172）：包里嵌的是**动态链接**的 CLI，干净机器上直接
+#   `error while loading shared libraries: libstdx.crypto.crypto.dll`（exit 127）——
+# 比"没给 CLI"更糟：agent 会以为路径被解析错，换写法重试，白烧轮次。
+echo "[1a/6] 静态编 lingqu-cli（先备一份空资源表的桥）"
+STUB="$WORK/bridge-cli"
+mkdir -p "$STUB"
+{
+    printf '/* CLI 专用桥的资源表存根：CLI 不释放任何随包资源，空表即可。 */\n'
+    printf 'typedef struct {\n    int id;\n    const char *name;\n} CjPackAsset;\n'
+    printf 'static const CjPackAsset CJ_PACK_ASSETS[] = { { 0, "" } };\n'
+} > "$STUB/pack_assets_map.h"
+cp "$WORK/bridge/webview2_loader_embed.h" "$STUB/webview2_loader_embed.h"
+STUB_WIN="$(to_win "$ROOT/$STUB")"
+( cd "$STUB" && gcc -c -O2 -fstack-protector-all \
+    -DCJ_EMBED_WEBVIEW2_LOADER -DCJ_PACK_ASSETS_EMBEDDED \
+    -I"$STUB_WIN" -I"$(to_win "$NATIVE/core")" -I"$(to_win "$WEBVIEW2_INCLUDE")" \
+    "$(to_win "$NATIVE/core/bridge_core.c")" "$(to_win "$NATIVE/platforms/windows/bridge_win.c")" && \
+    ar rcs libcjtbridge.a bridge_core.o bridge_win.o ) || die "CLI 用静态桥编译失败"
+
+CLI_TOML="cli/cjpm.toml"
+cp "$CLI_TOML" "$CLI_TOML_BAK"
+sed -i 's|^  compile-option = ""$|  compile-option = "--static --static-std"|' "$CLI_TOML"
+CLI_LINK="  link-option = \"-L$STUB_WIN -lcjtbridge -lole32 -loleaut32 -luuid -lcomdlg32 -lgdi32 -loleacc -lshlwapi -lshcore -lshell32 -ladvapi32 -lcrypt32 -lbcrypt -lws2_32 -liphlpapi -luserenv -lpsapi --subsystem=console\""
+awk -v repl="$CLI_LINK" '
+    /--subsystem=console/ { print repl; next }
+    { print }
+' "$CLI_TOML" > "$CLI_TOML.new" && mv "$CLI_TOML.new" "$CLI_TOML"
+grep -q -- '--static --static-std' "$CLI_TOML" || die "没改上 cli 的 compile-option（结构变了？）"
+grep -q -- '-lcjtbridge' "$CLI_TOML" || die "没改上 cli 的 link-option（结构变了？）"
+export CANGJIE_STDX="$STDX_STATIC"
+export PATH="$(to_posix "$SDK_LIB"):$(to_posix "$CANGJIE_HOME/bin"):$(to_posix "$CANGJIE_HOME/tools/bin"):$(to_posix "$CANGJIE_HOME/tools/lib"):$PATH"
+# 换链接口径必须全量重编，否则会复用旧对象文件（§4-12 同族）
+rm -rf cli/target
+( cd cli && "$(to_posix "$CANGJIE_HOME/tools/bin/cjpm.exe")" build ) || die "静态编译 lingqu-cli 失败"
+CLI_EXE="$ROOT/cli/target/release/bin/main.exe"
+[ -f "$CLI_EXE" ] || die "静态 lingqu-cli 没产出"
+cp "$CLI_EXE" "$WORK/lingqu-cli.exe"
+echo "      lingqu-cli.exe（静态）：$(stat -c%s "$CLI_EXE") 字节"
+
+# ---------- ①-b 应用侧静态桥 + 随包资源表（含上面那份 CLI） ----------
 
 RC_FILE="$WORK/bridge/pack_assets.rc"
 MAP_HDR="$WORK/bridge/pack_assets_map.h"
@@ -93,12 +161,11 @@ while IFS= read -r line; do
     ASSET_COUNT=$((ASSET_COUNT + 1))
     ASSET_ID=$((ASSET_ID + 1))
 done < packaging/pack-assets.txt
-# 随包 lingqu-cli（0.39.170）：AI 的"手"。单文件包以前不带它，新机器上任务书只剩裸命令名，
-# agent 撞 `lingqu-cli: command not found` 后原地摸索二十多轮（用户实测）。
-# 它 10 MB 左右，走与 cjh 同一套 RT_RCDATA：释放到 %LOCALAPPDATA%\lingqu\cjh，运行期按 SHA256 校验后才用。
-CLI_EXE="$ROOT/cli/target/release/bin/main.exe"
-[ -f "$CLI_EXE" ] || die "缺 cli/target/release/bin/main.exe —— 先 `cd cli && cjpm build`；单文件包必须带上 lingqu-cli"
-cp "$CLI_EXE" "$WORK/lingqu-cli.exe"
+# 随包 lingqu-cli（0.39.170 引入；0.39.172 改成**静态**那份，见 ①-a）：AI 的"手"。
+# 单文件包以前不带它，新机器上任务书只剩裸命令名，agent 撞 `lingqu-cli: command not found`
+# 后原地摸索二十多轮（用户实测）。它走与 cjh 同一套 RT_RCDATA：释放到 %LOCALAPPDATA%\lingqu\cjh，
+# 运行期按 SHA256 校验后才用。
+[ -f "$WORK/lingqu-cli.exe" ] || die "①-a 没产出静态 lingqu-cli（$WORK/lingqu-cli.exe）"
 # 路径必须是**绝对**的：windres 是在 `$WORK/bridge` 里跑的（见下面那行 `cd`），
 # 相对路径 `dist/.work-full/…` 会解析到 `$WORK/bridge/dist/...` 而报 "file not found"（0.39.171 实测）。
 printf '%d RCDATA "%s"\n' "$ASSET_ID" "$(to_win "$ROOT/$WORK/lingqu-cli.exe")" >> "$RC_FILE"
@@ -123,19 +190,6 @@ BRIDGE_LIB="$WORK/bridge/libcjtbridge.a"
 
 # ---------- ② 内嵌页面与能力清单（复用 pack-win-single.sh 的做法） ----------
 echo "[2/6] 生成内嵌页面与能力清单（base64）"
-PA="src/packed_assets.cj"
-PA_BAK="$WORK/packed_assets.cj.bak"
-cp "$PA" "$PA_BAK"
-TOML="targets/desktop/cjpm.toml"
-TOML_BAK="$WORK/desktop-cjpm.toml.bak"
-cp "$TOML" "$TOML_BAK"
-restore() {
-    cp "$PA_BAK" "$PA"
-    cp "$TOML_BAK" "$TOML"
-    rm -rf "$WORK"
-    echo "[i] 已还原 src/packed_assets.cj 与 targets/desktop/cjpm.toml"
-}
-trap restore EXIT
 
 # 内嵌哪几个常量，**以存根声明为准**（照 cj-tauri/scripts/pack-win-single.sh 的做法）：
 # 存根里写了几行 `public let PACKED_*_B64: String = ""`，这里就必须生成几行。

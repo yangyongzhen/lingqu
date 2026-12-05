@@ -369,7 +369,10 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     } else {
         d += "（半自动：只做「${title}」这一步）\n\n"
     }
-    d += "工程：`${inp.project}`　目录：`${inp.projectDir}`（你的工作目录就是这里）\n\n"
+    // 0.39.172：给 agent 的绝对路径一律用正斜杠——bash 会把未加引号的反斜杠当转义吃掉
+    // （现场：`C:\Users\…\lingqu-cli.exe` → `C:Users…: command not found`，exit 127）。
+    d += "工程：`${inp.project}`　目录：`${bashPathOf(inp.projectDir)}`（你的工作目录就是这里；" +
+        "任务书里的路径都是 `C:/…` 正斜杠形式，照抄即可）\n\n"
     d += "**你是这次迁移的执行者，不是顾问。** 自己读落档、自己改代码、自己重跑工具，"
     d += "直到落档证明迁完；不要输出\"建议你执行…\"然后停下等人。\n"
     d += "人只在你明确要求时才介入——每次介入都算一次人工干预，验收指标是 **≤5 次/应用**。\n\n"
@@ -392,7 +395,8 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
             "真机点一下再判定（写 .lingqu/verify/<工程>.probe.json）\n" +
             inp.cliPath + " verify --path .     # 采证 + 功能清单 + 可用率（会优先采用 probe 的结论）\n" +
             inp.cliPath + " report --path .     # 三段式报告\n```\n"
-        d += "（路径里有空格就整条用双引号括起来。）\n"
+        d += "（**路径照抄上面的 `C:/…` 正斜杠形式**：bash 会把未加引号的反斜杠当转义吃掉，" +
+            "`C:\\Users\\…` 会变成 `C:Users…` 然后报 `command not found`；路径里有空格时再整条括上双引号。）\n"
     } else {
         d += "```bash\nlingqu-cli resume --path .\nlingqu-cli scan --path .\n```\n"
         d += "（`lingqu-cli` 不在 PATH 里的话，让应用帮你定位，或直接读 `.lingqu/` 落档做判断。）\n"

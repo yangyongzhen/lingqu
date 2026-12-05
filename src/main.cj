@@ -6437,6 +6437,19 @@ let gAutoPortLock = Mutex()
 let gAutoPort = AutoPortState()
 
 /** `lingqu-cli` 可执行文件的候选位置（纯路径拼接；逐个判存在在 `resolveCliExe`） */
+/**
+ * 纯函数：把路径转成**交给 bash 用**的形式（反斜杠 → 正斜杠）。
+ *
+ * 现场（0.39.172，用户新机器实测）：任务书里的 CLI 入口写成 `C:\Users\…\lingqu-cli.exe`，
+ * agent 原样粘进 bash（没加引号）⇒ bash 把 `\U` `\A` `\L` 当转义吃掉，命令变成
+ * `C:UsersGL2682AppDataLocallingqucjhlingqu-cli.exe: command not found`（exit code 127），
+ * 它还当成"路径被解析错了"去换写法重试，白烧轮次。
+ * Windows 的 CreateProcess 认正斜杠，所以对 agent 一律给 `C:/Users/...` 这种形态。
+ */
+public func bashPathOf(p: String): String {
+    return p.replace("\\", "/")
+}
+
 /** 候选是不是宿主绝对路径（Windows 看盘符，POSIX 看 `/`）——相对候选才按 CWD 展开 */
 public func cliCandidateIsAbsolute(c: String): Bool {
     if (c.size == 0) {
@@ -6573,7 +6586,9 @@ func cliExeIn(cwd: String): String {
             eprintln("[lingqu] 随包 CLI 校验不过，不予执行：${p}")
             continue
         }
-        return hostPath(p)
+        // 交给 agent 的路径必须是 bash 友好的（正斜杠）：反斜杠在未加引号时会被 bash 当转义吃掉
+        // （0.39.172 现场：`C:\Users\…\lingqu-cli.exe` → `C:Users…: command not found`，exit 127）。
+        return bashPathOf(p)
     }
     return ""
 }

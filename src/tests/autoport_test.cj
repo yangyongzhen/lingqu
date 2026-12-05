@@ -602,3 +602,26 @@ public func testAutoportCliGuardOnlyBlocksWhenMissing(): Unit {
     // 空白串也算没有（与 resolveCliExe 的"空串 = 没找到"同口径）
     @Assert(autoportCliErrorOf("   ", "").contains("找不到 lingqu-cli"))
 }
+
+/*
+ * 交给 agent 的路径必须是 bash 友好的（0.39.172）。
+ *
+ * 现场（用户新机器实测）：任务书里 CLI 入口写成 `C:\Users\GL2682\AppData\Local\lingqu\cjh\lingqu-cli.exe`，
+ * agent 原样粘进 bash（未加引号）⇒ `\U`/`\A`/`\L` 被当转义吃掉，命令成了
+ * `C:UsersGL2682AppDataLocallingqucjhlingqu-cli.exe`，报 `command not found`（exit code 127），
+ * 它还把它当成"Windows 路径被 bash 解析错"去换写法重试，白烧轮次。
+ */
+@Test
+public func testBashPathOfUsesForwardSlashes(): Unit {
+    // Windows 反斜杠 → 正斜杠（CreateProcess 认正斜杠，bash 也不会吃它）
+    @Expect(bashPathOf("C:\\Users\\a\\AppData\\Local\\lingqu\\cjh\\lingqu-cli.exe"),
+        "C:/Users/a/AppData/Local/lingqu/cjh/lingqu-cli.exe")
+    // 已是正斜杠 / POSIX 形态：原样返回
+    @Expect(bashPathOf("C:/Users/a/lingqu-cli.exe"), "C:/Users/a/lingqu-cli.exe")
+    @Expect(bashPathOf("/usr/local/bin/lingqu-cli"), "/usr/local/bin/lingqu-cli")
+    // 空串不炸
+    @Expect(bashPathOf(""), "")
+    // 带空格的路径：归一后仍是完整一条（引号由调用方按需加）
+    @Expect(bashPathOf("C:\\Program Files\\lingqu\\lingqu-cli.exe"),
+        "C:/Program Files/lingqu/lingqu-cli.exe")
+}

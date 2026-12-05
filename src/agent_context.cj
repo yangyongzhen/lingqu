@@ -51,9 +51,12 @@ public func agentContextBody(projName: String, projDir: String): String {
  * 相对路径（`cli\target\...`）在那里根本不存在（AGENTS §4-70 的教训）。
  */
 public func agentContextBodyWith(projName: String, projDir: String, cliPath: String): String {
+    // 0.39.172：给 agent 的绝对路径一律正斜杠——bash 会把未加引号的反斜杠当转义吃掉
+    // （现场：`C:\Users\…` → `C:Users…` → `command not found`，exit 127）。
+    let projDirBash = bashPathOf(projDir)
     var text = "## 这个工程正在用「灵渠迁移台」做 Tauri → 鸿蒙 PC 迁移\n\n"
-    text += "工程：`${projName}`　工程根：`${projDir}`（你的工作目录就是这里）。\n"
-    text += "落档在**本工程根**的 `.lingqu/` 下（不是灵渠应用目录）：`${projDir}/.lingqu/<步骤>/`。\n"
+    text += "工程：`${projName}`　工程根：`${projDirBash}`（你的工作目录就是这里）。\n"
+    text += "落档在**本工程根**的 `.lingqu/` 下（不是灵渠应用目录）：`${projDirBash}/.lingqu/<步骤>/`。\n"
     text += "**先读落档再下结论**，别凭印象推断；落档写着通过才算通过，命令退出码 0 不算。\n\n"
     text += "### 可用的落档（只读，先看这里）\n\n"
     text += "| 落档（相对工程根） | 内容 |\n|---|---|\n"
@@ -71,7 +74,7 @@ public func agentContextBodyWith(projName: String, projDir: String, cliPath: Str
     text += "（8 步断点板 `.lingqu/tasks.json` 也**在本工程根**，跟着工程走；用 `resume` 命令读它即可。）\n\n"
     text += "### 工具（在工程根直接跑；界面上的按钮是同一份实现）\n\n"
     if (cliPath.size > 0) {
-        text += "入口（绝对路径，路径有空格就整条加双引号）：`${cliPath}`\n\n"
+        text += "入口（绝对路径，**正斜杠**形式；路径里有空格时整条加双引号）：`${cliPath}`\n\n"
         text += "```bash\n"
         text += "${cliPath} resume --path .            # 先看停在 8 步的哪一步\n"
         text += "${cliPath} scan   --path .            # 扫描画像\n"
