@@ -221,20 +221,18 @@
 
 完整四轮读数与可复制代码见 [`startup-and-first-screen.md`](startup-and-first-screen.md)。
 
-## 白屏 / 起来即退（0.39.180，HuLa 实机）
+## 白屏 / 起来即退（0.39.180 起查，0.39.184 修正归因）
 
-**现象**：真机启动只闪一下；`verify` 却判「应用启动无 panic」通过，界面无任何报错。
+**先别信 `Name mismatch`**：hilog 的 `MMG: app module: Name mismatch: default/<A> != default/<B>`
+**是告警不是致命**——同一份能跑的 `.so` 也照报（华为自家应用都报），换上它应用照样起得来。
 
-**判据三连（30 秒，别猜 CSS/路由）**
-1. `hdc shell hilog -x | grep -i "Name mismatch"`
-   出现 `app module: Name mismatch: default/<A> != default/<B>` ⇒ ArkTS 要的 napi 模块名（`<A>`，
-   见 `gen/ohos/entry/src/main/ets/entryability/EntryAbility.ets` 的 `moduleName`）与 `.so` 注册的（`<B>`）不一致。
-2. `hdc shell hilog -x | grep -i onProcessDied` ⇒ 进程死过（不是渲染慢）。
-3. `hdc shell ps -A | grep <bundle>` 查不到 ⇒ 起来即退。
+**正确的三步**
+1. **隔离**：把上一版能跑的 `.so` 换进 `gen/ohos/entry/libs/arm64-v8a/` 重装配装机。
+   能跑 ⇒ 问题在**新编的 `.so`**；不能跑 ⇒ 才查 HAP/ArkTS/配置/签名。
+2. **打点**：在真正被执行的入口（`mobile_entry_point` 所在函数）第一行与 builder/setup 各步落 beacon，
+   **必须先 `create_dir_all`**——新装应用的 `/data/storage/el2/base/files` 可能不存在，
+   `OpenOptions::create` 不建父目录 ⇒ 静默写失败，"没有 beacon 文件"会被误读成"入口没跑"。
+3. **读**：`hdc file recv -b <bundle> files/beacon.log`（三方 shell 读不到沙箱，别用 `cat`）。
 
-**处置**：把 `moduleName` 与 `.so` 实际注册名对齐（改 ArkTS 或改 `[lib] name` 后重编），
-再用 `t2h:hap` 重装配（它会按 `moduleName` 复制 `lib<name>.so` 进 `libs/arm64-v8a`）。
-
-**为什么 verify 会"通过"**：`launch` 项只证明装得上/起得来/没崩栈；`panic=abort` 无早期 hook（沙箱里连
-`panic.log` 都没有）、三方 shell 读 faultlog 是 Permission denied ⇒ 崩了也进不了判据；空白截图也算"有截图"。
-判渲染要看 `OnPageEnd httpStatusCode:200` 或 `uitest dumpLayout` 里的 `rootWebArea`。
+**判据**：`ps -A | grep <bundle>` 有主/render 两进程 = 真的起来了；`OnPageEnd httpStatusCode:200` = 页面渲染完成
+（verify 0.39.181 起按这条卡）。

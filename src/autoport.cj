@@ -462,16 +462,18 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "`" + cliRef + " hap --path .`（**只有 hvigor 会编译 `.ets`**，"
     d += "前两步全绿而 `.ets` 少个 import，真机上点了就是不弹框）。\n"
     d += "**别自己开浏览器、别猜路径**：要人操作就用 `lingqu-decision` 说清要人做什么。\n"
-    // 0.39.180（HuLa 实机白屏、验证却判通过）：把"白屏/起来即退"的第一判据写进任务书，
-    // 免得下一次又在 CSS/路由/资源上瞎猜。
-    d += "**界面白屏 / 起来即退，先看三处，别猜**：\n" +
-        "1. `hilog` 里有 `app module: Name mismatch: default/<A> != default/<B>` ⇒ ArkTS 要的 napi 模块名" +
-        "（`<A>`，来自 `gen/ohos/entry/src/main/ets/entryability/EntryAbility.ets` 的 `moduleName`）" +
-        "与 `.so` 里注册的（`<B>`）不一致，模块加载失败、进程起来即退；\n" +
-        "2. `hilog` 里有 `onProcessDied` ⇒ 进程死过（不是「渲染慢」）；\n" +
-        "3. `hdc shell ps -A | grep <bundle>` 查不到进程 ⇒ 起来即退。\n" +
-        "**verify 的 launch 项只证明「装得上、起得来、没崩栈」，不证明界面渲染**：" +
-        "要判真渲染看 `OnPageEnd httpStatusCode:200` 或 `uitest dumpLayout` 里的 `rootWebArea`。\n"
+    // 0.39.185（HuLa 实机白屏）：0.39.180 把 `Name mismatch` 当归因，**已被实测推翻**——
+    // 同一份"能跑"的 .so 也照报那句，应用照样起得来（`ps -A` 有主/render 两进程）。
+    // 任务书按"隔离 + beacon"写，别再让 agent 顺着模块名跑偏。
+    d += "**界面白屏 / 起来即退，按这个顺序查（别信 hilog 里的模块名告警）**：\n" +
+        "1. **隔离**：把上一版能跑的 `.so` 换进 `gen/ohos/entry/libs/arm64-v8a/` 重装配装机——" +
+        "能跑 ⇒ 问题在**新编的 .so**；不能跑 ⇒ 才查 HAP / ArkTS / 配置 / 签名；\n" +
+        "2. **打点**：在 `mobile_entry_point` 所在函数第一行与 builder/setup 各步落 beacon，" +
+        "**必须先 `create_dir_all`**——新装应用的 `/data/storage/el2/base/files` 可能不存在，" +
+        "`OpenOptions::create` 不建父目录会静默失败，于是「没有 beacon 文件」会被误读成「入口没跑」；\n" +
+        "3. **读**：`hdc file recv -b <bundle> files/beacon.log`（三方 shell 读不到沙箱，别用 cat）。\n" +
+        "**算了**：`hilog` 的 `app module: Name mismatch` 是**告警**（不少系统应用都报），别拿它当归因；" +
+        "`verify` 的 launch 项（0.39.181 起）只认 `OnPageEnd httpStatusCode:200`，没捕到就不算通过。\n"
     // 0.39.179（用户问「devecocli 沉淀了吗」）：它早就写在技能 references 里，但**任务书没写**
     // ⇒ agent 不会主动去读技能，等于不知道有这个工具（§4-130 同族：能力在、说明书没给 = 只能瞎摸）。
     d += "**备用工具 `devecocli`**（HarmonyOS 官方工具集 CLI，`@deveco/deveco-cli`）：`devecocli build` 打 HAP、" +
