@@ -4026,7 +4026,26 @@ public class SignCommand <: CommandHandler {
             var deviceType = "4"
             if (udid == "") {
                 try {
-                    let (_, out, errOut) = executeWithOutput(hdc, ["shell", "bm", "get", "--udid"])
+                    // 0.39.182（实测踩到）：多目标时必须点名设备——`hdc shell` 不带 `-t` 时，
+                    // "无线 + USB + 一条 Offline" 并存会让 `bm get --udid` 回空，
+                    // 于是 sign --auto 报「拿不到设备 UDID（设备没连？）」，而设备其实连着。
+                    var devKey = envOr("LINGQU_DEVICE", "")
+                    if (devKey == "") {
+                        let onlineKeys = onlineHdcTargetsOf(liveHdcTargetsText(hdc))
+                        if (onlineKeys.size > 0) {
+                            devKey = onlineKeys[0].serial
+                        }
+                    }
+                    var bmArgs = ArrayList<String>()
+                    if (devKey != "") {
+                        bmArgs.add("-t")
+                        bmArgs.add(devKey)
+                    }
+                    bmArgs.add("shell")
+                    bmArgs.add("bm")
+                    bmArgs.add("get")
+                    bmArgs.add("--udid")
+                    let (_, out, errOut) = executeWithOutput(hdc, bmArgs.toArray())
                     udid = parseUdid(lenientUtf8(out) + "\n" + lenientUtf8(errOut))
                 } catch (e: Exception) {
                     let _ = e
