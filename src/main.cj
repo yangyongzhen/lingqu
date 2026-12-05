@@ -7616,6 +7616,9 @@ public class DeployCommand <: CommandHandler {
             root.put("install", installStep.toJson())
             root.put("start", startStep.toJson())
             root.put("hilogHealthy", JsonBool(healthy))
+            // 0.39.181：页面是否真的加载完成（OnPageEnd 200）——白屏/起来即退的唯一硬判据
+            root.put("pageLoaded", JsonBool(pageLoadedOf(logText)))
+            root.put("pageLoadedKnown", JsonBool(true))
             root.put("hilogLines", JsonInt(Int64(tailLines.size)))
             root.put("verdict", verdict.toJson())
             File.writeTo(outJson, root.toJsonString().toArray())

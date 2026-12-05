@@ -236,3 +236,20 @@ public func offlineTargetIsNotCountedAsOnline(): Unit {
     // ⑦ 老口径保留：列表整段空白（hdc 不可用）时沿用落档，不凭空说"没有设备"
     @Assert(resolveDeviceKeyOf("", "3QC0124B20000048"), "3QC0124B20000048")
 }
+
+/*
+ * pageLoadedOf（0.39.181）：**页面真的加载完成**的唯一硬判据是 OnPageEnd 200。
+ *
+ * 现场（HuLa 真机）：应用起来只闪一下就退（hilog 有 onProcessDied、ps 查不到进程），
+ * 而 verify 判「应用启动无 panic」通过——`hilogHealthy` 只证明启动那几秒没有崩栈，
+ * 白屏/起来即退照样能"通过"。由此补了这条判据：hilog 里没有 OnPageEnd 200 就不算加载完成。
+ */
+@Test
+public func testPageLoadedOfRequiresOnPageEnd200(): Unit {
+    @Assert(pageLoadedOf("[hilog] 12-05 23:12 OnPageEnd httpStatusCode:200 url=tauri://localhost"), true)
+    // 非 200 的 OnPageEnd（比如 404）不算加载完成
+    @Expect(pageLoadedOf("OnPageEnd httpStatusCode:404"), false)
+    // 只有字样没有状态码、或空日志 ⇒ 不算
+    @Expect(pageLoadedOf("OnPageEnd"), false)
+    @Expect(pageLoadedOf(""), false)
+}

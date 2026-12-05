@@ -375,6 +375,10 @@ func collectVerifyInput(projName: String, projPath: String): ChecklistInput {
             inp.installed = inst
             inp.started = started
             inp.hilogHealthy = hilog
+            // 0.39.181：页面是否真的加载完成。旧落档没有这两个键 ⇒ known=false，
+            // 结论与以前一致（不追溯推翻历史样本）。
+            inp.pageLoadedKnown = boolFieldOf(dep, "pageLoadedKnown")
+            inp.pageLoaded = boolFieldOf(dep, "pageLoaded")
         case None => ()
     }
 

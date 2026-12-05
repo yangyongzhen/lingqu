@@ -154,6 +154,9 @@ public class ChecklistInput {
     public var installed: Bool = false
     public var started: Bool = false
     public var hilogHealthy: Bool = false
+    /** 0.39.181：hilog 里是否捕到了 OnPageEnd（页面加载完成）。known=false 表示没采到（旧落档/无日志） */
+    public var pageLoadedKnown: Bool = false
+    public var pageLoaded: Bool = false
     /** 证据采集结果：截图张数、faultlog 里的崩溃记录数 */
     public var screenshotCount: Int64 = 0
     public var crashCount: Int64 = 0
@@ -1664,6 +1667,11 @@ public func buildChecklist(inp: ChecklistInput): ArrayList<CheckItem> {
     } else if (!inp.hilogHealthy || inp.crashCount > 0) {
         launch.verdict = "fail"
         launch.note = "hilog 有崩溃痕迹或 faultlog 有记录"
+    } else if (inp.pageLoadedKnown && !inp.pageLoaded) {
+        // 0.39.181：hilog 里没有 OnPageEnd 200 ⇒ 页面没加载完，白屏/起来即退不能算通过
+        launch.verdict = "unknown"
+        launch.note = "没捕到 `OnPageEnd httpStatusCode:200`：页面**没有加载完成**（白屏/起来即退都属于这一类），" +
+            "不能判通过；先看 hilog 的 `Name mismatch` / `onProcessDied`（见任务书白屏三条判据）"
     } else if (inp.screenshotCount == 0) {
         launch.verdict = "unknown"
         launch.note = "缺截图证据（点「采集证据」）"

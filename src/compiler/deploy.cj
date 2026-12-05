@@ -372,6 +372,22 @@ public func hilogTail(text: String, n: Int64): ArrayList<String> {
     return out
 }
 
+/**
+ * 纯函数：hilog 里有没有**页面真的加载完成**的证据（0.39.181）。
+ *
+ * 判据：某一行同时含 `OnPageEnd` 与 `200`（ArkWeb 的页面结束回调带 httpStatusCode）。
+ * 为什么要它：`hilogHealthy` 只证明"启动那几秒没崩栈"，白屏/起来即退照样能通过——
+ * 0.39.180 实测 HuLa 就是"verify 判 pass、真机白屏"，blank 截图也算"有截图"。
+ */
+public func pageLoadedOf(hilogText: String): Bool {
+    for (line in hilogText.replace("\r\n", "\n").split("\n", -1)) {
+        if (line.contains("OnPageEnd") && line.contains("200")) {
+            return true
+        }
+    }
+    return false
+}
+
 /** hilog 里是否出现崩溃/panic 痕迹（真机可用性判断的第一道筛子） */
 public func hilogLooksHealthy(text: String): Bool {
     for (marker in ["[panic]", "SIGABRT", "SIGSEGV", "FATAL EXCEPTION", "JavaScript error"]) {
