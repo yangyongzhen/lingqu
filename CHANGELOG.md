@@ -48,6 +48,18 @@
   闸的**判定逻辑**按 scope 由单测覆盖，未在真正"什么都没有"的机器上跑；
 - 界面那张红卡的**视觉**未截图（只断言了 `envBlocked` 与缺项清单；按钮点击走 `t2h:open_url`，与登录页同一路径）。
 
+### 交付产物（可直接测）
+- `dist/lingqu-0.39.174-win-x64-full/main.exe` —— **53,068,288 B（约 50 MB）**，
+  sha256 `704317c95848dd15cfcddcbcd668439b2763de48ab5b102ce31fa228a53fc6ba`；
+- `dist/lingqu-0.39.174-win-x64-full.zip` —— **19,744,807 B**，
+  sha256 `52fe86d4d089821839e47ce7e34411c449301ed944ea1376671ea0e85fb846c5`；
+- 包内只有 `main.exe` + `README.md`；随包 `lingqu-cli.exe` 14,231,552 B（静态、已 strip）；
+- **冒烟（全新 `LOCALAPPDATA` + 空 `USERPROFILE` + DevEco/NDK 指不存在路径）**：
+  释放 6 件（`cjh.exe` + 4 DLL + `lingqu-cli.exe`）；
+  `envTotal=9 / envMiss=1 / envMissIds='rustc'`、**`envBlocked=1`**、`aiPortActive=false`、`errorCount=0`。
+- 交付进度口径同步为 **约 95%**（见 `docs/实施路线图.md` 头部：A1 五样本全达成，P7 ✅；P8 仅剩首屏与演示录屏；
+  剩余 ~5% = release 附件匿名下载 403、演示素材、若干样本按 D-020 新口径复跑）。
+
 ## [0.39.173] - 2026-12-05
 
 **用户看了 0.39.172 的包问："`lingqu-cli.exe` 为啥这么大？是不是没 strip？" —— 答对了，确实没 strip。**
