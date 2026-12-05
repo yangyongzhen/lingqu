@@ -61,12 +61,13 @@
 | **为什么是仓颉** | 外壳（`cj-tauri`）、迁移引擎、AI 引擎（`cjh`）同栈；一个业务包 `src/` 编出桌面与鸿蒙两端产物，没有 Node/Python 运行时依赖 |
 | **特色** | **AI 自动进化飞轮**：经验与未命中错误由 agent 自己落盘，攒够次数后由人裁决进指纹 / 规则 / 技能库，下一轮自动吃上（见 [专章](#-ai-自动进化飞轮本项目的特色)，设计细节见 [`docs/AI自进化飞轮.md`](docs/AI自进化飞轮.md)） |
 | **特色** | **HAP 包自签名机制（纯仓颉实现，全程摆脱 DevEco Studio）**：本地签名链（纯仓颉 AES-128-GCM 解密口令 + 调用 hap-sign-tool）与 AGC 云生成双路线，`sign --auto` 一条命令 → `signed=true` + 真机装机启动——**迁移的最后一公里不依赖任何重型 IDE，一键到真机跑起来** |
-| **现状** | **v0.39.176**：45 个 `t2h:*` 命令 · 24 条 CLI 子命令 · 719 例单测 · 17 条改造规则 · 22 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
+| **现状** | **v0.39.177**：45 个 `t2h:*` 命令 · 24 条 CLI 子命令 · 719 例单测 · 17 条改造规则 · 23 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
 
 ---
 
 ## 版本现状（新在上，逐版一行）
 
+- **v0.39.177**：一件（**真机跑 HuLa 暴露的两件事**——① ⑤ 构建屏把「这一版没过」写成终局失败，AI 却仍在跑（用户原话「还以为停了」）⇒ 现在按监管态分档 `未通过（AI 正在处理…）` / `未通过（已停止）`，提示给两条出路，`ui_report.buildAiBusy` 可断言；② 交叉编译 `exit 101 / 3 errors` 全是 `E0433: cannot find module or crate `tauri_plugin_xxx``——`src-tauri/src/mobiles/init.rs` 的 `#[cfg(mobile)]` 用了只在 android/ios 段声明的插件，而鸿蒙的 `mobile` 也是真 ⇒ 新增指纹 **FP-025** + 任务书两条纪律（先 `port --apply` 再 `build`、E0433 收窄 cfg）；本次真机跑读数据实记录见进度记录）
 - **v0.39.176**：一件（**交付面收口**——① 样本台账按 HTTP 200 逐个核实补齐移植版地址：cc-switch → `cc-switch-harmonyos`、habit-tree → `habit-tree/tree/ohos`、rust-music → 本轮新建的 `rust-music-ohos`，juCang 无仓则如实写「未单独开源」；② **`rust-music-ohos` 首发**：先补 `.gitignore` 挡住登录凭据 / agent 轨迹 / 本机 SDK 路径，再提交 63 文件（移植改动 + 8 步落档 + 真机截图 + export 清单）；③ README「现状」从 23,235 字符单格拆成逐版清单（57 行 / 55 个版本，严格倒序）。本轮无业务代码改动，单测沿用 719/719）
 - **v0.39.175**：一件（**界面不再偷偷改落档**——① 点过「从头重跑」后 8 步落档被搬走却没人说，CLI 因此写出 3/8 假低分：现在归档写 `<工程>/.lingqu/archive-index.json`，一路带到 `resume` 的 `archived/archiveNote`、**报告 md+html 的「⚠ 归档提示」**与断点板常驻说明（`ui_report.resumeArchived` 可断言）；② 进 ⑦ 屏时前端拿 localStorage 的"最近工程"（本应用里恒空）自拼 1 个样本传给 `t2h:batch`，把 5 样本矩阵覆盖成 1：现在空输入**不传**，由后端按 发现顺序 决定，实跑前后 `matrix.json.rows` 5 → 6）
 - **v0.39.174**：一件（**环境没就绪就不许开跑**——用户在新机器上点「一键迁移」，体检列出缺 6 项工具链却没人拦，agent 一路撞 127/编译失败白烧整轮；现在体检项抽成唯一定义处 `envChecks()`、新增 `autoportEnvBlockOf(items, scope)` 按 scope 判必需项，缺项就**拒跑**并回投 `envBlocked`/`envMissingDetail`（每项带下载链接，界面给**能点**的「打开下载页」，走 `t2h:open_url`）；同轮把「为什么停」卡改成可操作、任务书补「读状态先跑 `resume`」；实跑 `envBlocked=1` 且日志无 `autoport-started`）
@@ -324,7 +325,7 @@ rust-music 迁移中，右侧 AI 助手面板正在落笔经验（`hashline_edit
 |---|---|---|
 | **8 步迁移流水线**：扫描 → 依赖矩阵 → 规则改造 → 交叉编译 → HAP 装配 → 签名 → 真机部署 → 真机验证（+ 报告 / 断点续迁 / 批量矩阵） | ✅ 全部落地 | `t2h:scan/deps/port/build/hap/sign/deploy/verify/report/resume/batch` |
 | **规则改造**（确定性，幂等可回滚） | ✅ 17 条规则 | `R2-PORT-001…017`（含 0.39.53 的 015：自动注掉 hvigorfile 的 tauri 钩子，修 `00308018`；0.39.99 的 016：`reqwest` 关 `default-tls` 改 rustls，修 `Could not find directory of OpenSSL`；0.39.114 的 017：桥两侧检测——Rust `call_arkts("x")` 与 ArkTS `case "x"` **只报不写**，命名要判断，不替人改） |
-| **错误指纹库**（命中不调模型） | ✅ 22 条 | `FP-001…FP-024`（**008/009 是空位，从未存在**，不补编以保留编号可追溯性），`t2h:diagnose` 命中即给修法 |
+| **错误指纹库**（命中不调模型） | ✅ 23 条 | `FP-001…FP-025`（**008/009 是空位，从未存在**，不补编以保留编号可追溯性），`t2h:diagnose` 命中即给修法 |
 | **HAP 装配 + 闸门** | ✅ 真机 15 MB 级产物 | 点名校验 `lib<module>.so`、前端指纹闸（`.so` 内嵌 AssetKey ↔ `dist/`） |
 | **HAP 包自签名（路线 A：AGC 云生成 + 本地签名链）** | ✅ 真机打通，**全程摆脱 DevEco Studio** | **纯仓颉 AES-128-GCM 解密签名口令 + hap-sign-tool 本地签名链**（`compiler/sign_*.cj`），`sign --auto` 一条命令 → `signed=true` + `install bundle successfully`——签名两态自动判定（debug/release）+ 上架前强提醒 |
 | **真机部署与验证** | ✅ 3 个样本 | `hdc install` / `aa start` / `hilog` / `uitest dumpLayout` 四段判据；A4 新口径可用率（只数移植项）habit-tree **100%** · m3u8dl **100%** · rust-music-3 **80%**（note-gen-2 83%；juCang 85% 旧口径待重算） |

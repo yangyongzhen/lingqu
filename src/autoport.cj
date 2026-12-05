@@ -677,7 +677,17 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "- 看到这条错**先查 `.cargo/config.toml` 的 `[env]` 段**，不要改 Rust 源码；"
     d += "`t2h:port` 的 R2-PORT-008 在缺段时会给出要追加的片段。\n"
     d += "- 回滚改造时别只回滚 `Cargo.toml`：`.cargo/config.toml` 与 `rust-toolchain.toml` 是交叉编译的地基，"
-    d += "把它们回滚掉等于把 build 打回失败态。\n\n"
+    d += "把它们回滚掉等于把 build 打回失败态。\n"
+    // 0.39.177（HuLa 真机一键迁移实测，白烧多轮）：agent 直接 `build`，而工程里**没有 `.lingqu/port/` 落档**
+    // —— 规则一条都没跑过（Cargo.toml 的 patch、`.cargo/config.toml` 的 [env]、沙箱路径全没改），
+    // 于是编译一路撞错、它再逐个手改，轮次就这么烧掉了。
+    d += "- **先 `port --apply` 再 `build`**：`.lingqu/port/<工程>.json` 不存在 ＝ 改造规则一条都没跑过。\n"
+    d += "  先跑 `" + inp.cliPath + " port --path . --apply`，看它报了几条 applied / 几条 guide，再编译；\n"
+    d += "  跳过这一步等于把「该由规则机械完成的事」改成自己手改，既慢又容易漏。\n"
+    d += "- 编译报 `error[E0433]: cannot find module or crate `tauri_plugin_xxx``：上游把**移动端专属插件**挂在\n"
+    d += "  `#[cfg(mobile)]` 下，而鸿蒙上 tauri 的 `mobile` **也是真**，但这些 crate 只声明在 android/ios 依赖段。\n"
+    d += "  处置：把那个 cfg 收窄成 `#[cfg(all(mobile, not(target_env = \"ohos\")))]` 再重跑 build（见指纹 FP-025）；\n"
+    d += "  **别**去 Cargo.toml 给 ohos 段加 android/ios 专用 crate——它们本身不为 ohos 编译。\n\n"
 
     // 0.39.99（note-gen-2 实测，2026-11-08）：技能 references 里**早就写了**「reqwest 要
     // default-features = false + rustls-tls」，agent 照样踩——因为日志症状串（OpenSSL /

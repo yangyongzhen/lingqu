@@ -5,6 +5,49 @@
 
 ---
 
+## [0.39.177] - 2026-12-05
+
+**用户真机跑一键迁移时提了两件事：「界面显示未过，其实 cjh 还在继续，这样合适吗？」「HuLa 明明迁移成功过，为什么交叉编译还在烧轮次？」——分别修了措辞，并把根因沉淀成指纹。**
+
+### 现象
+1. ⑤ 构建屏显示「未过了 / exit=101 / 错误 1 / 闸未过：编译闸：目标平台编译失败」，而 AI 监管态**仍在跑**
+   —— 用户以为流程已经停了（原话：「还以为有问题停止了呢」）。
+2. HuLa 干净源上交叉编译直接 `exit=101 / 3 个 error`，agent 反复手改，烧掉多轮。
+
+### 根因
+1. 界面把「这一版没过」写成了「终局失败」，**没有区分 AI 是否仍在处理**。
+2. **`error[E0433]: cannot find module or crate `tauri_plugin_xxx` ×3**：`src-tauri/src/mobiles/init.rs` 里
+   `#[cfg(mobile)]` 块调用 `tauri-plugin-safe-area-insets` / `tauri-plugin-hula` / `tauri-plugin-barcode-scanner`，
+   而这三个 crate 在 `Cargo.toml` 只声明在 `[target."cfg(any(target_os = \"android\", target_os = \"ios\"))".dependencies]`
+   ⇒ 鸿蒙上 **tauri 的 `mobile` 也是真**（§4-230），块被编译、crate 不在依赖图里。**这不是 HuLa 特例**，
+   凡是"移动端专属插件挂 `cfg(mobile)`"的 Tauri 工程都会撞。
+3. 更关键：这次 **`.lingqu/port/` 根本没有落档** —— `port --apply` 没跑，改造规则一条都没执行
+   （`Cargo.toml` 的 patch、`.cargo/config.toml` 的 `[env]`、沙箱路径解析全没改），agent 直接从 `build` 开干，
+   于是"该由规则机械完成的事"全变成它手改，轮次就这么烧掉。
+
+### 处置
+1. ⑤ 屏措辞按「AI 是否仍在跑」分档：`未通过（AI 正在处理…）` / `未通过（已停止）`；
+   提示语给两条出路（"它自己会继续改并重跑" / "已经停下就点「重新构建」或把报错贴回聊天"）；
+   `ui_report` 增 `buildAiBusy`（1 = 编译没过但 AI 仍在跑，前后端两处一起加）。
+2. 新增指纹 **FP-025**（marker `cannot find module or crate \`tauri_plugin_`）：
+   归因「上游移动端插件挂在 cfg(mobile)、OHOS 也命中 mobile、这些 crate 只在 android/ios 段声明」，
+   处置「把 cfg 收窄成 `#[cfg(all(mobile, not(target_env = \"ohos\")))]` 再重跑 build」，
+   并写明反例「别给 ohos 段加 android/ios 专用 crate」。
+3. 任务书「交叉编译的硬前置」补两条纪律：**先 `port --apply` 再 `build`**（`.lingqu/port/<工程>.json` 不存在
+   ＝ 规则一条都没跑过）；遇到上述 E0433 按 FP-025 收窄 cfg。
+
+### 本次 HuLa 真机跑的读数（如实）
+- 干净源：从旧仓克隆到 `E:/test/hula-clean`（HEAD `0ce2a98`、1098 个跟踪文件、无 `.lingqu/`），
+  旧 `~/lingqu-workspaces/HuLa` 已删除；cjh 工作区已切到新工程；轮次预算抬到 120。
+- 落档：`scan` ✅、`deps` ✅、`build` ❌（`exitCode=101`、`errorCount=3`、`gates.failed`），
+  **`port` 无落档**；`hap/sign/deploy/verify/report` 未跑（用户已停）。
+- 修完本轮后再跑时：`port --apply` 会先把 `cfg(mobile)` 之外的机械改造做完，E0433 由 FP-025 指路。
+
+### 未验 / 后续
+- **自动改写规则（R2-PORT-018）本轮没做**：改用户源码要接备份 + `revertPairs()` 回滚链，属于独立一轮的活；
+  本轮先用"指纹 + 任务书"让 agent 一次改对，不再烧轮次。
+- 本轮无真机回归（设备在线但迁移已停），`build` 修复后需再跑一次完整流程验证 8 步。
+
 ## [0.39.176] - 2026-12-05
 
 **发版内容以文档与开源交付为主：样本台账补齐移植版地址、`rust-music-ohos` 首次发布、README「现状」改成逐版可读。**

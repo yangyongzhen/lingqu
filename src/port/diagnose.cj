@@ -212,6 +212,18 @@ public func fingerprintLibrary(): ArrayList<Fingerprint> {
         "配国内镜像（R2-PORT-008 生成的 .cargo/config.toml 默认已带 rsproxy 稀疏索引）或设 HTTP 代理后重跑；git 依赖走 github 时另需 ghproxy/.insteadOf。**不要**判成代码或工具 bug，也不要对同一网络原样重试",
         "", PK_GUIDE))
 
+    // FP-025（0.39.177，HuLa 真机一键迁移实测，烧了好几轮）：`src-tauri/src/mobiles/init.rs` 里
+    // `#[cfg(mobile)]` 块调用了 `tauri-plugin-safe-area-insets` / `tauri-plugin-hula` /
+    // `tauri-plugin-barcode-scanner`，而这三个 crate 在 Cargo.toml 里只声明在
+    // `[target."cfg(any(target_os = \"android\", target_os = \"ios\"))".dependencies]` 段
+    // ⇒ 鸿蒙上 **tauri 的 `mobile` 也是真**（§4-230），块被编译、crate 却不在依赖图里，
+    // 报 `error[E0433]: cannot find module or crate \`tauri_plugin_xxx\`` ×N、`could not compile (lib)`。
+    // marker 取报错原文里唯一稳定的那截（crate 名会变，`cannot find module or crate `tauri_plugin_` 不会）。
+    lib.add(Fingerprint("FP-025", "cannot find module or crate `tauri_plugin_",
+        "上游把移动端专属插件挂在 `#[cfg(mobile)]` 下，而 OHOS 也命中 `mobile`；这些 crate 只声明在 android/ios 依赖段，鸿蒙的依赖图里没有",
+        "把那个 cfg 收窄成 `#[cfg(all(mobile, not(target_env = \"ohos\")))]` 后重跑 build；若该插件确实要在鸿蒙上生效，才去补 OHOS 依赖 / ArkTS 桥。**别**去 Cargo.toml 里给 ohos 加 android/ios 专用 crate（它们本身不为 ohos 编译）",
+        "", PK_GUIDE))
+
     return lib
 }
 

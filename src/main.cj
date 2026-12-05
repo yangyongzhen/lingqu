@@ -2465,6 +2465,8 @@ public class UiReportCommand <: CommandHandler {
         o.put("buildFp", JsonInt(argInt(args, "buildFp", 0)))
         o.put("buildSo", JsonString(argStr(args, "buildSo", "")))
         o.put("buildGate", JsonString(argStr(args, "buildGate", "")))
+        // 0.39.177：1 = 编译没过但 AI 仍在跑（界面显示「AI 正在处理…」，无视觉也能断言）
+        o.put("buildAiBusy", JsonInt(argInt(args, "buildAiBusy", 0)))
         // T5-2 前端指纹（.so 内嵌 AssetKey ↔ dist/）
         o.put("buildAssetOk", JsonBool(argBool(args, "buildAssetOk", false)))
         o.put("buildAssetMatched", JsonInt(argInt(args, "buildAssetMatched", 0)))
