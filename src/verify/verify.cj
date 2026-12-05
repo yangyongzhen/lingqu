@@ -1635,7 +1635,10 @@ public func buildChecklist(inp: ChecklistInput): ArrayList<CheckItem> {
     let items = ArrayList<CheckItem>()
 
     // ① 启动与首屏（真机侧最基础的一条：装得上、起得来、日志没崩）
-    let launch = CheckItem("launch", "应用启动无 panic，首屏渲染")
+    // 0.39.180（HuLa 实机白屏但 verify 判 pass）：这条**只证明"装上了、进程起来过、没崩栈"**，
+    // 不证明"界面真的渲染出来"——白屏/起来即退在这一口径下是看不见的（§4-200 同族）。
+    // 判据口径写进标题与 note，别让读者把 pass 读成"界面正常"。
+    let launch = CheckItem("launch", "应用装得上、起得来（不代表界面已渲染）")
     if (inp.installed) {
         launch.evidence.add("hdc install：install bundle successfully")
     }
@@ -1666,6 +1669,9 @@ public func buildChecklist(inp: ChecklistInput): ArrayList<CheckItem> {
         launch.note = "缺截图证据（点「采集证据」）"
     } else {
         launch.verdict = "pass"
+        // 0.39.180：把口径说死——白屏/起来即退不会被这条发现，别拿 pass 当"界面正常"。
+        launch.note = "进程起来过且无崩栈；**截图为空白页也算通过**——要判界面是否真渲染，" +
+            "看 hilog 的 `OnPageEnd httpStatusCode:200` 或 `uitest dumpLayout` 里的 rootWebArea"
     }
     items.add(launch)
 

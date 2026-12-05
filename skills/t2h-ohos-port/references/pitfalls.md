@@ -220,3 +220,21 @@
 ③ 每轮至少取**两处读数**（panic 计数 + 截图），单看一处必误判。
 
 完整四轮读数与可复制代码见 [`startup-and-first-screen.md`](startup-and-first-screen.md)。
+
+## 白屏 / 起来即退（0.39.180，HuLa 实机）
+
+**现象**：真机启动只闪一下；`verify` 却判「应用启动无 panic」通过，界面无任何报错。
+
+**判据三连（30 秒，别猜 CSS/路由）**
+1. `hdc shell hilog -x | grep -i "Name mismatch"`
+   出现 `app module: Name mismatch: default/<A> != default/<B>` ⇒ ArkTS 要的 napi 模块名（`<A>`，
+   见 `gen/ohos/entry/src/main/ets/entryability/EntryAbility.ets` 的 `moduleName`）与 `.so` 注册的（`<B>`）不一致。
+2. `hdc shell hilog -x | grep -i onProcessDied` ⇒ 进程死过（不是渲染慢）。
+3. `hdc shell ps -A | grep <bundle>` 查不到 ⇒ 起来即退。
+
+**处置**：把 `moduleName` 与 `.so` 实际注册名对齐（改 ArkTS 或改 `[lib] name` 后重编），
+再用 `t2h:hap` 重装配（它会按 `moduleName` 复制 `lib<name>.so` 进 `libs/arm64-v8a`）。
+
+**为什么 verify 会"通过"**：`launch` 项只证明装得上/起得来/没崩栈；`panic=abort` 无早期 hook（沙箱里连
+`panic.log` 都没有）、三方 shell 读 faultlog 是 Permission denied ⇒ 崩了也进不了判据；空白截图也算"有截图"。
+判渲染要看 `OnPageEnd httpStatusCode:200` 或 `uitest dumpLayout` 里的 `rootWebArea`。

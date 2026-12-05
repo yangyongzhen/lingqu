@@ -237,7 +237,7 @@ public func testMarkdownReportHasThreeSections(): Unit {
     @Assert(md.contains("com.jiujiang.habit_tree"), true)
     @Assert(md.contains("平台限制"), true)
     // 失败项要落在"需要你做什么"里
-    @Assert(md.contains("修 应用启动无 panic"), true)
+    @Assert(md.contains("修 应用装得上、起得来"), true)   // 0.39.180：launch 口径改了，不再宣称"首屏渲染"
 }
 
 @Test
