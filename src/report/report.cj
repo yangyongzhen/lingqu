@@ -261,9 +261,12 @@ public func assessRisks(facts: MigrationFacts): ReportRisk {
             "补验证：采到证据后才会从「未验证」变成通过"))
     }
     if (facts.limitItems.size > 0) {
-        risk.add(RiskItem("${facts.limitItems.size} 项移植验收项受平台限制（${briefTitles(facts.limitItems)}）",
-            RISK_MID, "这些能力在鸿蒙上降级或不可用（已登记，不算失败）",
-            "确认产品上可接受；必要时改交互方案"))
+        let why = firstNoteOf(facts.limitNotes)
+        risk.add(RiskItem("${facts.limitItems.size} 项移植验收项受平台限制（${briefTitles(facts.limitItems)}）" +
+            (if (why != "") { "：" + why } else { "" }),
+            RISK_MID, "这些能力在鸿蒙上降级或不可用（已登记，不算失败）" +
+                (if (why != "") { "" } else { "；落档里没有原因，建议补 verify 的 note" }),
+            "确认产品上可接受；必要时改交互方案（如录音/放音改 ArkTS AudioKit 桥）"))
     }
 
     // ⑤ 签名两态：debug 是"能装真机、不能上架"的态，属于典型"迁移成功但还有坑"
@@ -424,6 +427,13 @@ public class MigrationFacts {
     public var verifyScope: String = ""
     public var verifyRate: Int64 = -1
     public var limitItems: ArrayList<String> = ArrayList<String>()
+    /**
+     * 平台限制项的**原因**（与 `limitItems` 同序，取 verify 落档里每项的 `note`）。
+     *
+     * 0.39.178：用户实测点破——报告只写「N 项受平台限制」不写原因，读者（和下一轮 agent）
+     * 根本不知道是哪项、为什么（复现 §4-191 那次「只写标题等于另一种瞒报」）。
+     */
+    public var limitNotes: ArrayList<String> = ArrayList<String>()
     public var unknownItems: ArrayList<String> = ArrayList<String>()
     public var failedItems: ArrayList<String> = ArrayList<String>()
     /**

@@ -5,6 +5,51 @@
 
 ---
 
+## [0.39.178] - 2026-12-05
+
+**用户点破：HuLa 上次移植失败的真因之一是「OHOS 无 ALSA」——`tauri-plugin-mic-recorder` / `rodio` 那条链。
+按这个要求做成两条：规则机械执行 + 判定如实登记；顺带把鸿蒙知识库 MCP 写进技能。**
+
+### 1. 音频族做成确定性规则（R2-PORT-018）
+deps 侧 `R2-DEPS-017` 早就登记了这条知识，但**只给建议、没有谁执行** ⇒ 每轮都靠 agent 手改（本次真机跑正是
+栽在"知识在、手没动"）。新增 `/port/port.cj` 的 `ruleAudioFamilyOffOhos`：
+
+- 把 `tauri-plugin-mic-recorder` / `mic-recorder` / `rodio` / `cpal` / `alsa-sys` / `alsa` 的依赖行
+  从原处挪进 `[target.'cfg(not(target_env = "ohos"))'.dependencies]`（没有该段就在 `[profile` 之前新建，
+  带 `# === lingqu: R2-PORT-018 ===` 标记）；
+- **幂等**：已在该段里的行不再挪动；没有音频依赖时 `applied=false` 且不改文件；
+- note 点明"调用点仍需 `#[cfg(not(target_env = "ohos"))]` 门控或改 ArkTS AudioKit 桥"——
+  链式 `.plugin(...)` 上没法贴 `#[cfg]`，那一步交给 agent，但**只差一步**；
+- 备份已复用 `Cargo.toml.bak`（在 `revertPairs()` 里）⇒ `t2h:revert` 能回滚。
+
+### 2. 平台缺口与"降级没落地"分开判（D-020 / §4-191）
+原来 `platform-api` 只有一档：任何一处 `fallbackLanded=false` 就判 **fail**。于是"鸿蒙压根没这能力"
+（音频）和"我们有降级设计但代码是空壳"被一起算成移植缺陷。现在分两档：
+
+- 新增纯函数 `platformLimitReasonOf(name)`：只认**已知平台缺口**（音频族），给出可读原因；
+- 未落地的平台项里：命中缺口表的 ⇒ 记 `limit` 并写明原因、剔出分母；其余 ⇒ 仍判 `fail`（不许宽恕）；
+- 报告风险段补 `limitNotes`：现在会说「N 项受平台限制（…）：OHOS 无 ALSA…」，
+  不再只写"N 项受限"（复现 §4-191「只写标题等于另一种瞒报」）。
+
+### 3. 鸿蒙知识库 MCP 进技能
+新增 `skills/t2h-ohos-port/references/harmonyos-knowledge-mcp.md`（SKILL.md 索引加一行）：
+配置片段、生效时机（会话创建时加载；`/api/mcp` 的 `connected:false` 不是失败）、30 秒连通性自检、
+该查它的四类场景，以及"文档与真机不一致以真机为准"的纪律。
+本机 `~/.cjh/settings.json` 已按此配置（备份 `settings.json.bak-before-mcp`），端点 `initialize` 实测 200。
+
+### 证据
+- `cjpm build` 零警告；`cjpm test` **723/723**（`FAILED: 0 / ERROR: 0`，新增 4 组用例：
+  音频族挪得对 / 幂等 / 无音频依赖不动作 / 平台缺口判据只覆盖音频族）；
+- **真实工程实测**（`/e/test/hula-portcheck`，把 HuLa 的音频两条手工搬回 `[dependencies]` 模拟上游态后跑
+  `lingqu-cli port --path . --apply`）：`R2-PORT-018 applied=true / tier=auto`，
+  `before` 是 `tauri-plugin-mic-recorder = "2"` 与 `rodio = "0.22.2"`，
+  `after` 两条落到 `[target.'cfg(not(target_env = "ohos"))'.dependencies]` 段内；
+  整体 `applied=2 / counters={auto:1, guide:2} / idempotent=true`，`Cargo.toml.bak` 已留底可回滚。
+
+### 未验
+- 音频族的**调用点 cfg 门控**没做成自动（链式 `.plugin()` 上的 `#[cfg]` 不是合法语法），仍要 agent 一步；
+- 本轮未跑真机（只做了工程级 `port --apply` 验证）。
+
 ## [0.39.177] - 2026-12-05
 
 **用户真机跑一键迁移时提了两件事：「界面显示未过，其实 cjh 还在继续，这样合适吗？」「HuLa 明明迁移成功过，为什么交叉编译还在烧轮次？」——分别修了措辞，并把根因沉淀成指纹。**

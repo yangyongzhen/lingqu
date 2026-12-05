@@ -79,3 +79,4 @@ lingqu-cli probe  --path . --auto --max 8   # 真机点一下再判定
 | [plugin-adaptation.md](references/plugin-adaptation.md) | 插件无对应物：cfg 门控 → 三层适配 → limit |
 | [device-probe.md](references/device-probe.md) | 真机证明功能可用：闭环六步 |
 | [cli-and-selfcheck.md](references/cli-and-selfcheck.md) | 全量命令 / 查文档 / 拉 skills |
+| [harmonyos-knowledge-mcp.md](references/harmonyos-knowledge-mcp.md) | 接华为鸿蒙知识库 MCP（查官方 API/权限/SysCap）；生效时机与「`connected:false` 不是失败」 |

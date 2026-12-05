@@ -2,6 +2,7 @@ package lingqu.tests
 
 import lingqu.*
 import lingqu.port.*
+import lingqu.verify.*
 import std.collection.*
 import std.fs.*
 
@@ -154,4 +155,67 @@ public func testTitleLookupFallsBackToEmpty(): Unit {
     for (id in detectOnly) {
         @Assert(portRuleKnownOf(id))
     }
+}
+
+/*
+ * R2-PORT-018：音频族移出 OHOS（0.39.178）。
+ *
+ * 现场（HuLa 真机实测，用户点破）：`alsa-sys ← alsa ← cpal ← tauri-plugin-mic-recorder / rodio`，
+ * 鸿蒙没有 ALSA，而 target_os 也是 linux ⇒ 这条链被拉进交叉编译图。deps 侧 R2-DEPS-017 只给建议，
+ * **没人机械执行**，于是每轮都靠 agent 手改。这里钉住三件事：挪得对、幂等、原因可读。
+ */
+@Test
+public func testAudioFamilyRuleMovesDepsIntoNotOhosSection(): Unit {
+    let toml = "[package]\nname = \"hula\"\n\n[dependencies]\ncpal = \"0.15\"\ntauri = \"2\"\n\n[profile.release]\nopt-level = \"s\"\n"
+    let res = applyCargoTomlRules(toml)
+    var found = false
+    for (o in res.outcomes) {
+        if (o.id == "R2-PORT-018") {
+            found = true
+            // 有音频依赖 ⇒ 必须真动手，且 note 说清"调用点还要 cfg 门控"
+            @Assert(o.applied)
+            @Assert(o.note.contains("音频族"))
+        }
+    }
+    @Assert(found)
+    @Assert(res.afterText.contains("[target.'cfg(not(target_env = \"ohos\"))'.dependencies]"))
+    @Assert(res.afterText.contains("cpal = \"0.15\""))
+    // `[profile.release]` 必须还在（段插在它之前，不能把尾段顶掉）
+    @Assert(res.afterText.contains("[profile.release]"))
+}
+
+@Test
+public func testAudioFamilyRuleIsIdempotent(): Unit {
+    let toml = "[dependencies]\ncpal = \"0.15\"\n\n[profile.release]\nopt-level = \"s\"\n"
+    let once = applyCargoTomlRules(toml)
+    let twice = applyCargoTomlRules(once.afterText)
+    // 第二次不该再挪（已在 not-ohos 段里的行不算待挪）
+    @Assert(once.afterText == twice.afterText)
+}
+
+@Test
+public func testAudioFamilyRuleNoopWhenNoAudioDeps(): Unit {
+    let toml = "[dependencies]\ntauri = \"2\"\n\n[profile.release]\nopt-level = \"s\"\n"
+    let res = applyCargoTomlRules(toml)
+    for (o in res.outcomes) {
+        if (o.id == "R2-PORT-018") {
+            @Assert(!o.applied)
+        }
+    }
+    @Assert(!res.afterText.contains("not(target_env = \"ohos\")"))
+}
+
+/*
+ * 平台缺口判据（0.39.178）：音频族是「鸿蒙压根没这能力」，按 D-020 记 limit 并写明原因；
+ * 其它符号不许被误判成缺口（否则会把"我们没做"伪装成"平台限制"，§4-191）。
+ */
+@Test
+public func testPlatformLimitReasonOnlyCoversAudioFamily(): Unit {
+    @Assert(platformLimitReasonOf("cpal::Device").contains("ALSA"))
+    @Assert(platformLimitReasonOf("tauri_plugin_mic_recorder::init").size > 0)
+    @Assert(platformLimitReasonOf("rodio::OutputStream").size > 0)
+    // 不是已知缺口 ⇒ 空串（调用方据此判 fail，别宽恕）
+    @Expect(platformLimitReasonOf("rfd::FileDialog"), "")
+    @Expect(platformLimitReasonOf("tauri_plugin_opener"), "")
+    @Expect(platformLimitReasonOf(""), "")
 }

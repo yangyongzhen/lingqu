@@ -231,6 +231,7 @@ public func collectReportFacts(projName: String, projPath: String, now: String):
             facts.verifyBusinessTested = intFieldOf(stats, "businessTested", 0)
             facts.verifyBusinessPass = intFieldOf(stats, "businessPass", 0)
             facts.limitItems = collectTransplantTitles(root, "limit")
+            facts.limitNotes = collectTransplantNotes(root, "limit")
             facts.unknownItems = collectTransplantTitles(root, "unknown")
             facts.failedItems = collectTransplantTitles(root, "fail")
             facts.failedNotes = collectTransplantNotes(root, "fail")

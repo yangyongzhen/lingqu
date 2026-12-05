@@ -869,8 +869,84 @@ func ruleReqwestRustls(lines: ArrayList<String>, out: RuleOutcome): ArrayList<St
     return spliceLines(lines, found, 1, [marker, newline])
 }
 
-// ===== 规则执行器（T4-1 的"跑"半边）=====
+/**
+ * R2-PORT-018（0.39.178）：音频族移出 OHOS。
+ *
+ * 现场（HuLa 2026-12-01 真机实测，deps 侧 R2-DEPS-017 早已登记）：`alsa-sys ← alsa ← cpal ←
+ * tauri-plugin-mic-recorder / rodio`，鸿蒙**没有 ALSA**，而 `target_os` 也是 linux
+ * ⇒ 这条链被拉进交叉编译图，`alsa-sys` 的 build script 报
+ * `pkg-config has not been configured to support cross-compilation`。
+ * 问题是：deps 侧只**给建议**，没有谁机械执行 ⇒ 每轮都靠 agent 手改（本次真机跑正是栽在"知识在、手没动"）。
+ * 这里做成确定性改造：把依赖行挪进 `[target.'cfg(not(target_env = "ohos"))'.dependencies]`；
+ * 调用点仍需 cfg 门控（`#[cfg(not(target_env = "ohos"))]`）或改 ArkTS AudioKit 桥，note 里会点明。
+ * 幂等：已在该段里的行不再挪动。
+ */
+func ruleAudioFamilyOffOhos(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
+    let names = ["tauri-plugin-mic-recorder", "mic-recorder", "rodio", "cpal", "alsa-sys", "alsa"]
+    var moved = ArrayList<String>()
+    var kept = ArrayList<String>()
+    var inNotOhos = false
+    for (i in 0..lines.size) {
+        let t = lines[i].trimAscii()
+        if (t.startsWith("[")) {
+            inNotOhos = t.contains("not(target_env") && t.contains("ohos") && t.contains("dependencies")
+        }
+        var hit = false
+        if (!inNotOhos && !t.startsWith("#")) {
+            for (n in names) {
+                if (t.startsWith("${n} ") || t.startsWith("${n}=")) {
+                    hit = true
+                    break
+                }
+            }
+        }
+        if (hit) {
+            moved.add(lines[i])
+        } else {
+            kept.add(lines[i])
+        }
+    }
+    if (moved.size == 0) {
+        out.note = "没有需要在 OHOS 侧排除的音频族依赖——跳过"
+        return lines
+    }
+    out.applied = true
+    out.before = joinLines(moved.toArray())
+    // 已有 not-ohos 段：插到段标题之后
+    for (i in 0..kept.size) {
+        let t = kept[i].trimAscii()
+        if (t.startsWith("[target") && t.contains("not(target_env") && t.contains("ohos") && t.contains("dependencies")) {
+            var block = ArrayList<String>()
+            block.add(kept[i])
+            for (m in moved) {
+                block.add(m)
+            }
+            out.after = joinLines(block.toArray())
+            out.note = "音频族 ${moved.size} 个依赖并入已有的 not-ohos 段（调用点需 cfg 门控或改 ArkTS AudioKit 桥）"
+            return spliceLines(kept, i, 1, block.toArray())
+        }
+    }
+    // 没有该段：在 [profile 之前新建（保持 profile 在文件尾）
+    var ins = kept.size
+    for (i in 0..kept.size) {
+        if (kept[i].trimAscii().startsWith("[profile")) {
+            ins = i
+            break
+        }
+    }
+    var block = ArrayList<String>()
+    block.add("# === lingqu: R2-PORT-018 ===")
+    block.add("# OHOS 无 ALSA：音频族只在桌面目标编译（对应 deps 规则 R2-DEPS-017）")
+    block.add("[target.'cfg(not(target_env = \"ohos\"))'.dependencies]")
+    for (m in moved) {
+        block.add(m)
+    }
+    out.after = joinLines(block.toArray())
+    out.note = "音频族 ${moved.size} 个依赖移出 OHOS（新建 not-ohos 段；调用点需 cfg 门控或改 ArkTS AudioKit 桥）"
+    return spliceLines(kept, ins, 0, block.toArray())
+}
 
+// ===== 规则执行器（T4-1 的"跑"半边）=====
 /** 对 Cargo.toml 文本按序执行六条规则；幂等——改过的文件再跑 applied 全 false */
 public func applyCargoTomlRules(text: String): PortResult {
     var lines = ArrayList<String>()
@@ -913,6 +989,11 @@ public func applyCargoTomlRules(text: String): PortResult {
     var o16 = RuleOutcome("R2-PORT-016", false, "", "", "")
     lines = ruleReqwestRustls(lines, o16)
     res.outcomes.add(o16)
+
+    // 018 音频族移出 OHOS（0.39.178：deps 侧 R2-DEPS-017 只有建议，这里把它机械执行）
+    var o18 = RuleOutcome("R2-PORT-018", false, "", "", "")
+    lines = ruleAudioFamilyOffOhos(lines, o18)
+    res.outcomes.add(o18)
 
     // 拼回全文（保留原换行风格：统一 \n；以换行结尾的输入末尾也补回换行）
     var sb = ""

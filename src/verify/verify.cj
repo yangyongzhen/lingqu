@@ -183,6 +183,24 @@ public class ChecklistInput {
  * 没配网络、没配密钥、没登录，这些功能本来就跑不起来——**那不说明移植坏了**。
  * 分母只认移植验收项（装得上/起得来/渲染/通道/平台能力），见 D-020。
  */
+/**
+ * 纯函数：**已知的「鸿蒙上没有等价物」**平台能力 → 登记原因（空 = 不是已知缺口，仍按 fail 处理）。
+ *
+ * 0.39.178（用户点破）：HuLa 上次迁移失败的真因之一是音频族（`alsa-sys ← alsa ← cpal ←
+ * tauri-plugin-mic-recorder / rodio`）——鸿蒙没有 ALSA。这类"平台压根没这能力"与"我们有降级但没落地"
+ * 是两件事：前者不是移植缺陷，按 D-020 记 limit 并写明原因；后者才是 fail（§4-191：不许拿 limit 藏问题）。
+ *
+ * 判据只认**能力名**（crate / API 符号），不猜业务语义；新增同类缺口就在这张表里加一条。
+ */
+public func platformLimitReasonOf(name: String): String {
+    // 音频族：录音 / 放音（ALSA 是 Linux 桌面才有的音频后端，鸿蒙侧要 ArkTS AudioKit 桥）
+    if (name.contains("cpal") || name.contains("alsa") || name.contains("rodio") ||
+        name.contains("mic_recorder") || name.contains("mic-recorder")) {
+        return "OHOS 无 ALSA 音频后端（录音/放音需 ArkTS AudioKit 桥；deps 规则 R2-DEPS-017 已把音频族移出 OHOS 目标）"
+    }
+    return ""
+}
+
 public class FeatureInput {
     /** IPC 命令名（`pick_folder` / `start_download` …），也是清单项 id 的后半段 */
     public var commandName: String = ""
@@ -1816,14 +1834,28 @@ public func buildChecklist(inp: ChecklistInput): ArrayList<CheckItem> {
         items.add(fe)
     }
 
-    // ⑧ 平台限制登记：**只有降级方案真的落地了**才允许记 limit（用户可以少算它），
-    //   否则这一处的功能在真机上就是不可用的，必须判 fail 并点名——不能靠"登记为平台限制"把它藏起来。
+    // ⑧ 平台限制登记（0.39.178 分两档，D-020）：
+    //   ① **已知平台缺口**（鸿蒙压根没这能力，如 OHOS 无 ALSA 的录音/放音）⇒ 记 `limit` 并写明原因，
+    //      剔出可用率分母——它不是移植缺陷，不该按 fail 扣分（用户实测点破：上次迁移就栽在音频族）；
+    //   ② **降级未落地**（我们有降级设计但代码是空壳）⇒ 仍判 `fail` 并点名，
+    //      不许拿「平台限制」把没做的事藏起来（§4-191）。
     if (inp.platformCount > 0 || inp.platformItems.size > 0) {
         let n = if (inp.platformItems.size > 0) { inp.platformItems.size } else { inp.platformCount }
         let lim = CheckItem("platform-api", "平台限制（${n} 处）是否都有落地的降级方案")
         var unlanded = ArrayList<String>()
+        var gapNames = ArrayList<String>()
+        var gapReasons = ArrayList<String>()
         for (p in inp.platformItems) {
-            if (!p.fallbackLanded) {
+            if (p.fallbackLanded) {
+                continue
+            }
+            let why = platformLimitReasonOf(p.name)
+            if (why.size > 0) {
+                gapNames.add(p.name)
+                if (!gapReasons.contains(why)) {
+                    gapReasons.add(why)
+                }
+            } else {
                 unlanded.add(p.name)
             }
         }
@@ -1834,6 +1866,11 @@ public func buildChecklist(inp: ChecklistInput): ArrayList<CheckItem> {
             lim.verdict = "fail"
             lim.note = "${unlanded.size} 处没有落地的降级方案：${joinNames(unlanded)}" +
                 "（对应功能在真机上不可用，不许剔出分母）"
+        } else if (gapNames.size > 0) {
+            lim.verdict = "limit"
+            lim.note = "平台能力缺口 ${gapNames.size} 处（无法在鸿蒙实现，非移植缺陷）：" +
+                joinNames(gapNames) + " —— " + joinReasons(gapReasons) + "；已按 D-020 剔出可用率分母"
+            lim.evidence.add("平台缺口判据：platformLimitReasonOf() 只收「平台没有等价物」的能力名")
         } else {
             lim.verdict = "limit"
             lim.note = "每一处都有落地的降级方案，按平台限制剔出可用率分母"
@@ -1877,6 +1914,18 @@ func joinNames(names: ArrayList<String>): String {
     for (x in names) {
         if (s != "") {
             s += "、"
+        }
+        s += x
+    }
+    return s
+}
+
+/** 平台缺口原因并列（`；` 分隔）——原因往往是一整句，用顿号会读不清 */
+func joinReasons(reasons: ArrayList<String>): String {
+    var s = ""
+    for (x in reasons) {
+        if (s != "") {
+            s += "；"
         }
         s += x
     }
