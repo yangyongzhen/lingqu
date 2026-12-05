@@ -1936,6 +1936,24 @@ public class DepsCommand <: CommandHandler {
 /** ui_report 落盘互斥锁（见 UiReportCommand 头注释：并发写会互相截断） */
 let gUiReportLock = Mutex()
 
+/** 界面自检日志的滚动阈值（0.39.171）：超过就换成 `.1`，别再"整份重写" */
+let UI_REPORT_LOG_LIMIT: Int64 = 8 * 1024 * 1024
+
+/**
+ * 纯函数：自检日志该不该滚动（0.39.171）。
+ *
+ * 起因（实测）：`.lingqu/ui-report.log` 的落盘是「读全文 → 拼一行 → 覆写」，文件涨到
+ * 83,515,400 B 之后每次写都要重写一遍，实测失败而异常被 `catch` 吞掉 ⇒ 日志自 2026-11-19
+ * 起再没增长，探针的**中间序列全丢**（只能看 `.lingqu/ui-report.json` 的最后一条快照，§4-239）。
+ * 现在改**追加写**（`OpenMode.Append`）并按这份判据滚动；`limitBytes <= 0` = 不滚动。
+ */
+public func uiReportLogRotateDueOf(sizeBytes: Int64, limitBytes: Int64): Bool {
+    if (limitBytes <= 0) {
+        return false
+    }
+    return sizeBytes >= limitBytes
+}
+
 public class UiReportCommand <: CommandHandler {
     public init() {}
 
@@ -2471,25 +2489,57 @@ public class UiReportCommand <: CommandHandler {
         let logf = ".lingqu/ui-report.log"
         let oneline = text.replace("\n", " ").replace("\r", " ")
         var wrote = false
+        var logOk = false
+        var logErr = ""
+        var logRotated = false
         try {
-            // 互斥：t2h:ui_report 会被多个定时器/页签切换并发调用，而落盘是
-            // 「读全文 → 拼一行 → 覆盖写」。不加锁时两个写者会互相截断对方的内容——
-            // 2026-10-30 实测把某条快照写成了只剩 `6902039 }` 的碎片，整份自检序列不可信。
+            // 互斥：t2h:ui_report 会被多个定时器/页签切换并发调用，而落盘是两次写。
+            // 不加锁时两个写者会互相截断对方的内容——2026-10-30 实测把某条快照写成了只剩
+            // `6902039 }` 的碎片，整份自检序列不可信。
             synchronized(gUiReportLock) {
                 if (!exists(Path(dir))) {
-                    Directory.create(Path(dir))
+                    Directory.create(Path(dir), recursive: true)
                 }
-                File.writeTo(snap, text.toArray())
-                var prev = ""
-                if (exists(Path(logf))) {
-                    prev = lenientUtf8(File.readFrom(logf))
+                // ① 先把这一行**追加**进日志（0.39.171）。旧实现是「读全文 → 拼一行 → 覆写」：
+                //    文件涨到 83 MB 后每次都要重写一遍，实测失败且异常被 catch 吞掉（§4-14 同族），
+                //    于是日志自 2026-11-19 起再没增长、探针中间序列全丢（§4-239）。
+                try {
+                    if (exists(Path(logf))) {
+                        var sz: Int64 = 0
+                        try {
+                            let rf = File(Path(logf), OpenMode.Read)
+                            sz = rf.length
+                            rf.close()
+                        } catch (e: Exception) {
+                            eprintln("[lingqu][ui] 读日志大小失败（照常追加）：${e}")
+                        }
+                        if (uiReportLogRotateDueOf(sz, UI_REPORT_LOG_LIMIT)) {
+                            let bak = logf + ".1"
+                            if (exists(Path(bak))) {
+                                remove(Path(bak))
+                            }
+                            rename(Path(logf), to: Path(bak))
+                            logRotated = true
+                        }
+                    }
+                    let lf = File(Path(logf), OpenMode.Append)
+                    lf.write((oneline + "\n").toArray())
+                    lf.close()
+                    logOk = true
+                } catch (e: Exception) {
+                    logErr = "${e}"
                 }
-                // 上一行没以换行结尾（上次写到一半挂了）时先补一个，避免两行粘连
-                var line = oneline
-                if (prev != "" && !prev.endsWith("\n")) {
-                    line = "\n" + line
+                // ② 再把「日志写没写成」并进快照：写失败必须**看得见**——上一版就是被 catch 吞掉，
+                //    界面与报告里一个字段都不剩，只能靠人去比对 mtime 才发现。
+                o.put("logOk", JsonBool(logOk))
+                if (logRotated) {
+                    o.put("logRotated", JsonBool(true))
                 }
-                File.writeTo(logf, (prev + line + "\n").toArray())
+                if (logErr.size > 0) {
+                    o.put("logErr", JsonString(logErr))
+                    eprintln("[lingqu][ui] 追加自检日志失败：${logErr}")
+                }
+                File.writeTo(snap, o.toJsonString().toArray())
                 wrote = true
             }
         } catch (e: Exception) {
@@ -2498,6 +2548,9 @@ public class UiReportCommand <: CommandHandler {
         eprintln("[lingqu][ui] ${text}")
         var res = JsonObject()
         res.put("ok", JsonBool(wrote))
+        res.put("logOk", JsonBool(logOk))
+        res.put("logErr", JsonString(logErr))
+        res.put("logRotated", JsonBool(logRotated))
         res.put("path", JsonString(snap))
         res.put("log", JsonString(logf))
         return res

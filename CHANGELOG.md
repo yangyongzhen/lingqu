@@ -55,9 +55,28 @@
   是否落在盘上、`env` 的 `lingqu-cli` 是否「就绪」；`autoport_start` 的界面级拦截也未实跑覆盖
   （探针 45 s 内没走到 `startAiPort`，只有纯函数单测 + 上面那条体检证据）。
 
-### 顺带发现（未修）
-- `.lingqu/ui-report.log` 自 2026-11-19 起不再增长：落盘实现是「读全文 → 拼一行 → 覆写」，文件已到 83 MB，
-  每次写都要重写一遍，实测失败且异常被吞（§4-14 同族）。这轮查日志时才发现，另开一轮修。
+### 同轮续（同日）：修掉「自检日志不再增长」，并**真打一次单文件包**验 CLI 内嵌
+
+1. **`.lingqu/ui-report.log` 落盘改追加写 + 超限滚动**（此前自 2026-11-19 起停在 83,515,400 B）。
+   根因：旧实现是「读全文 → 拼一行 → 覆写」，83 MB 每次重写、失败又被 `catch` 吞掉（§4-14 同族），
+   于是探针**中间序列全丢**，只剩 `.lingqu/ui-report.json` 的最后一条快照。
+   现在：`OpenMode.Append` 追加一行；超过 `UI_REPORT_LOG_LIMIT`（8 MB，`uiReportLogRotateDueOf` 纯函数判）
+   滚成 `.1`；**写失败并进快照**（`logOk` / `logErr` / `logRotated` 三个字段，再也不会被吞）。
+   实测：旧 83,515,400 B 自动滚成 `ui-report.log.1`，新日志 101,889 B 且随后继续增长，`logOk=true`。
+2. **单文件打包脚本两处缺陷**（都是这轮真打才暴露的）：
+   - CLI 资源条目用了**相对路径**，而 `windres` 是在 `dist/.work-full/bridge` 里跑的 ⇒
+     `file not found : dist/.work-full/lingqu-cli.exe`。改成绝对路径（与 `pack-assets.txt` 那套同口径）。
+   - 派生骨架 `targets/desktop/cjpm.toml` 的 `cjTauri = { path = … }` 是 `sync` 时写死的、
+     可能是**别的机器**的路径 ⇒ 静态构建报 `modules with name 'cjTauri' in dependency tree are conflicted`。
+     脚本现在把它临时指到 `$CJ_TAURI_ROOT` 并清掉 `cjpm.lock`，与 compile/link 两处一样由 `trap` 无条件还原。
+3. **单文件包实跑验证（三项全绿）**：
+   - 包产物 `dist/lingqu-0.39.170-win-x64-full/main.exe` **46 MB**（strip 后 49,088,512 B）；
+   - 在**它自己目录**里跑（没有 `cli/` 可找）⇒ `%LOCALAPPDATA%\lingqu\cjh\lingqu-cli.exe` **被释放**，
+     SHA256 `58343240cd94eb1e4197bb3a3cb7f0e4dcf154187dc5337cefaf76523f0c5996`，与内嵌 `PACKED_CLI_SHA256` 逐字节一致；
+   - 包内 `t2h:env`：`envTotal=9 / envOk=9 / envMiss=0`（`lingqu-cli` 就绪）；
+   - 包内 `autoport_start` 写出的任务书里 CLI 路径是
+     `C:\Users\yang\AppData\Local\lingqu\cjh\lingqu-cli.exe`，**裸命令名 0 处**。
+4. 单测 709 → **710**（新增 `uiReportLogRotateDueOf` 表驱动用例），全量 **710/710** 绿，`cjpm build` 零警告。
 
 ## [0.39.169] - 2026-12-04
 

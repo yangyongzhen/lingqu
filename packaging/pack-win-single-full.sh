@@ -99,7 +99,9 @@ done < packaging/pack-assets.txt
 CLI_EXE="$ROOT/cli/target/release/bin/main.exe"
 [ -f "$CLI_EXE" ] || die "缺 cli/target/release/bin/main.exe —— 先 `cd cli && cjpm build`；单文件包必须带上 lingqu-cli"
 cp "$CLI_EXE" "$WORK/lingqu-cli.exe"
-printf '%d RCDATA "%s"\n' "$ASSET_ID" "$(to_win "$WORK/lingqu-cli.exe")" >> "$RC_FILE"
+# 路径必须是**绝对**的：windres 是在 `$WORK/bridge` 里跑的（见下面那行 `cd`），
+# 相对路径 `dist/.work-full/…` 会解析到 `$WORK/bridge/dist/...` 而报 "file not found"（0.39.171 实测）。
+printf '%d RCDATA "%s"\n' "$ASSET_ID" "$(to_win "$ROOT/$WORK/lingqu-cli.exe")" >> "$RC_FILE"
 printf '    { %d, "lingqu-cli.exe" },\n' "$ASSET_ID" >> "$MAP_HDR"
 ASSET_COUNT=$((ASSET_COUNT + 1))
 ASSET_ID=$((ASSET_ID + 1))
@@ -210,6 +212,16 @@ MINGW_LINK="$(grep -- '--subsystem=windows' "$TOML" | head -1)"
 echo "$MINGW_LINK" | grep -q 'native' && die "mingw 链接行里还留着框架 native 的 -L（会链到 DLL 导入库）"
 
 # ---------- ④ 构建 ----------
+# 派生骨架里的 `cjTauri = { path = "…" }` 是 `cj-tauri sync` 时写死的，**可能是别的机器的路径**
+# （本仓实测：`targets/desktop/cjpm.toml` 里是 `E:/test/harmonyos/test/cj-tauri`）。不指到本机就会报
+# `modules with name 'cjTauri' in dependency tree are conflicted`（两条路径同时出现在依赖树里）。
+# 与上面两处一样：临时改、由 trap 无条件还原（AGENTS §4-50）。
+FRAMEWORK_WIN="$(to_win "$FRAMEWORK")"
+sed -i "s|^  cjTauri = { path = \".*\" }$|  cjTauri = { path = \"$FRAMEWORK_WIN\" }|" "$TOML"
+grep -q "cjTauri = { path = \"$FRAMEWORK_WIN\" }" "$TOML" ||
+    die "没能把派生骨架的 cjTauri 指到 $FRAMEWORK_WIN（派生 toml 结构变了？）"
+# 锁文件记着上次解析出的依赖路径，留着会与上面的改动打架（0.39.169 打包时也遇到过）
+rm -f targets/desktop/cjpm.lock
 echo "[4/6] 静态构建（全量重编；几分钟）"
 export CANGJIE_STDX="$STDX_STATIC"
 export PATH="$(to_posix "$SDK_LIB"):$(to_posix "$CANGJIE_HOME/bin"):$(to_posix "$CANGJIE_HOME/tools/bin"):$(to_posix "$CANGJIE_HOME/tools/lib"):$PATH"

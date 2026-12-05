@@ -120,3 +120,24 @@ public func testPackedCliUsableRefusesUnverified(): Unit {
     @Assert(!packedCliUsable("cli/target/release/bin/main.exe"))
     @Assert(!packedCliUsable("C:\\no\\such\\lingqu-cli.exe"))
 }
+
+/*
+ * 自检日志滚动判据（0.39.171，§4-239）。
+ *
+ * 现场：`.lingqu/ui-report.log` 自 2026-11-19 起停在 83,515,400 B 不再增长 —— 落盘是
+ * 「读全文 → 拼一行 → 覆写」，文件一大就写失败，异常又被 catch 吞掉 ⇒ 探针中间序列全丢。
+ * 改成追加写之后必须**有上限**，否则迟早又涨到几十 MB；这就是那个上限判据。
+ */
+@Test
+public func testUiReportLogRotateDue(): Unit {
+    let limit: Int64 = 8 * 1024 * 1024
+    // 没到阈值：继续追加（滚动会丢历史，能不动就不动）
+    @Assert(!uiReportLogRotateDueOf(0, limit))
+    @Assert(!uiReportLogRotateDueOf(limit - 1, limit))
+    // 到阈值 / 超过：滚成 .1，从空文件重新追加
+    @Assert(uiReportLogRotateDueOf(limit, limit))
+    @Assert(uiReportLogRotateDueOf(limit * 10, limit))
+    // limit <= 0 = 关掉滚动（测试与"想保留全量"的场景）
+    @Assert(!uiReportLogRotateDueOf(limit * 10, 0))
+    @Assert(!uiReportLogRotateDueOf(limit * 10, -1))
+}
