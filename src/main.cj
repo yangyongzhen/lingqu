@@ -39,6 +39,17 @@ import stdx.encoding.json.*
  *  `variable 'gConsoleHidden' is used before being defined`。 */
 var gConsoleHidden: Bool = false
 
+/**
+ * 启动期内嵌资源释放了几个文件（0.39.170 回投 `t2h:env.extractedAssets`）。
+ *
+ * 为什么要有它：单文件包在新机器上「cjh 不可用 / 算不了 SHA256」这类问题，全部取决于
+ * **释放有没有先发生**；把次数摆进体检回包，才能一眼分清"没内嵌"与"释放失败"。
+ */
+var gExtractedAssets: Int64 = 0
+
+/** OpenSSL 预加载结论（`preloaded:<目录>` / `no-openssl`，0.39.170 回投 `t2h:env.openssl`） */
+var gOpensslNote: String = ""
+
 /** 拼路径：自动处理分隔符，避免 base 末尾已有分隔符时出现双分隔 */
 public func joinPath(base: String, name: String): String {
     if (base.size == 0) {
@@ -314,10 +325,19 @@ public class EnvCommand <: CommandHandler {
             "找不到就设 DEVECO_HOME 或 DEVECO_SDK_HOME 指向有效安装，再把 toolchains 加进 PATH")
 
         // cjh 复用 cjh_host 的解析（env → 已部署 → 仓内 vendor，vendor 还要过 SHA256）
-        addCheckScoped(arr, "cjh", "AI 引擎 cjh（内置）", "AI 面板",
-            cjhBinPath(),
+        // 0.39.170：新机器上「算不了 SHA256」与「真的没有引擎」是两回事，提示必须分开写——
+        // 用户实测报的就是 `CryptoException: Can not load openssl library or function SHA256_Init`
+        // 却只看到"把 cjh.exe 放进 vendor/cjh/win-x64"，方向完全被带偏。
+        let cjhBin = cjhBinPath()
+        let cjhHint = if (cjhBin.size == 0 && gOpensslNote == "no-openssl") {
+            "AI 引擎 cjh 校验没通过：本机加载不到 OpenSSL（libcrypto-3-x64.dll / libssl-3-x64.dll），" +
+            "算不了 SHA256 ⇒ 引擎被判不可用。单文件包会把它随包释放到 %LOCALAPPDATA%\\lingqu\\cjh" +
+            "（启动时已尝试释放 ${gExtractedAssets} 个文件）；仓库里跑就放 vendor/cjh/win-x64/，或设 LINGQU_CJH 指向 cjh.exe"
+        } else {
             "单文件包自带（首次运行会释放到 %LOCALAPPDATA%\\lingqu\\cjh）；仓库里跑就放 vendor/cjh/win-x64/，" +
-            "或用 LINGQU_CJH 指向 cjh.exe。缺了 AI 面板不可用（其余功能照常）")
+            "或用 LINGQU_CJH 指向 cjh.exe。缺了 AI 面板不可用（其余功能照常）"
+        }
+        addCheckScoped(arr, "cjh", "AI 引擎 cjh（内置）", "AI 面板", cjhBin, cjhHint)
 
         // lingqu-cli（0.39.170）：agent 的"手"里最关键的一件。它不在时任务书只能退化到裸命令名，
         // 用户实测 agent 撞 `exit code: 127 … lingqu-cli: command not found` 后原地摸索二十多轮。
@@ -357,6 +377,11 @@ public class EnvCommand <: CommandHandler {
         res.put("lastProjectReason", JsonString(lpVerdict))
         // 记录文件绝对路径：从不同 CWD 起（仓库根 vs dist/<包名>）读的不是同一份，证据先摆出来
         res.put("lastProjectSrc", JsonString(lastProjectReportPath()))
+        // 启动期的两条硬证据（0.39.170）：OpenSSL 预加载结论 + 内嵌资源释放了几个文件。
+        // 用户在新机器上报「CryptoException: Can not load openssl library or function SHA256_Init」
+        // 时，这两个字段能直接回答"是没内嵌 / 释放失败 / 还是预加载没跑到"。
+        res.put("openssl", JsonString(gOpensslNote))
+        res.put("extractedAssets", JsonInt(gExtractedAssets))
         // 扫描探针：给了路径就在启动时跑一次 t2h:scan，把指标回投到 ui_report（无视觉也能验扫描器）
         res.put("scanPath", JsonString(envOr("LINGQU_SCAN_PATH", "")))
         // 克隆探针（0.39.48）：`LINGQU_UI_PROBE=clone` 时页面用这个地址跑一遍"填地址→被拦→真克隆"，
@@ -7724,10 +7749,21 @@ public func build(): AppSpec {
             // 子进程新配一个黑窗口（hdc / cargo / hvigor / git / java / curl 各闪一下），
             // cjh 里再拉 bash/find 也各自闪。先给本进程分一个**看不见**的 console，子进程继承它即可。
             gConsoleHidden = ensureHiddenConsole()
+            // 单文件产物：cjh / lingqu-cli / OpenSSL 两件都是 PE 资源，**必须先释放再谈预加载**。
+            // 0.39.170 用户在新机器上的现场：`preloadOpensslLibs()` 排在释放之前 ⇒ 装机目录还是空的
+            // ⇒ 预加载 `no-openssl` ⇒ 之后算 SHA256 直接抛
+            // `CryptoException: Can not load openssl library or function SHA256_Init`，
+            // 整条 `t2h:env` 跟着失败、cjh 被判"没找到可用引擎"。本机因为那份目录早就存在，
+            // 一直没暴露——典型的"只有干净机器才会撞"（§4-120 同族：裸名加载的 DLL）。
+            gExtractedAssets = extractEmbeddedCjh()
+            if (gExtractedAssets > 0) {
+                eprintln("[lingqu] 内嵌资源已释放：${gExtractedAssets} 个 → ${cjhInstallDir()}（cjh / lingqu-cli / OpenSSL）")
+            }
             // OpenSSL 预加载（0.39.65）：WS 握手要 RAND_bytes，而 libcrypto-3-x64.dll /
             // libssl-3-x64.dll 是"按裸名加载"、SDK 与 stdx 都不带 —— 不预加载就表现为
-            // 「浏览器能开 8765，应用却永远未连接」。必须早于任何 ws:connect。
+            // 「浏览器能开 8765，应用却永远未连接」；更早的一层是算 SHA256 也会抛（上面那条）。
             let sslNote = preloadOpensslLibs()
+            gOpensslNote = sslNote
             eprintln("[lingqu] openssl: ${sslNote}")
             // 日志落盘：GUI 产物双击没控制台，报障时一个文件看全（C 桥 + 仓颉 + 页面 log:write）
             let _ = app.setLogToDefaultFile("lingqu")

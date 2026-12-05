@@ -714,16 +714,24 @@ func traceStartup(tag: String, ms: Int64): Unit {
     }
 }
 
-/** 对文件算 SHA256 十六进制（读不到回空串） */
-func sha256FileHex(p: String): String {
-    var bytes: Array<Byte> = []
+/**
+ * 对文件算 SHA256 十六进制（读不到 / **算不了**都回空串）。
+ *
+ * `digest(...)` 必须包在 try 里：仓颉运行时的 OpenSSL 是**按裸名加载**的，
+ * 新机器上没预加载到 `libcrypto-3-x64.dll` 时它抛
+ * `CryptoException: Can not load openssl library or function SHA256_Init`。
+ * 以前这行在 try 之外 ⇒ 异常一路冒到 `t2h:env`，整个体检变成
+ * `command failed: CryptoException…`，cjh 也被判"没找到可用引擎"（0.39.170 用户实测）。
+ * 现在统一回空串，由 `cjhVendorVerified` 记成"校验不过"并说明原因。
+ */
+public func sha256FileHex(p: String): String {
     try {
-        bytes = File.readFrom(p)
+        let bytes = File.readFrom(p)
+        return bytesToHex(digest(SHA256(), bytes))
     } catch (e: Exception) {
-        let _ = e
+        eprintln("[lingqu] SHA256 计算失败：${p}（${e}）——多为缺 libcrypto-3-x64.dll（OpenSSL 未预加载）")
         return ""
     }
-    return bytesToHex(digest(SHA256(), bytes))
 }
 
 /**
@@ -744,6 +752,11 @@ public func cjhVendorVerified(dir: String): Bool {
             return false
         }
         let got = sha256FileHex(p)
+        if (got == "") {
+            // 算不了 ≠ 内容不符：新机器上更常见的是"OpenSSL 没预加载到"
+            eprintln("[lingqu] 无法校验 ${p}：SHA256 算不了（缺 libcrypto-3-x64.dll / OpenSSL 未预加载）")
+            return false
+        }
         if (got != want) {
             // 0.39.158：这条校验既用于 vendor，也用于"部署目录副本"（cjhDeployAndStart 会拿它验
             // %LOCALAPPDATA%\lingqu\cjh）。原来一律写 "vendor SHA256 不符"，实测时被它误导

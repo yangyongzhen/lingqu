@@ -110,3 +110,20 @@ func testVendorVerifyRejectsMissingDir(): Unit {
     // 目录不存在时必须回 false —— 上层据此报「引擎缺失」，而不是拿个空路径去执行
     @Expect(cjhVendorVerified("no-such-vendor-dir"), false)
 }
+
+/*
+ * 「SHA256 算不了」必须是**可判定的失败**，不能抛异常（0.39.171）。
+ *
+ * 现场（用户在新机器上跑单文件包）：`t2h:env` 直接回
+ * `command failed: CryptoException: Can not load openssl library or function SHA256_Init`，
+ * 整个体检崩掉、cjh 被判"没找到可用引擎"，而界面只提示"把 cjh.exe 放进 vendor/cjh/win-x64"。
+ * 根因有两条：① 预加载排在**内嵌释放之前**（新机器装机目录还是空的）；② `digest(...)` 在 try 之外。
+ * 这条用例管第二条：读不到 / 算不了都只回空串，由 `cjhVendorVerified` 判"校验不过"。
+ */
+@Test
+func testSha256FileHexNeverThrows(): Unit {
+    // 文件不存在：回空串（不是抛异常）
+    @Expect(sha256FileHex("no-such-file-for-sha256"), "")
+    // 空路径也一样（调用方可能拿到没配置的目录）
+    @Expect(sha256FileHex(""), "")
+}

@@ -5,6 +5,50 @@
 
 ---
 
+## [0.39.171] - 2026-12-05
+
+**用户把 0.39.170 的单文件包放到一台新机器上，环境体检直接失败：`CryptoException: Can not load openssl library or function SHA256_Init`，并判「没找到可用的 cjh」。根因是启动顺序反了。**
+
+### 现象
+- 体检整条报错：`command failed: CryptoException: Can not load openssl library or function SHA256_Init`；
+- 同一条提示还说「把 cjh.exe 放进 vendor/cjh/win-x64，或设 LINGQU_CJH 指向它」——
+  在单文件包里 `vendor/` 根本不存在，这条指引把方向完全带偏；
+- 本机（装机目录早就有 DLL）怎么跑都正常 ⇒ 只有干净机器才会撞。
+
+### 根因（两条叠在一起）
+1. **预加载排在内嵌释放之前**：`build()` 的 `wire()` 先 `preloadOpensslLibs()`，而 cjh / CLI / OpenSSL
+   两件都是 PE 资源、要靠 `extractEmbeddedCjh()` 释放到 `%LOCALAPPDATA%\lingqu\cjh` 才在盘上。
+   新机器上装机目录还不存在 ⇒ 预加载 `no-openssl` ⇒ 之后任何 SHA256 都抛（仓颉运行时的
+   OpenSSL 是**按裸名加载**的，§4-120 同族）。
+2. **`digest(...)` 在 try 之外**：`sha256FileHex()` 只把 `File.readFrom` 包进了 try，算哈希那行露在外面
+   ⇒ `CryptoException` 一路冒到 `t2h:env`，整个体检变成一条失败、cjh 也被判"没找到可用引擎"。
+
+### 处置
+1. `wire()` 里**先** `extractEmbeddedCjh()`（幂等；普通构建返回 0），**再** `preloadOpensslLibs()`；
+   释放数与 openssl 结论存进全局，`t2h:env` 回投 `extractedAssets` / `openssl` 当证据。
+2. `sha256FileHex()` 把 `digest(...)` 一并包进 try：读不到 / 算不了都只回空串；
+   `cjhVendorVerified()` 对空串单独报「无法校验：SHA256 算不了（缺 libcrypto-3-x64.dll / OpenSSL 未预加载）」，
+   不再与"内容不符"混为一谈。
+3. 体检里 cjh 那项**按原因分档**：缺 openssl 时提示直接说"本机加载不到 OpenSSL，算不了 SHA256 ⇒ 引擎被判不可用"，
+   并带上已释放文件数；只有真的没有引擎时才给 vendor/LINGQU_CJH 那套指路。
+
+### 证据（干净环境实跑，`LOCALAPPDATA` 指向全新空目录）
+- 应用日志：`[lingqu] 内嵌资源已释放：6 个 → …\lingqu\cjh（cjh / lingqu-cli / OpenSSL）`、
+  `[lingqu] OpenSSL 预加载：…（crypto=true ssl=true）`、`[lingqu] openssl: preloaded:…`；
+- 释放目录 6 件齐全：`cjh.exe` + 4 个 DLL + `lingqu-cli.exe`；
+- 包内 `t2h:ui_report`：`envTotal=9 / envOk=9 / envMiss=0`、`errorCount=0`、`logOk=true`
+  （用户报的那条 `CryptoException` 不再出现，cjh 判定为可用）；
+- 释放出来的 `lingqu-cli.exe` SHA256 `57fa850ee810…` 与包内 CLI 源逐字节一致；
+- 包：`dist/lingqu-0.39.171-win-x64-full/main.exe` **49,095,168 B**（46 MB）。
+- 门禁：`cjpm build` 零警告；`cjpm test` **711/711**（`FAILED: 0 / ERROR: 0`，新增
+  `testSha256FileHexNeverThrows` 钉住"算不了只回空串、不抛"）。
+
+### 未验
+- 仍**没有在物理意义上的干净机器**上跑（本次是重定向 `LOCALAPPDATA` 模拟），
+  DevEco / Rust 工具链缺席的那一半还没验；
+- `t2h:env` 的 `openssl` / `extractedAssets` 目前只在 IPC 回包里，**没有并进 `ui_report`**
+  （界面自检报告里查不到，排查时看应用日志 `%LOCALAPPDATA%\lingqu\lingqu.log` 同样能拿到这两行）。
+
 ## [0.39.170] - 2026-12-05
 
 **用户在新机器上用单文件包实跑一键迁移，抓到两个"器官没递到手上"的硬问题：环境缺了不告诉去哪下、`lingqu-cli` 根本不在包里（agent 撞 127 白烧一轮）。顺带修掉上一轮记下的「上次工程」恢复口径。**
