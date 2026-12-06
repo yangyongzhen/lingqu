@@ -1201,6 +1201,8 @@ public let BAK_LIBRS = "lib.rs.bak"
 public let BAK_INDEX = "index.html.bak"
 /** R2-PORT-015：gen/ohos/entry/hvigorfile.ts 的备份名（0.39.53） */
 public let BAK_HVIGORFILE = "hvigorfile.ts.bak"
+/** R2-PORT-021：EntryAbility.ets 的备份名（0.39.190，鸿蒙黑屏根因） */
+public let BAK_ENTRYABILITY = "EntryAbility.ets.bak"
 
 /** 一个回滚单元：备份文件名 + 工程内相对目标路径（空串 = 由命令层按工程结构解析） */
 public class RevertPair {
@@ -1245,6 +1247,8 @@ public func revertPairs(): ArrayList<RevertPair> {
     out.add(RevertPair(BAK_INDEX, REL_PROJECT + "index.html"))
     // R2-PORT-015（0.39.53）：回滚时把 hvigorfile.ts 还原成带 tauri 钩子的原样
     out.add(RevertPair(BAK_HVIGORFILE, REL_SRC + "gen/ohos/entry/hvigorfile.ts"))
+    // R2-PORT-021（0.39.190）：回滚时把 EntryAbility.ets 还原成带 getUIContext() 的原样
+    out.add(RevertPair(BAK_ENTRYABILITY, REL_SRC + "gen/ohos/entry/src/main/ets/entryability/EntryAbility.ets"))
     out.add(RevertPair(BAK_CARGO, ""))
     return out
 }

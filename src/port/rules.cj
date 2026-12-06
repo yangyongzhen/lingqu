@@ -64,6 +64,7 @@ public func portRules(): ArrayList<PortRule> {
     out.add(PortRule("R2-PORT-018", "音频族（cpal/alsa/rodio/mic-recorder）依赖移出 OHOS ⇒ not(target_env=\"ohos\") 段", false))
     out.add(PortRule("R2-PORT-019", "not-ohos 段作用域检查：段内不许混进普通依赖（只报不写）", true))
     out.add(PortRule("R2-PORT-020", "桌面专属依赖段（not(any(android,ios))）收窄掉 OHOS", false))
+    out.add(PortRule("R2-PORT-021", "注掉 EntryAbility 里 super 之前的 getUIContext()（鸿蒙黑屏且不崩）", false))
     return out
 }
 
@@ -157,10 +158,16 @@ public func ruleIdFromConstructLine(line: String): String {
             if (line.contains("HVIGOR_HOOK_RULE_ID")) {
                 return HVIGOR_HOOK_RULE_ID
             }
+            if (line.contains("ARKTS_UICONTEXT_RULE_ID")) {
+                return ARKTS_UICONTEXT_RULE_ID
+            }
             return ""
         case None =>
             if (line.contains("HVIGOR_HOOK_RULE_ID")) {
                 return HVIGOR_HOOK_RULE_ID
+            }
+            if (line.contains("ARKTS_UICONTEXT_RULE_ID")) {
+                return ARKTS_UICONTEXT_RULE_ID
             }
             return ""
     }

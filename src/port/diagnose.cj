@@ -239,6 +239,43 @@ public func fingerprintLibrary(): ArrayList<Fingerprint> {
         "给交叉编译硬塞 `--cfg`；⑤ 也别把它判成 GTK/ALSA 那类 pkg-config 问题",
         "", PK_GUIDE))
 
+    // FP-027（0.39.190，HuLa 真机实测）：`tauri_plugin_http` 在鸿蒙 init 就 EPERM ⇒ 整条 run() 失败、进程 exit(1)。
+    // 现场：应用 0.5 s 就 `signal:6`，栈里是 `libappspawn_helper(exit+144)`（**应用自己退**，不是原生崩溃），
+    // 沙箱里能读到 `failed to initialize plugin `http`: Operation not permitted (os error 1)`。
+    lib.add(Fingerprint("FP-027", "failed to initialize plugin `http`",
+        "`tauri_plugin_http` 在鸿蒙上 `init()` 返回 `EPERM`（`Operation not permitted (os error 1)`），" +
+        "Tauri 于是让整条 `run()` 返回 Err；若入口把它当致命错误（`std::process::exit(1)` / `unwrap`），" +
+        "表现就是**启动即 `signal:6`**，栈里出现 `libappspawn_helper(exit+144)`——这是**应用主动退出**，" +
+        "别当成原生库崩溃（也别去 ArkWeb/CEF 那边找）",
+        "① 把 `tauri_plugin_http::init()` 从通用插件链里摘出来，只在非鸿蒙注册" +
+        "（`#[cfg(not(target_env = \"ohos\"))] let b = b.plugin(tauri_plugin_http::init());`）；" +
+        "② 前端若用到 `@tauri-apps/plugin-http`，在鸿蒙改走 ArkTS 的 `@ohos.net.http` 或 `fetch`，并登记平台限制；" +
+        "③ 应用入口的 `Err` 分支要把错误**写进沙箱文件**（日志插件此时还没起来），否则只有 `signal:6` 一条线索",
+        "", PK_GUIDE))
+
+    // FP-028（0.39.190，HuLa 真机实测）：日志插件的 `TargetKind::LogDir` 在鸿蒙不可写 ⇒ 同样 init EPERM。
+    // 这是 §4-175 记过的坑的"指纹化"：它排在 http 之后，修完 http 才会露出来。
+    lib.add(Fingerprint("FP-028", "failed to initialize plugin `log`",
+        "`tauri-plugin-log` 在鸿蒙上 `init()` 返回 `EPERM`——默认文件目标 `TargetKind::LogDir` 走 " +
+        "`app_log_dir()`，鸿蒙返回的路径不可写（桌面风格路径 / 权限不足），于是整个插件初始化失败、" +
+        "`run()` 返回 Err；若入口据此 `exit(1)`，现象与 FP-027 一模一样（启动即 abort、栈里有 `exit+144`）",
+        "① 日志目标按平台分流：鸿蒙用 `TargetKind::Folder { path: <沙箱>/logs, file_name: Some(\"app\") }`，" +
+        "桌面继续用 `LogDir`；② 沙箱路径用 `context.filesDir` 的同款绝对路径" +
+        "（HarmonyOS 5 是 `/data/storage/el2/base/haps/entry/files/logs`）；③ 改完确认沙箱里真的出现日志文件，" +
+        "别只看插件初始化不再报错",
+        "", PK_GUIDE))
+
+    // FP-029（0.39.190，HuLa 真机实测）：配置加载走 `resource_dir()` ⇒ 鸿蒙返回 `resource not find: unknown path`。
+    lib.add(Fingerprint("FP-029", "resource not find: unknown path",
+        "应用自己的配置/资源加载调了 `app.path().resource_dir()`（或等价 API），而**鸿蒙不支持资源目录**，" +
+        "返回 `resource not find: unknown path`；若在 `setup` 里 `?` 上去，Tauri 会报 " +
+        "`Failed to setup app: error encountered during setup hook: ... Failed to load configuration` 并 abort",
+        "① 把配置用 `include_bytes!` / `include_str!` **编进二进制**，运行时写到沙箱再按原逻辑读" +
+        "（本项目 HuLa 原本就有 `#[cfg(target_os = \"android\")]` 的内嵌分支，把 `target_env = \"ohos\"` 一并并入即可）；" +
+        "② 别指望 `resource_dir()` 在鸿蒙可用（同族：`app_data_dir()` / `app_log_dir()` 也不可信，见 §4-175/§4-199）；" +
+        "③ 修完确认沙箱里出现配置/产物文件，再看 setup 是否走完",
+        "", PK_GUIDE))
+
     return lib
 }
 

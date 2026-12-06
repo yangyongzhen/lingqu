@@ -21,8 +21,9 @@ public func testRevertPairsCoverAllAppliedFiles(): Unit {
     // 这条用例锁的是「映射表本身」，命令层只需按表做 IO，不会再各写一份路径。
     let pairs = revertPairs()
     // 0.39.53：R2-PORT-015 也会改工程文件（gen/ohos/entry/hvigorfile.ts），回滚表跟着变 6 条。
+    // 0.39.190：R2-PORT-021 改 gen/ohos/.../EntryAbility.ets（鸿蒙黑屏根因）⇒ 7 条。
     // 这条断言的作用就是"改了文件却没进回滚表"时当场报红（§4-33）。
-    @Assert(pairs.size, 6)
+    @Assert(pairs.size, 7)
 
     var cargoRel = "unset"
     var sawToolchain = false
@@ -30,6 +31,7 @@ public func testRevertPairsCoverAllAppliedFiles(): Unit {
     var sawLib = false
     var sawIndex = false
     var sawHvigor = false
+    var sawEntryAbility = false
     for (p in pairs) {
         if (p.backupFile == BAK_CARGO) {
             cargoRel = p.relTarget
@@ -50,6 +52,10 @@ public func testRevertPairsCoverAllAppliedFiles(): Unit {
         if (p.backupFile == BAK_HVIGORFILE && p.relTarget == REL_SRC + "gen/ohos/entry/hvigorfile.ts") {
             sawHvigor = true
         }
+        if (p.backupFile == BAK_ENTRYABILITY &&
+            p.relTarget == REL_SRC + "gen/ohos/entry/src/main/ets/entryability/EntryAbility.ets") {
+            sawEntryAbility = true
+        }
     }
     // Cargo.toml 的落点由命令层用 cargoTomlPathOf 解析（可能在 src-tauri/ 也可能在根）
     @Assert(cargoRel, "")
@@ -58,6 +64,7 @@ public func testRevertPairsCoverAllAppliedFiles(): Unit {
     @Assert(sawLib, true)
     @Assert(sawIndex, true)
     @Assert(sawHvigor, true)
+    @Assert(sawEntryAbility, true)
     // 回滚表里**不许**再出现写死的 src-tauri 前缀（扁平工程会一个都匹配不上）
     for (p in pairs) {
         @Assert(p.relTarget.startsWith("src-tauri/"), false)

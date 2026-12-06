@@ -308,3 +308,40 @@ Rust 侧凭印象写死一处、ArkTS 用 `this.context.filesDir` 写另一处 �
 （`{"ok":true,"pending":true,"dir":this.context.filesDir}`），Rust 按它拼路径，**不许各写一份**；
 ③ 沙箱 `hdc shell` 读不到（`Permission denied`），要取文件用 `hdc file recv -b <bundle> <绝对路径>`，
 拿不准路径就同时 `println!` 到 stdout（鸿蒙下进 hilog）当证据。
+
+## 鸿蒙"黑屏但不崩"：`super.onWindowStageCreate` 之前别调会抛异常的 API（2026-12-06 实测）
+
+**现象**：应用起来 0.5 s 后是**纯黑**（截图只有底部手势条），**不崩**、日志无报错、`OnPageEnd` 全量 0。
+
+**判据**：hilog 里 `WMSLayout … uiContent is nullptr` ⇒ 窗口建了但 `loadContent` 从未调用。
+
+**根因**：`EntryAbility.onWindowStageCreate` 里写了
+
+```ts
+this.uiCtx = window.getUIContext();   // webview 模式抛异常
+super.onWindowStageCreate(windowStage);   // ← 永远执行不到
+```
+
+`onWindowStageCreate` 是 `async`，异常被吞 ⇒ 不崩不打日志 ⇒ 只有黑屏。删掉该行（`uiCtx` 大多没用），
+同一份代码立刻渲染出首页。已做成规则 **R2-PORT-021**（幂等注掉 + `.bak` + 可回滚）。
+`UIContext` 一律在 `super` **之后**取；`super` 之前只放绝不抛的调用。
+
+## "启动即 signal:6" 要分清「应用自己 exit」与「原生崩溃」（2026-12-06 实测）
+
+- `si_code(-6)` = `SI_TKILL` ⇒ 自我 abort；
+- 栈里出现 **`libappspawn_helper(exit+144)`** ⇒ **应用主动 `std::process::exit()`**，不是库崩；
+- 拿栈的可行通道：**`hdc bugreport <文件>`** 会把 faultlog **正文**导出（文本，不是 zip），
+  里面就有 `cppcrash-<bundle>-<时间戳>.log` 的完整栈（`hdc shell cat /data/log/...` 是读不到的）；
+- 再把致命分支的错误**写进沙箱文件**（日志插件此时常常还没起来），逐个拿到真因。
+  本轮就是这么挖出三连环：`failed to initialize plugin \`http\``（EPERM）→ `\`log\``（LogDir 不可写）→
+  `Failed to load configuration: resource not find: unknown path`（配置走 `resource_dir()`）。
+
+## 一轮里同时出现"改了没生效 / 构建失败还是装上了 / 代码在产物里但没触发" = 链路假绿
+
+1. **`[patch.crates-io]` 静默不生效**：`Cargo.lock` 还锁着别的版本时只有一句
+   `warning: patch … was not used in the crate graph`。判据：`grep -A1 'name = "<包>"' Cargo.lock`，
+   必要时 `cargo update -p <包>`；
+2. **`hap` 在 `cargo build` 失败时仍用旧的 `.so` 打包**，`deploy` 照样报 `installed/started=true`
+   ⇒ 每次验证先确认 `[build=0]` 且产物 mtime 变新；
+3. **代码在 `.so` 里 ≠ 有人在调它**：`grep -ac "<特征串>" libxxx.so` 命中只说明编进去了，
+   还要 `grep -n` 调用点（本轮隔离实验误删了 `install_dialog_driver(...)` 的调用，白查好几轮）。

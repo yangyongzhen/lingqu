@@ -5,6 +5,35 @@
 
 ---
 
+## [0.39.190] - 2026-12-06
+
+**HuLa 真机这一轮把三件事做实了：启动崩溃的真因（三连环）、黑屏的真因（一行 ArkTS）、
+以及 dialog 桥两端的实测证据；并把它们按层级沉淀成 1 条规则 + 3 条指纹 + 3 条 AGENTS 坑。**
+
+### Added
+- **规则 `R2-PORT-021`**：注掉 `EntryAbility.onWindowStageCreate` 里 `super` **之前**的 `window.getUIContext()`
+  （幂等、带 `.bak`、进 `revertPairs()`）。判据：hilog 里 `WMSLayout … uiContent is nullptr`。
+  根因：`getUIContext()` 在 `mode: 'webview'` 下抛异常，而该生命周期是 `async` ⇒ **异常被吞** ⇒
+  `super` 执行不到 ⇒ `loadContent` 不调用 ⇒ **整窗黑屏且不崩、无日志**。删掉后同一份代码立刻渲染首页。
+- **指纹 `FP-027` / `FP-028` / `FP-029`**（鸿蒙启动三连环，逐个显现）：`tauri_plugin_http` init 返回 EPERM ⇒
+  只在桌面注册；`tauri-plugin-log` 的 `TargetKind::LogDir` 在鸿蒙不可写 ⇒ 改 `Folder{沙箱/logs}`；
+  配置加载走 `resource_dir()` 返回 `resource not find: unknown path` ⇒ 并入内嵌 yaml 分支。
+
+### Changed
+- 规则 20 → **21**、指纹 24 → **27**、单测 **735** 例；README / 迁移指南 / 需求追踪 / AI自进化飞轮 同步计数与范围。
+
+### Fixed
+- 文档层纠正一条**被推翻的结论**：先前记「真机 picker 已弹出」不成立——那版应用其实启动即崩、
+  版面里的文件列表是残留窗口；硬判据是 `OnPageEnd` 全量 **0**。
+
+### 证据（真机）
+- 启动崩溃修好后：应用稳定存活、`exit-err.txt`/`panic-early.log` 不再新增、无新 `signal:6`；
+- 截图：HuLa **登录页完整渲染**；
+- 探针落盘：`ack={"ok":true,"pending":true,"dir":"…/haps/entry/files"}` → `result={"ok":false,"paths":[]}`
+  ⇒ **Rust→ArkTS 与 ArkTS→Rust 两条通道都通**；
+- 截图：探针触发时**系统文件选择器可见地弹出**。
+- **未验**：选中文件后"路径回填"还差一次真实点选（`uitest` 点不进 picker 的另一 ability 窗口）。
+
 ## [0.39.189] - 2026-12-06
 
 **GTK 那一族（`glib/atk/gdk/pango/cairo-sys`）在鸿蒙上无解——根在 `tauri-plugin-dialog` 里的 `rfd`。

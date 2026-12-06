@@ -1682,6 +1682,9 @@ public class PortCommand <: CommandHandler {
         // R2-PORT-015（0.39.53）：hvigorfile.ts 里的 tauri Rust 钩子会 panic（hvigor 00308018）——
         // 本工具的 t2h:hap 自己装配 .so，不需要它，命中就注掉（有备份、可回滚、幂等）
         result.outcomes.add(hvigorHookOutcome("${srcTauriDir}/gen/ohos/entry/hvigorfile.ts"))
+        // R2-PORT-021（0.39.190）：EntryAbility 里 super 之前调 getUIContext() ⇒ 鸿蒙整窗黑屏且不崩、无日志
+        // （getUIContext 在 webview 模式抛异常，async 里被吞 ⇒ super 执行不到 ⇒ loadContent 不调用）
+        result.outcomes.add(arktsUiContextOutcome("${srcTauriDir}/gen/ohos/entry/src/main/ets/entryability/EntryAbility.ets"))
         // 桥的双侧检测（0.39.114）：只报不写，见 bridgeSidesOutcome 的注释
         result.outcomes.add(bridgeSidesOutcome(path, srcTauriDir))
         // 未设 SDK 路径时 008 没法生成可用链接器配置——降级为提示（不写坏文件）
