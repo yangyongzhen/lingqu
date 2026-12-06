@@ -65,6 +65,9 @@ public func portRules(): ArrayList<PortRule> {
     out.add(PortRule("R2-PORT-019", "not-ohos 段作用域检查：段内不许混进普通依赖（只报不写）", true))
     out.add(PortRule("R2-PORT-020", "桌面专属依赖段（not(any(android,ios))）收窄掉 OHOS", false))
     out.add(PortRule("R2-PORT-021", "注掉 EntryAbility 里 super 之前的 getUIContext()（鸿蒙黑屏且不崩）", false))
+    out.add(PortRule("R2-PORT-022", "tauri_plugin_http 只在非鸿蒙注册（鸿蒙 init 返回 EPERM ⇒ 启动 exit(1)）", false))
+    out.add(PortRule("R2-PORT-023", "日志文件目标按平台分流：鸿蒙写沙箱（LogDir 不可写 ⇒ init EPERM）", false))
+    out.add(PortRule("R2-PORT-024", "配置加载并入内嵌 yaml 分支（鸿蒙不支持 resource_dir）", false))
     return out
 }
 
@@ -161,6 +164,15 @@ public func ruleIdFromConstructLine(line: String): String {
             if (line.contains("ARKTS_UICONTEXT_RULE_ID")) {
                 return ARKTS_UICONTEXT_RULE_ID
             }
+            if (line.contains("HTTP_PLUGIN_RULE_ID")) {
+                return HTTP_PLUGIN_RULE_ID
+            }
+            if (line.contains("LOG_TARGET_RULE_ID")) {
+                return LOG_TARGET_RULE_ID
+            }
+            if (line.contains("RESDIR_CONFIG_RULE_ID")) {
+                return RESDIR_CONFIG_RULE_ID
+            }
             return ""
         case None =>
             if (line.contains("HVIGOR_HOOK_RULE_ID")) {
@@ -168,6 +180,15 @@ public func ruleIdFromConstructLine(line: String): String {
             }
             if (line.contains("ARKTS_UICONTEXT_RULE_ID")) {
                 return ARKTS_UICONTEXT_RULE_ID
+            }
+            if (line.contains("HTTP_PLUGIN_RULE_ID")) {
+                return HTTP_PLUGIN_RULE_ID
+            }
+            if (line.contains("LOG_TARGET_RULE_ID")) {
+                return LOG_TARGET_RULE_ID
+            }
+            if (line.contains("RESDIR_CONFIG_RULE_ID")) {
+                return RESDIR_CONFIG_RULE_ID
             }
             return ""
     }

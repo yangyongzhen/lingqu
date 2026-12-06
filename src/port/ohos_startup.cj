@@ -1,0 +1,367 @@
+/**
+ * 规则 R2-PORT-022 / 023 / 024：鸿蒙**启动期**三连环（2026-12-06 在 HuLa 真机逐个挖出来的）。
+ *
+ * 三者都会让应用「起来 0.5 s 就 signal:6」，而现场只有 `libappspawn_helper(exit+144)`
+ * （= 应用自己 `exit(1)`），日志插件此时往往还没起来 ⇒ 没有日志、没有 Rust 栈，极难查。
+ * 所以把三处的**修法**直接做成确定性规则，别再指望 agent 现场推。
+ *
+ * | 规则 | 现象 | 修法 |
+ * |---|---|---|
+ * | 022 | `failed to initialize plugin \`http\`: Operation not permitted` | 把 `tauri_plugin_http::init()` 从通用链摘出，只在非鸿蒙注册 |
+ * | 023 | `failed to initialize plugin \`log\`: … EPERM` | 日志文件目标从 `TargetKind::LogDir` 换成沙箱目录（`LogDir` 在鸿蒙不可写） |
+ * | 024 | `Failed to load configuration: … resource not find: unknown path` | 配置加载并入"内嵌 yaml"分支，别用 `resource_dir()` |
+ *
+ * 纪律（三条都一样）：
+ *   ① **只改认得出的形状**——形状不符就跳过并说明，不猜；
+ *   ② 幂等：带各自 `lingqu: R2-PORT-0xx` 标记就跳过；
+ *   ③ 改的是应用自己的源码，全部走命令层的"备份 → 整份写回"，可 `revert` 回滚。
+ */
+
+package lingqu.port
+
+import std.collection.*
+import std.fs.*
+
+public let HTTP_PLUGIN_RULE_ID: String = "R2-PORT-022"
+public let LOG_TARGET_RULE_ID: String = "R2-PORT-023"
+public let RESDIR_CONFIG_RULE_ID: String = "R2-PORT-024"
+public let HTTP_PLUGIN_MARKER: String = "lingqu: R2-PORT-022"
+public let LOG_TARGET_MARKER: String = "lingqu: R2-PORT-023"
+public let RESDIR_CONFIG_MARKER: String = "lingqu: R2-PORT-024"
+
+/** 沙箱里给日志用的目录（HarmonyOS 5 的 filesDir） */
+public let OHOS_LOG_DIR: String = "/data/storage/el2/base/haps/entry/files/logs"
+
+/** 纯函数产物：整份新文本 + 是否改动 + 说明 */
+public class RustFix {
+    public var changed: Bool = false
+    public var text: String = ""
+    public var note: String = ""
+
+    public init() {}
+}
+
+func fixLinesOf(text: String): ArrayList<String> {
+    let out = ArrayList<String>()
+    for (l in text.replace("\r\n", "\n").split("\n", -1)) {
+        out.add(l)
+    }
+    return out
+}
+
+/** 行首空格数（缩进），逐字节判 32，避免依赖 trimLeft 之类不存在的 API */
+func fixIndentOf(line: String): Int64 {
+    var i: Int64 = 0
+    while (i < line.size) {
+        if (line[i] == 32) {
+            i += 1
+        } else {
+            break
+        }
+    }
+    return i
+}
+
+func fixIndentTextOf(line: String): String {
+    return line[0..fixIndentOf(line)]
+}
+
+// ===== R2-PORT-022：`tauri_plugin_http::init()` 只在桌面注册 =====
+
+/**
+ * 纯函数：把链式 `.plugin(tauri_plugin_http::init())` 摘出来，改成 cfg 门控的独立注册。
+ *
+ * 形状要求：该行 trim 后以 `.plugin(` 开头（即确实在 builder 链上），且能找到语句结束行（以 `;` 结尾）。
+ * 不满足就跳过并说明——不猜。
+ */
+public func desktopOnlyHttpPlugin(text: String): RustFix {
+    let fix = RustFix()
+    fix.text = text
+    if (!text.contains("tauri_plugin_http::init()")) {
+        fix.note = "没有 `tauri_plugin_http::init()`——不适用"
+        return fix
+    }
+    if (text.contains(HTTP_PLUGIN_MARKER)) {
+        fix.note = "已经处理过（有 ${HTTP_PLUGIN_MARKER}）——跳过"
+        return fix
+    }
+    let lines = fixLinesOf(text)
+    var idx: Int64 = -1
+    var i: Int64 = 0
+    while (i < Int64(lines.size)) {
+        if (lines[i].contains("tauri_plugin_http::init()")) {
+            idx = i
+            break
+        }
+        i += 1
+    }
+    if (idx < 0) {
+        fix.note = "找不到注册行——跳过"
+        return fix
+    }
+    let line = lines[idx]
+    if (!line.trimAscii().startsWith(".plugin(")) {
+        fix.note = "`tauri_plugin_http::init()` 不在 builder 链上（不是 .plugin(...) 形态）——需人工处理"
+        return fix
+    }
+    // 语句结束：从 idx 起第一处 trim 后以 ; 结尾的行
+    var endIdx: Int64 = -1
+    i = idx
+    while (i < Int64(lines.size)) {
+        if (lines[i].trimAscii().endsWith(";")) {
+            endIdx = i
+            break
+        }
+        i += 1
+    }
+    if (endIdx < 0) {
+        fix.note = "找不到该语句的结束行（没有以 ; 结尾的行）——跳过"
+        return fix
+    }
+    let indent = fixIndentTextOf(line)
+    let out = ArrayList<String>()
+    i = 0
+    while (i < Int64(lines.size)) {
+        if (i == idx) {
+            out.add("${indent}// ${line.trimAscii()}   // ${HTTP_PLUGIN_MARKER}")
+        } else {
+            out.add(lines[i])
+        }
+        if (i == endIdx) {
+            out.add("")
+            out.add("${indent}// ${HTTP_PLUGIN_MARKER}：鸿蒙上 init 返回 EPERM ⇒ 整条 run() 失败、进程 exit(1)")
+            out.add("${indent}#[cfg(not(target_env = \"ohos\"))]")
+            out.add("${indent}let builder = builder.plugin(tauri_plugin_http::init());")
+        }
+        i += 1
+    }
+    fix.changed = true
+    fix.text = joinLines(out.toArray())
+    fix.note = "把 `tauri_plugin_http` 从通用插件链摘出，只在非鸿蒙注册（鸿蒙 init 返回 EPERM）"
+    return fix
+}
+
+// ===== R2-PORT-023：日志文件目标换成沙箱目录 =====
+
+/** 023 注入的 helper（自包含；`Target` / `TargetKind` 在该文件里本来就有） */
+func sandboxLogTargetHelperOf(): String {
+    var s = ""
+    s += "\n// ${LOG_TARGET_MARKER}：鸿蒙上 TargetKind::LogDir 解析到不可写路径 ⇒ 日志插件 init 返回 EPERM\n"
+    s += "// ⇒ 整条 run() 失败、进程 exit(1)。这里按平台分流，鸿蒙写沙箱。\n"
+    s += "#[allow(dead_code)]\n"
+    s += "fn lingqu_log_target() -> Target {\n"
+    s += "    #[cfg(not(target_env = \"ohos\"))]\n"
+    s += "    {\n"
+    s += "        Target::new(TargetKind::LogDir {\n"
+    s += "            file_name: Some(\"logs\".to_string()),\n"
+    s += "        })\n"
+    s += "    }\n"
+    s += "    #[cfg(target_env = \"ohos\")]\n"
+    s += "    {\n"
+    s += "        Target::new(TargetKind::Folder {\n"
+    s += "            path: std::path::PathBuf::from(\"${OHOS_LOG_DIR}\"),\n"
+    s += "            file_name: Some(\"logs\".to_string()),\n"
+    s += "        })\n"
+    s += "    }\n"
+    s += "}\n"
+    return s
+}
+
+/**
+ * 纯函数：把 `Target::new(TargetKind::LogDir { file_name: ... })` 换成 `lingqu_log_target()` 并注入 helper。
+ *
+ * 只认「三行形状」：`Target::new(TargetKind::LogDir` / `file_name: …` / `}),`。
+ * 形状不符（单行写法、或不在数组里）就跳过并说明。
+ */
+public func sandboxLogTarget(text: String): RustFix {
+    let fix = RustFix()
+    fix.text = text
+    if (!text.contains("TargetKind::LogDir")) {
+        fix.note = "没有 `TargetKind::LogDir`——不适用"
+        return fix
+    }
+    if (text.contains("lingqu_log_target")) {
+        fix.note = "已经处理过（有 lingqu_log_target）——跳过"
+        return fix
+    }
+    let lines = fixLinesOf(text)
+    var start: Int64 = -1
+    var i: Int64 = 0
+    while (i < Int64(lines.size)) {
+        if (lines[i].contains("Target::new(TargetKind::LogDir")) {
+            start = i
+            break
+        }
+        i += 1
+    }
+    if (start < 0) {
+        fix.note = "找不到 `Target::new(TargetKind::LogDir`（可能是单行写法或已被改写）——需人工处理"
+        return fix
+    }
+    if (start + 2 >= Int64(lines.size)) {
+        fix.note = "`TargetKind::LogDir` 结构不完整——跳过"
+        return fix
+    }
+    if (!lines[start + 1].contains("file_name:")) {
+        fix.note = "第二行不是 `file_name:`（形状不符）——需人工处理"
+        return fix
+    }
+    if (lines[start + 2].trimAscii() != "})," && lines[start + 2].trimAscii() != "})") {
+        fix.note = "第三行不是收尾 `}),`（形状不符）——需人工处理"
+        return fix
+    }
+    let indent = fixIndentTextOf(lines[start])
+    let out = ArrayList<String>()
+    i = 0
+    while (i < Int64(lines.size)) {
+        if (i == start) {
+            out.add("${indent}lingqu_log_target(),   // ${LOG_TARGET_MARKER}")
+            i = start + 3
+            continue
+        }
+        out.add(lines[i])
+        i += 1
+    }
+    fix.changed = true
+    fix.text = joinLines(out.toArray()) + sandboxLogTargetHelperOf()
+    fix.note = "日志文件目标改成 `lingqu_log_target()`：鸿蒙写沙箱 ${OHOS_LOG_DIR}（LogDir 在鸿蒙不可写 ⇒ init EPERM）"
+    return fix
+}
+
+// ===== R2-PORT-024：配置加载并入内嵌分支（别用 resource_dir） =====
+
+/**
+ * 纯函数：把配置加载的 `#[cfg(not(target_os = "android"))]` / `#[cfg(target_os = "android")]`
+ * 扩成"android **或** ohos"，让鸿蒙也走文件里已有的"内嵌 yaml"分支。
+ *
+ * 前提：文件里确实调了 `resource_dir()`（否则不是这类文件，别乱改）。
+ * 幂等：已经出现 `target_env = "ohos"` 就跳过。
+ */
+public func embeddedConfigForOhos(text: String): RustFix {
+    let fix = RustFix()
+    fix.text = text
+    if (!text.contains("resource_dir()")) {
+        fix.note = "没有 `resource_dir()`——不适用"
+        return fix
+    }
+    if (text.contains("target_env = \"ohos\"")) {
+        fix.note = "已经并入 ohos 分支——跳过"
+        return fix
+    }
+    let notAndroid = "#[cfg(not(target_os = \"android\"))]"
+    let notAndroidOhos = "#[cfg(not(any(target_os = \"android\", target_env = \"ohos\")))]"
+    let android = "#[cfg(target_os = \"android\")]"
+    let androidOhos = "#[cfg(any(target_os = \"android\", target_env = \"ohos\"))]"
+    var n: Int64 = 0
+    var t = text
+    while (t.contains(notAndroid)) {
+        t = t.replace(notAndroid, notAndroidOhos)
+        n += 1
+    }
+    while (t.contains(android)) {
+        t = t.replace(android, androidOhos)
+        n += 1
+    }
+    if (n == 0) {
+        fix.note = "文件里有 `resource_dir()`，但没找到 android 分支的 cfg——需人工判断"
+        return fix
+    }
+    fix.changed = true
+    fix.text = t
+    fix.note = "把 ${n} 处 android 分支的 cfg 扩到 ohos ⇒ 鸿蒙也走内嵌 yaml，绕开 resource_dir()（鸿蒙不支持资源目录）"
+    return fix
+}
+
+// ===== 文件定位（022/024 要找到"含锚点的那份 .rs"） =====
+
+func collectRsInto(dir: String, out: ArrayList<String>, depth: Int64): Unit {
+    if (depth > 4) {
+        return
+    }
+    var entries: Array<FileInfo> = []
+    try {
+        entries = Directory.readFrom(dir)
+    } catch (e: Exception) {
+        return
+    }
+    for (f in entries) {
+        let child = "${dir}/${f.name}"
+        if (f.isDirectory()) {
+            collectRsInto(child, out, depth + 1)
+        } else if (f.name.endsWith(".rs")) {
+            out.add(child)
+        }
+    }
+}
+
+/** 在 `srcDir` 下递归找第一份含 `needle` 的 .rs；找不到返回空串 */
+public func firstRsFileContaining(srcDir: String, needle: String): String {
+    if (!exists(Path(srcDir))) {
+        return ""
+    }
+    let files = ArrayList<String>()
+    collectRsInto(srcDir, files, 0)
+    for (f in files) {
+        var text = ""
+        try {
+            text = String.fromUtf8(File.readFrom(f))
+        } catch (e: Exception) {
+            continue
+        }
+        if (text.contains(needle)) {
+            return f
+        }
+    }
+    return ""
+}
+
+/** 读文件文本；失败返回空串 */
+func readFixTextOf(path: String): String {
+    try {
+        return String.fromUtf8(File.readFrom(path))
+    } catch (e: Exception) {
+        return ""
+    }
+}
+
+func fillOutcomeOf(o: RuleOutcome, path: String, anchor: String, fix: RustFix, what: String): RuleOutcome {
+    o.tier = T_AUTO
+    if (path.size == 0) {
+        o.note = "没找到含 `${anchor}` 的 .rs 文件——${what}不适用"
+        return o
+    }
+    let text = readFixTextOf(path)
+    if (text.size == 0) {
+        o.note = "读 ${path} 失败——跳过"
+        return o
+    }
+    o.note = "${path}：${fix.note}"
+    o.applied = fix.changed
+    o.before = if (fix.changed) { text } else { "" }
+    o.after = if (fix.changed) { fix.text } else { "" }
+    return o
+}
+
+/** R2-PORT-022 的产出：在 srcDir 里找注册 http 插件的那份 .rs 并就地改写 */
+public func httpPluginOutcome(srcDir: String): RuleOutcome {
+    let path = firstRsFileContaining(srcDir, "tauri_plugin_http::init()")
+    let text = if (path.size > 0) { readFixTextOf(path) } else { "" }
+    return fillOutcomeOf(RuleOutcome(HTTP_PLUGIN_RULE_ID, false, "", "", ""), path,
+        "tauri_plugin_http::init()", desktopOnlyHttpPlugin(text), "http 插件门控")
+}
+
+/** R2-PORT-023 的产出：在 srcDir 里找日志插件的 target 列表并就地改写 */
+public func logTargetOutcome(srcDir: String): RuleOutcome {
+    let path = firstRsFileContaining(srcDir, "TargetKind::LogDir")
+    let text = if (path.size > 0) { readFixTextOf(path) } else { "" }
+    return fillOutcomeOf(RuleOutcome(LOG_TARGET_RULE_ID, false, "", "", ""), path,
+        "TargetKind::LogDir", sandboxLogTarget(text), "日志目标分流")
+}
+
+/** R2-PORT-024 的产出：在 srcDir 里找调用 resource_dir() 的那份 .rs 并就地改写 */
+public func resDirConfigOutcome(srcDir: String): RuleOutcome {
+    let path = firstRsFileContaining(srcDir, "resource_dir()")
+    let text = if (path.size > 0) { readFixTextOf(path) } else { "" }
+    return fillOutcomeOf(RuleOutcome(RESDIR_CONFIG_RULE_ID, false, "", "", ""), path,
+        "resource_dir()", embeddedConfigForOhos(text), "配置内嵌")
+}

@@ -1685,6 +1685,12 @@ public class PortCommand <: CommandHandler {
         // R2-PORT-021（0.39.190）：EntryAbility 里 super 之前调 getUIContext() ⇒ 鸿蒙整窗黑屏且不崩、无日志
         // （getUIContext 在 webview 模式抛异常，async 里被吞 ⇒ super 执行不到 ⇒ loadContent 不调用）
         result.outcomes.add(arktsUiContextOutcome("${srcTauriDir}/gen/ohos/entry/src/main/ets/entryability/EntryAbility.ets"))
+        // R2-PORT-022/023/024（0.39.191）：鸿蒙启动期三连环的修法（http 插件 EPERM / 日志 LogDir 不可写 /
+        // 配置 resource_dir 不支持）。目标文件是**扫描发现的**，回滚走 modules/manifest.txt 那一套。
+        let ohosRustSrcDir = "${srcTauriDir}/src"
+        result.outcomes.add(httpPluginOutcome(ohosRustSrcDir))
+        result.outcomes.add(logTargetOutcome(ohosRustSrcDir))
+        result.outcomes.add(resDirConfigOutcome(ohosRustSrcDir))
         // 桥的双侧检测（0.39.114）：只报不写，见 bridgeSidesOutcome 的注释
         result.outcomes.add(bridgeSidesOutcome(path, srcTauriDir))
         // 未设 SDK 路径时 008 没法生成可用链接器配置——降级为提示（不写坏文件）
@@ -1773,6 +1779,24 @@ public class PortCommand <: CommandHandler {
                         if (exists(Path(p)) && o.after != "") {
                             backupFile(p, "${backupPath}/${BAK_HVIGORFILE}")
                             File.writeTo(p, o.after.toArray())
+                            wroteAny = true
+                        }
+                    }
+                    if (o.id == "R2-PORT-022" && o.applied) {
+                        let p = firstRsFileContaining("${srcTauriDir}/src", "tauri_plugin_http::init()")
+                        if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p, o.after)) {
+                            wroteAny = true
+                        }
+                    }
+                    if (o.id == "R2-PORT-023" && o.applied) {
+                        let p = firstRsFileContaining("${srcTauriDir}/src", "TargetKind::LogDir")
+                        if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p, o.after)) {
+                            wroteAny = true
+                        }
+                    }
+                    if (o.id == "R2-PORT-024" && o.applied) {
+                        let p = firstRsFileContaining("${srcTauriDir}/src", "resource_dir()")
+                        if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p, o.after)) {
                             wroteAny = true
                         }
                     }
@@ -1879,6 +1903,40 @@ func ensurePortDirs(dir: String): Unit {
  * 第二条是 0.39.81 修的：二次 apply 时源文件已是迁移后的内容，覆盖备份等于把
  * "原始状态"弄丢，revert 之后工程还是迁移态——回滚能力静默失效（§4-33 同族）。
  */
+/**
+ * 0.39.191：R2-PORT-022/023/024 的写回。
+ *
+ * 这三条的目标文件是**扫描发现的**（不同工程把 http 插件注册在 `common/init.rs`、
+ * `lib.rs` 或别处），所以不能像 015 那样写死路径；备份与回滚统一走
+ * `modules/<rel>.bak` + `modules/manifest.txt` 那一套（与 R2-PORT-009 的模块级改写同源，
+ * §4-33：改了文件就必须进回滚链路，否则 revert 之后工程还是迁移态）。
+ */
+func writeDiscoveredRsRuleOf(srcDir: String, backupPath: String, filePath: String, after: String): Bool {
+    if (filePath.size == 0 || after.size == 0) {
+        return false
+    }
+    let prefix = "${srcDir}/"
+    if (!filePath.startsWith(prefix)) {
+        return false
+    }
+    let rel = filePath[prefix.size..]
+    let bakDir = "${backupPath}/modules"
+    if (!exists(Path(bakDir))) {
+        Directory.create(Path(bakDir), recursive: true)
+    }
+    backupFile(filePath, "${bakDir}/${rel.replace("/", "__")}.bak")
+    File.writeTo(filePath, after.toArray())
+    let mf = "${bakDir}/manifest.txt"
+    var text = ""
+    if (exists(Path(mf))) {
+        text = lenientUtf8(File.readFrom(mf))
+    }
+    if (!text.contains("${rel}\n")) {
+        File.writeTo(mf, (text + "${rel}\n").toArray())
+    }
+    return true
+}
+
 public func backupFile(src: String, dst: String): Unit {
     if (exists(Path(src)) && !exists(Path(dst))) {
         File.writeTo(dst, File.readFrom(src))

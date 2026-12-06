@@ -5,6 +5,32 @@
 
 ---
 
+## [0.39.191] - 2026-12-06
+
+**把鸿蒙「启动期三连环」的修法从"指纹给指引、人动手"升级成确定性的规则。
+这三者的共同点是现场几乎没有线索：应用 0.5 s 就 `exit(1)`，日志插件还没起来、panic hook 抓不到，
+栈里只有 `libappspawn_helper(exit+144)`。**
+
+### Added
+- **`R2-PORT-022`**：把 `tauri_plugin_http::init()` 从 builder 链摘出，改成
+  `#[cfg(not(target_env = "ohos"))]` 的独立注册（鸿蒙上它 `init()` 返回 `EPERM` ⇒ 整条 `run()` 失败）。
+- **`R2-PORT-023`**：日志文件目标改成 `lingqu_log_target()`——桌面仍用 `TargetKind::LogDir`，
+  鸿蒙写沙箱 `…/haps/entry/files/logs`（`LogDir` 在鸿蒙不可写 ⇒ 插件 init EPERM）。
+- **`R2-PORT-024`**：配置加载的 `#[cfg(not(target_os = "android"))]` / `#[cfg(target_os = "android")]`
+  扩成"android **或** ohos"，让鸿蒙走进文件里已有的"内嵌 yaml"分支，绕开 `resource_dir()`。
+
+### 设计纪律（三条一致）
+- **只改认得出的形状**：链式 `.plugin(...)`、三行 `Target::new(TargetKind::LogDir { … })`、
+  文件里确有 `resource_dir()`——形状不符就**跳过并说明**，不猜；
+- **幂等**：各自带 `lingqu: R2-PORT-0xx` 标记，二次运行不改；
+- **可回滚**：目标文件是**扫描发现的**（不同工程注册处不同），所以备份与回滚统一走
+  `modules/<rel>.bak` + `modules/manifest.txt`（与 `R2-PORT-009` 的模块级改写同源）；
+  `backupFile` 本身"已有备份不覆盖"，避免二次 apply 把原始状态弄丢。
+
+### Changed
+- 规则 21 → **24**、范围 `R2-PORT-001…024`、单测 **744** 例；README / AI自进化飞轮 / 迁移指南 /
+  需求追踪 同步；新增 `src/tests/ohos_startup_rules_test.cj`（10 例：三条规则的主路径 / 幂等 / 形状不符跳过）。
+
 ## [0.39.190] - 2026-12-06
 
 **HuLa 真机这一轮把三件事做实了：启动崩溃的真因（三连环）、黑屏的真因（一行 ArkTS）、
