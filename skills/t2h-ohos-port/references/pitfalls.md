@@ -356,3 +356,14 @@ super.onWindowStageCreate(windowStage);   // ← 永远执行不到
 
 > 这两条都属"实测受阻但有明确原因"：能力位处置仍记 `unknown`，note 里写清卡点——
 > **别把"没测通"写成"不可用"**（limit 要的是"鸿蒙做不到"的证据，不是"我没搞定"）。
+
+## 能力位实测的四个正反例（2026-12-06 HuLa 真机，都是"一行参数"或"一个 kit"的事）
+
+| 能力 | 结论 | 关键 |
+|---|---|---|
+| 保存对话框 | **可用** | `DocumentSaveOptions` 必须给 `fileSuffixChoices`；缺了 save() 会**静默返回空、不弹窗**（catch 也不触发） |
+| 系统通知 | **可用** | 先 `requestEnableNotification()` 再 `publish()`；裸 publish 回 1600004（开关未开）。活动通知数 `getActiveNotificationCount()` = 1 才算活 |
+| keychain | **可用** | 用 `@kit.AssetStoreKit` 的 `asset.add`/`asset.query`（不是 huks）；Alias/SECRET 经 `util.TextEncoder` 转 Uint8Array |
+| 分享 | **仍未通** | `startAbility` + `ohos.want.action.sendData` 回 **16000019**（无匹配目标）⇒ 换 Share Kit（`@ohos.systemShare`）或带 uri/utd 的隐式 Want |
+
+> 判据统一：**能截到画面 / 能读到活动状态**才算 `app`；只"publish 返回 ok""save 没报错"都不够。

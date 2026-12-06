@@ -75,12 +75,12 @@ public func capabilityCatalog(): Array<CapItem> {
             "result 回投均被 Rust 读到",
         "「用户真选一个文件 → 路径回填」还差一次人工点选（uitest 点不进 picker 那个 ability 的列表）"))
     out.add(CapItem("文件系统", "保存对话框", "可用（rfd save dialog）",
-        "实测受阻：`DocumentSavePicker.save()` 返回**空数组且不弹窗**（同一通道的 `select()` 正常）",
-        "unknown",
-        "HuLa 真机 2026-12-06：探针 cmd=file save=true 跑两轮，result={ok:false,paths:[]}；catch 分支未触发 " +
-            "⇒ 是 save() 直接 resolve 空数组；同刻截图无保存框",
-        "下一步：对照官方 sample 检查 `DocumentSaveOptions`（可能要 `fileSuffixChoices`）与 context 形态；" +
-            "别因为 select 能用就假设 save 也能用"))
+        "可用：`DocumentSavePicker.save()` 弹出「选择路径」并按默认名+后缀保存，回 `file://` uri",
+        "app",
+        "HuLa 真机 2026-12-06：补 `DocumentSaveOptions.fileSuffixChoices` 后弹窗可见（截图「选择路径 / " +
+            "文件保存为：lingqu-save-probe.txt / .txt」），确认后 result={ok:true,paths:[\"file://docs/storage/…\"]}",
+        "缺 `fileSuffixChoices` 时 save() 会**静默返回空数组、连弹窗都不出**（catch 也不触发）——" +
+            "这与 select() 的行为完全不同，别互相推断"))
     out.add(CapItem("文件系统", "沙箱读写", "可用（std::fs）",
         "可用：应用沙箱 `/data/storage/el2/base/haps/entry/files` 可读写",
         "app",
@@ -94,11 +94,11 @@ public func capabilityCatalog(): Array<CapItem> {
 
     // ===== 系统 UI =====
     out.add(CapItem("系统 UI", "系统通知", "可用（tauri-plugin-notification）",
-        "API 通路正常但被系统开关挡住：`publish` 返回 1600004（本应用通知未开启）",
-        "unknown",
-        "HuLa 真机 2026-12-06：ArkTS 侧 notificationManager.publish 回 `{\"code\":1600004}`",
-        "需用户在系统设置里开启本应用通知（或调 `requestEnableNotification()` 走一次用户授权）；" +
-            "开启后复测，banner 出来了才改 app"))
+        "可用：`requestEnableNotification()` 通过后 `publish()` 成功，活动通知数 active=1",
+        "app",
+        "HuLa 真机 2026-12-06：直接 publish 回 1600004（开关未开）；先 requestEnableNotification 再 publish " +
+            "⇒ value=\"notif-published active=1\"",
+        "1600004 = **本应用通知开关未开**，不是能力缺失；先请求开启再发布。横幅未截到但通知中心里是活的（active=1）"))
     out.add(CapItem("系统 UI", "托盘图标", "可用（TrayIcon）",
         "不可用：鸿蒙没有托盘——托盘优先工程必须替它决定首窗路由",
         "limit",
@@ -120,7 +120,11 @@ public func capabilityCatalog(): Array<CapItem> {
         "HuLa 真机 2026-12-06：`sea_orm` 迁移全部 applied、`Database path: …/files/db.sqlite` 正常",
         "必须用 `resolve_app_data_dir` 之类的沙箱路径；裸 `app_data_dir()` 会拿到不可写路径 ⇒ setup Err ⇒ abort（§4-199）"))
     out.add(CapItem("数据与凭据", "系统凭据存储（keychain）", "可用（keyring / OS 凭据）",
-        "未测：鸿蒙侧对应 `@ohos.security.asset`，尚未接", "unknown", "", ""))
+        "可用：`@kit.AssetStoreKit` 的 `asset.add` + `asset.query` 正常（回 1 行）",
+        "app",
+        "HuLa 真机 2026-12-06：`asset.add({SECRET,ALIAS,ACCESSIBILITY})` → `asset.query({ALIAS,RETURN_TYPE:ALL})` " +
+            "⇒ value=\"keychain-ok rows=1\"（纯 API，不需用户点击）",
+        "Alias/SECRET 要转成 Uint8Array（`util.TextEncoder`）；ACCESSIBILITY 建议 DEVICE_FIRST_UNLOCKED"))
 
     // ===== 媒体 =====
     out.add(CapItem("媒体", "音频播放", "可用（rodio / cpal）",
@@ -156,7 +160,12 @@ public func capabilityCatalog(): Array<CapItem> {
             "`9568289 install failed due to grant request permissions failed`",
         "三方应用做不了自动采集；只能做「用户主动粘贴/拖入」（§4-190）"))
     out.add(CapItem("系统交互", "分享", "可用（share 插件）",
-        "未测：鸿蒙侧对应 `@ohos.app.ability.wantAgent` / 系统分享面板", "unknown", "", ""))
+        "实测受阻：`startAbility` 走 `ohos.want.action.sendData` 返回 **16000019**（没有匹配的分享目标）",
+        "unknown",
+        "HuLa 真机 2026-12-06：Want{action:'ohos.want.action.sendData', type:'text/plain'} ⇒ " +
+            "share-error: {\"code\":16000019}",
+        "下一步改用 Share Kit（`@ohos.systemShare` 的 SharedData/SharedRecord + systemShare.share）" +
+            "或带 uri/utd 的隐式 Want；上一轮还是「未测」，现在升级成「知道卡在这条 API 形态上」"))
     out.add(CapItem("系统交互", "deep link / 协议唤起", "可用（deep-link 插件）",
         "未测：需在 `module.json5` 声明 uris 并由系统分发", "unknown", "", ""))
     out.add(CapItem("系统交互", "权限弹窗流", "可用（运行时权限模型）",

@@ -5,6 +5,29 @@
 
 ---
 
+## [0.39.196] - 2026-12-06
+
+**按 0.39.195 的报告顺序把四项 `unknown` 逐个实测完：三项转 `app`，能力位 54% → 63%。**
+
+### 实测结论（HuLa 真机，全部有画面/状态证据）
+| 能力 | 结果 | 怎么做到的 |
+|---|---|---|
+| 保存对话框 | **app** | `DocumentSaveOptions` 补 `fileSuffixChoices` ⇒ 弹「选择路径」（默认名 `lingqu-save-probe.txt`）→ 确认后 `paths:["file://docs/storage/…"]` |
+| 系统通知 | **app** | 先 `requestEnableNotification()` 再 `publish()` ⇒ `notif-published **active=1**`（活动通知数为 1） |
+| keychain | **app** | `@kit.AssetStoreKit` 的 `asset.add` + `asset.query` ⇒ `keychain-ok rows=1`（纯 API，不需人点） |
+| 分享 | 仍 `unknown` | `startAbility` + `ohos.want.action.sendData` ⇒ **16000019**（无匹配分享目标）；下一步换 Share Kit |
+
+### Changed
+- 能力位：`app` 7 → **10**、`unknown` 7 → **4**、已实测 13 → **16** ⇒ **可用率 10/16 = 63%**
+  （`docs/A4能力位矩阵.md` 与 `docs/A4复核-5样本.md` 同步）。
+- `AGENTS.md`：§4-255/§4-256 更新为"已解决"，新增 §4-257（keychain 用 AssetStoreKit 不是 huks）、
+  §4-258（分享 `sendData` 回 16000019 的判读与两条出路）。
+- 技能 `pitfalls.md` 补「能力位实测的四个正反例」表。
+
+### 踩到的一条工程坑（已规避）
+`hdc install -r` **不杀旧进程**、`aa start` 只是提到前台 ⇒ 探针日志一直是上一轮的结果，
+误以为"改动没生效"。**判据**：先 `aa force-stop` 再 `aa start`，并删掉上一轮的结果文件（§4-208）。
+
 ## [0.39.195] - 2026-12-06
 
 **接 0.39.194 的 54%，开始逐项实测 `unknown`。本轮做了两项，结论是"都还没测通，但知道卡在哪"——
