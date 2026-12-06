@@ -1,7 +1,10 @@
 # 上游回馈：`tauri-plugin-dialog` 的 OpenHarmony 支持（待提交 PR）
 
 > 状态：**补丁已实现并在真实工程上验证到「GTK 消失 + debug/release 双 profile 编过 + ArkTS 分发器通过 hvigor」**；
-> 真机功能验证（picker 弹出、路径回填）因签名需一次 AGC 授权，尚未完成。
+> **真机功能验证（picker 弹出、路径回填）尚未完成**——早期记的"picker 已弹出"经复查作废
+> （那一版应用其实启动即崩，版面里的文件列表是残留窗口；`OnPageEnd` 全量计数为 0）。
+> 现在的卡点不在签名：签名已通、应用能启动，但**前端页面在鸿蒙上没加载**（`OnPageEnd` 从未出现），
+> 因此 dialog 走不到。
 > 目标仓库：`tauri-apps/plugins-workspace` → `plugins/dialog/`；本地实验版本 **2.9.0**（HuLa 用的是 2.7.1，同结构）。
 
 ## 现象

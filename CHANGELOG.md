@@ -8,8 +8,8 @@
 ## [0.39.189] - 2026-12-06
 
 **GTK 那一族（`glib/atk/gdk/pango/cairo-sys`）在鸿蒙上无解——根在 `tauri-plugin-dialog` 里的 `rfd`。
-本轮按用户选择走"改插件"路线：本地打补丁验证 → 推到 fork 分支 → 备好上游 PR 材料；并在真机上把
-「选文件」这条链路推到"系统 picker 真的弹出来"。**
+本轮按用户选择走"改插件"路线：本地打补丁验证 → 推到 fork 分支 → 备好上游 PR 材料。
+应用侧桥（ArkTS `DocumentViewPicker`）代码已落地并能编译，但**真机功能未验**（见 §4）。**
 
 ### 1. 三处根因（都以 crates 清单为准，不猜）
 1. `rfd` 被插件的**目标段**拉进鸿蒙图：`[target.'cfg(any(macos, windows, linux, …))'.dependencies]`
@@ -35,8 +35,13 @@
 ### 4. 验证到哪一步（如实）
 - `cargo build --release --target aarch64-unknown-linux-ohos --lib` **0 错误**；`cargo tree -i glib-sys` = 无输出；
   `.so` 里 GTK 符号 **0**；`hvigor` 出 HAP（44,620,804 B）无 ArkTS 错误；
-- **真机：picker 弹出已证**（探针触发后版面出现系统文件列表 `GalleryExport`/`形近字辨析`）——
-  即 Rust → ArkTS → `DocumentViewPicker` 通路成立；
+- **⚠ 一条被推翻的结论（必须记住）**：曾记「真机 picker 弹出已证（版面出现系统文件列表
+  `GalleryExport`/`形近字辨析`）」。**后经复查不成立**——那版其实启动即崩（见下），版面里的文件列表是
+  **残留的文件管理器窗口**。硬判据是 `hilog` 里 `OnPageEnd` 全量计数 **0** ⇒ 页面从未加载，
+  dialog 两端（picker 弹出 / 路径回填）**都未验**；
+- 顺带查出并修好启动崩溃（与 dialog 无关，三连环）：`http` 插件 init 返回 EPERM、
+  `log` 插件的 `TargetKind::LogDir` 不可写、配置加载走 `resource_dir()`（`resource not find: unknown path`）。
+  修后应用稳定存活；但界面停在启动页（同样无 `OnPageEnd`），仍未走到 dialog；
 - **未验：路径回填**。沙箱 shell 读不到（`Permission denied`），`hdc file recv -b` 需要精确 `filesDir`，
   而 HarmonyOS 5 的真实目录是 `/data/storage/el2/base/haps/entry/files`（不是 `…/base/files`）——
   已改成"由 ArkTS 随 ack 回传 `dir`"，但还没拿到落盘结果；
