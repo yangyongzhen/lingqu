@@ -369,7 +369,14 @@ super.onWindowStageCreate(windowStage);   // ← 永远执行不到
 | 音频播放 | **可用（需换桥）**（0.39.197） | ArkTS `AudioKit` 的 `createAudioRenderer` + `start()` 到 `state=2`；Rust 的 alsa/cpal 在鸿蒙落地不了 |
 | 录音 | **可用（需权限+换桥）**（0.39.198） | 声明 MICROPHONE + `requestPermissionsFromUser`（用户点允许）后 `createAudioCapturer` 到 `state=2`；无权限回 6800301 |
 | 相机 | **可用（需权限+桥）**（0.39.199） | `@kit.CameraKit`：`createCameraInput()` **同步**返回，`open()` 才是 Promise；需 CAMERA 权限。实测 devices=2、open 成功 |
-| 全局快捷键 | **仍未知**（0.39.199） | 真实签名是 `inputConsumer.on('hotkeyChange', {preKeys,finalKey,isRepeat?}, cb)`（文档写的 'key'/'hotkey' 与 isFinalKeyDown 都是错的）；按此可编过，但真机探针没拿到结果——**别硬凑 app，也别写成 limit** |
+| 全局快捷键 | **可用**（0.39.201） | 事件名 `hotkeyChange`；键码必须取自 KeyCode 枚举（`CTRL_LEFT=2072`+`F1=2090`，自造值回 **401**）⇒ `hotkey-registered` |
 | 截屏/录屏 | **平台限制**（0.39.198 坐实） | 声明 `CAPTURE_SCREEN` ⇒ 安装被拒 **9568289**；不声明则 `screenshots→nix` 编不过。**验完要撤掉声明** |
 
 > 判据统一：**能截到画面 / 能读到活动状态**才算 `app`；只"publish 返回 ok""save 没报错"都不够。
+
+## 探针/回投链路的两个坑（2026-12-06）
+
+- **同步 ArkTS 分支在 ack 之前就写好结果** ⇒ `wait_result` 若"先删再等"，会把唯一的结果删掉、然后 120s 超时。
+  判据：日志里 `pre_exists=true` 却读不到内容。处置：结果名带运行唯一 `tag` + **不要预删**。
+- **日志只在结尾写** ⇒ 中途读到的永远是上一轮内容，会误判"改动没生效"。处置：边跑边写（append），
+  并在开头先删旧日志；`+14s` 读到 `start tag=…` 才说明本轮真的起来了。

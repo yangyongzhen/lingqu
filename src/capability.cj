@@ -106,14 +106,14 @@ public func capabilityCatalog(): Array<CapItem> {
             "鸿蒙没有托盘 ⇒ 必须按桌面第一个窗口的路由（`/login`）设首窗",
         "首窗 label 必须非 `main`，否则与 ability 默认页抢同名 webview（§4-203/§4-234）"))
     out.add(CapItem("系统 UI", "全局快捷键", "可用（tauri-plugin-global-shortcut）",
-        "未定：SDK 签名已确认（事件 `hotkeyChange`），代码能编过，但真机探针没拿到 hotkey 的结果",
-        "unknown",
-        "HuLa 真机 2026-12-06：① 从 `@ohos.multimodalInput.inputConsumer.d.ts` 查到真实签名是 " +
-            "on('hotkeyChange', HotkeyOptions{preKeys,finalKey,isRepeat?}, callback)——文档里的 " +
-            "'key'/'hotkey' 与 isFinalKeyDown 都不存在；② 按此改写后 ArkTS 编过（errorCount=0），" +
-            "ets / modules.abc / .so 三处都确认含该分支；③ 但真机回读到的仍是上一轮的值，**未定因**",
-        "这不是「平台做不到」的证据，是「还没测通」：下一步单独查探针/结果文件链路，" +
-            "再判 INPUT_MONITORING 是否系统级（声明即拒装才是真 limit，同 §4-262）"))
+        "可用：`inputConsumer.on('hotkeyChange', {preKeys:[2072],finalKey:2090}, cb)` 真机注册成功",
+        "app",
+        "HuLa 真机 2026-12-06：① `.d.ts` 查明真实签名是 on('hotkeyChange', " +
+            "HotkeyOptions{preKeys,finalKey,isRepeat?}, callback)（文档里的 'key'/'hotkey' 与 " +
+            "isFinalKeyDown 都不存在）；② 键码必须取自 KeyCode 枚举（KEYCODE_CTRL_LEFT=2072、" +
+            "KEYCODE_F1=2090），先前自造的 2017/2074 回 **401 参数错误**；③ 最终 value=\"hotkey-registered\"",
+        "两个坑：键码要查 `@ohos.multimodalInput.keyCode.d.ts`；探针读结果不能预删——" +
+            "ArkTS 同步分支在 ack 返回前就写好结果了（详见 AGENTS §4-265）"))
     out.add(CapItem("系统 UI", "窗口管理（多窗/置顶/尺寸）", "可用（WebviewWindowBuilder）",
         "部分可用：能建窗与设尺寸；`center/maximizable/decorations` 等被 `cfg(desktop)` 门控，鸿蒙侧没有",
         "app",
