@@ -947,6 +947,83 @@ func ruleAudioFamilyOffOhos(lines: ArrayList<String>, out: RuleOutcome): ArrayLi
 }
 
 /**
+ * R2-PORT-025（2026-12-06 干净 HuLa 端到端实测）：`tauri-plugin-dialog` 移出 OHOS。
+ *
+ * 现场：干净工程跑完 `port --apply` 后交叉编译仍炸在
+ * `failed to run custom build command for glib-sys v0.18.1`——`rfd ← tauri-plugin-dialog` 把
+ * 整条 GTK 族拉进鸿蒙图（鸿蒙 `target_os` 也是 linux），而 rfd 的 build.rs 强制
+ * `gtk3` / `xdg-portal` 二选一，两条在鸿蒙都不通。
+ * 此前这一步是**手工改的**（AGENTS §4-250），端到端一跑就暴露"没被规则化"。
+ *
+ * 处置：把 `tauri-plugin-dialog` 挪进 `[target.'cfg(not(target_env = "ohos"))'.dependencies]`；
+ * 注册侧的 cfg 门控由 R2-PORT-022 一并做（同一条插件链里）。
+ * 幂等：已在该段里的行不再挪动。
+ */
+func ruleDialogOffOhos(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
+    let names = ["tauri-plugin-dialog"]
+    var moved = ArrayList<String>()
+    var kept = ArrayList<String>()
+    var inNotOhos = false
+    for (i in 0..lines.size) {
+        let t = lines[i].trimAscii()
+        if (t.startsWith("[")) {
+            inNotOhos = t.contains("not(target_env") && t.contains("ohos") && t.contains("dependencies")
+        }
+        var hit = false
+        if (!inNotOhos && !t.startsWith("#")) {
+            for (n in names) {
+                if (t.startsWith("${n} ") || t.startsWith("${n}=")) {
+                    hit = true
+                    break
+                }
+            }
+        }
+        if (hit) {
+            moved.add(lines[i])
+        } else {
+            kept.add(lines[i])
+        }
+    }
+    if (moved.size == 0) {
+        out.note = "tauri-plugin-dialog 不在通用依赖段（或已移出）——跳过"
+        return lines
+    }
+    out.applied = true
+    out.before = joinLines(moved.toArray())
+    for (i in 0..kept.size) {
+        let t = kept[i].trimAscii()
+        if (t.startsWith("[target") && t.contains("not(target_env") && t.contains("ohos") && t.contains("dependencies")) {
+            var block = ArrayList<String>()
+            block.add(kept[i])
+            for (m in moved) {
+                block.add(m)
+            }
+            out.after = joinLines(block.toArray())
+            out.note = "tauri-plugin-dialog 并入已有的 not-ohos 段（rfd 的 GTK/D-Bus 后端鸿蒙都没有）"
+            return spliceLines(kept, i, 1, block.toArray())
+        }
+    }
+    var ins = kept.size
+    for (i in 0..kept.size) {
+        if (kept[i].trimAscii().startsWith("[profile")) {
+            ins = i
+            break
+        }
+    }
+    var block = ArrayList<String>()
+    block.add("# === lingqu: R2-PORT-025 ===")
+    block.add("# OHOS 上 rfd 没有可用后端（gtk3 拉整条 GTK 链、xdg-portal 拉 D-Bus），")
+    block.add("# 而鸿蒙 target_os 也是 linux ⇒ 它会被拉进交叉编译图并把 glib/atk/gdk/pango/cairo 全带进来。")
+    block.add("[target.'cfg(not(target_env = \"ohos\"))'.dependencies]")
+    for (m in moved) {
+        block.add(m)
+    }
+    out.after = joinLines(block.toArray())
+    out.note = "tauri-plugin-dialog 移出 OHOS（新建 not-ohos 段；注册侧由 R2-PORT-022 门控）"
+    return spliceLines(kept, ins, 0, block.toArray())
+}
+
+/**
  * R2-PORT-019（0.39.186 新增，0.39.187 收窄）：not-ohos 段作用域检查（只报不写）。
  *
  * 现场（HuLa 2026-12-06 真机）：`[target.'cfg(not(target_env = "ohos"))'.dependencies]` 被插进
@@ -1163,6 +1240,11 @@ public func applyCargoTomlRules(text: String): PortResult {
     var o20 = RuleOutcome("R2-PORT-020", false, "", "", "")
     lines = ruleDesktopOnlyTargetOffOhos(lines, o20)
     res.outcomes.add(o20)
+
+    // 025 tauri-plugin-dialog 移出 OHOS（2026-12-06 干净 HuLa 端到端：不挪就走 GTK 族、glib-sys 必炸）
+    var o25 = RuleOutcome("R2-PORT-025", false, "", "", "")
+    lines = ruleDialogOffOhos(lines, o25)
+    res.outcomes.add(o25)
 
     // 拼回全文（保留原换行风格：统一 \n；以换行结尾的输入末尾也补回换行）
     var sb = ""

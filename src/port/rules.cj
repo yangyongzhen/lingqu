@@ -68,6 +68,7 @@ public func portRules(): ArrayList<PortRule> {
     out.add(PortRule("R2-PORT-022", "tauri_plugin_http 只在非鸿蒙注册（鸿蒙 init 返回 EPERM ⇒ 启动 exit(1)）", false))
     out.add(PortRule("R2-PORT-023", "日志文件目标按平台分流：鸿蒙写沙箱（LogDir 不可写 ⇒ init EPERM）", false))
     out.add(PortRule("R2-PORT-024", "配置加载并入内嵌 yaml 分支（鸿蒙不支持 resource_dir）", false))
+    out.add(PortRule("R2-PORT-025", "tauri-plugin-dialog 移出 OHOS 依赖段（rfd ⇒ GTK 族，glib-sys 必炸）", false))
     return out
 }
 

@@ -141,6 +141,80 @@ public func desktopOnlyHttpPlugin(text: String): RustFix {
     return fix
 }
 
+/**
+ * 通用版：把链式 `.plugin(<call>)` 摘出来，改成 `#[cfg(not(target_env = "ohos"))]` 的独立注册。
+ *
+ * `call` 形如 `tauri_plugin_http::init()`；`marker` 每条调用各一个（幂等判据）。
+ * 形状不符（不在 builder 链上 / 找不到语句结束）就跳过并说明——不猜。
+ */
+public func desktopOnlyPluginCall(text: String, call: String, marker: String, why: String): RustFix {
+    let fix = RustFix()
+    fix.text = text
+    if (!text.contains(call)) {
+        fix.note = "没有 `${call}`——不适用"
+        return fix
+    }
+    if (text.contains(marker)) {
+        fix.note = "已经处理过（有 ${marker}）——跳过"
+        return fix
+    }
+    let lines = fixLinesOf(text)
+    var idx: Int64 = -1
+    var i: Int64 = 0
+    while (i < Int64(lines.size)) {
+        let t = lines[i].trimAscii()
+        // 只认"还在链上、且没被注掉"的那一行（幂等标记也可能出现在注释里）
+        if (lines[i].contains(call) && !t.startsWith("//")) {
+            idx = i
+            break
+        }
+        i += 1
+    }
+    if (idx < 0) {
+        fix.note = "找不到注册行（可能已注释）——跳过"
+        return fix
+    }
+    let line = lines[idx]
+    if (!line.trimAscii().startsWith(".plugin(")) {
+        fix.note = "`${call}` 不在 builder 链上（不是 .plugin(...) 形态）——需人工处理"
+        return fix
+    }
+    var endIdx: Int64 = -1
+    i = idx
+    while (i < Int64(lines.size)) {
+        if (lines[i].trimAscii().endsWith(";")) {
+            endIdx = i
+            break
+        }
+        i += 1
+    }
+    if (endIdx < 0) {
+        fix.note = "找不到该语句的结束行（没有以 ; 结尾的行）——跳过"
+        return fix
+    }
+    let indent = fixIndentTextOf(line)
+    let out = ArrayList<String>()
+    i = 0
+    while (i < Int64(lines.size)) {
+        if (i == idx) {
+            out.add("${indent}// ${line.trimAscii()}   // ${marker}")
+        } else {
+            out.add(lines[i])
+        }
+        if (i == endIdx) {
+            out.add("")
+            out.add("${indent}// ${marker}：鸿蒙上 ${why} ⇒ 整条 run() 失败、进程 exit(1)")
+            out.add("${indent}#[cfg(not(target_env = \"ohos\"))]")
+            out.add("${indent}let builder = builder.plugin(${call});")
+        }
+        i += 1
+    }
+    fix.changed = true
+    fix.text = joinLines(out.toArray())
+    fix.note = "把 `${call}` 从通用插件链摘出，只在非鸿蒙注册（鸿蒙上 ${why}）"
+    return fix
+}
+
 // ===== R2-PORT-023：日志文件目标换成沙箱目录 =====
 
 /** 023 注入的 helper（自包含；`Target` / `TargetKind` 在该文件里本来就有） */
@@ -295,6 +369,78 @@ func collectRsInto(dir: String, out: ArrayList<String>, depth: Int64): Unit {
 }
 
 /** 在 `srcDir` 下递归找第一份含 `needle` 的 .rs；找不到返回空串 */
+/**
+ * 022 的"按当前文件内容重算"版本（写回用）。
+ *
+ * 为什么需要（2026-12-06 干净 HuLa 端到端实测）：`port` 会**先算完全部规则再逐条写回**，
+ * 而 022/023 常常改**同一份** `common/init.rs`——023 的 `after` 是基于"022 写之前"的内容算的，
+ * 一写就把 022 的改动冲掉（实测文件里 http 那行又变回未注掉）。
+ * 所以写回时必须**重新读当前内容再跑一遍变换**（变换本身幂等，顺序无关）。
+ */
+public func reapplyHttpPluginOf(path: String): String {
+    let before = readFixTextOf(path)
+    if (before.size == 0 || path.size == 0) {
+        return ""
+    }
+    var text = before
+    text = desktopOnlyPluginCall(text, "tauri_plugin_http::init()", HTTP_PLUGIN_MARKER,
+        "init 返回 EPERM").text
+    text = desktopOnlyPluginCall(text, "tauri_plugin_dialog::init()",
+        "${HTTP_PLUGIN_MARKER}（dialog）", "rfd 没有可用后端（GTK/D-Bus 都没有）").text
+    if (text == before) {
+        return ""
+    }
+    return text
+}
+
+/** 023 的写回版本（理由同 `reapplyHttpPluginOf`） */
+public func reapplyLogTargetOf(path: String): String {
+    let before = readFixTextOf(path)
+    if (before.size == 0 || path.size == 0) {
+        return ""
+    }
+    let f = sandboxLogTarget(before)
+    if (!f.changed) {
+        return ""
+    }
+    return f.text
+}
+
+/** 024 的写回版本（理由同 `reapplyHttpPluginOf`） */
+public func reapplyResDirConfigOf(path: String): String {
+    let before = readFixTextOf(path)
+    if (before.size == 0 || path.size == 0) {
+        return ""
+    }
+    let f = embeddedConfigForOhos(before)
+    if (!f.changed) {
+        return ""
+    }
+    return f.text
+}
+
+/** 收集 `srcDir` 下所有含 `needle` 的 .rs（按扫描顺序；024 要在候选里挑"真能改"的那份） */
+public func rsFilesContaining(srcDir: String, needle: String): ArrayList<String> {
+    let hits = ArrayList<String>()
+    if (!exists(Path(srcDir))) {
+        return hits
+    }
+    let files = ArrayList<String>()
+    collectRsInto(srcDir, files, 0)
+    for (f in files) {
+        var text = ""
+        try {
+            text = String.fromUtf8(File.readFrom(f))
+        } catch (e: Exception) {
+            continue
+        }
+        if (text.contains(needle)) {
+            hits.add(f)
+        }
+    }
+    return hits
+}
+
 public func firstRsFileContaining(srcDir: String, needle: String): String {
     if (!exists(Path(srcDir))) {
         return ""
@@ -345,9 +491,23 @@ func fillOutcomeOf(o: RuleOutcome, path: String, anchor: String, fix: RustFix, w
 /** R2-PORT-022 的产出：在 srcDir 里找注册 http 插件的那份 .rs 并就地改写 */
 public func httpPluginOutcome(srcDir: String): RuleOutcome {
     let path = firstRsFileContaining(srcDir, "tauri_plugin_http::init()")
-    let text = if (path.size > 0) { readFixTextOf(path) } else { "" }
+    var text = if (path.size > 0) { readFixTextOf(path) } else { "" }
+    var fix = desktopOnlyPluginCall(text, "tauri_plugin_http::init()", HTTP_PLUGIN_MARKER, "init 返回 EPERM")
+    // 同一个插件链里常常还有 dialog：鸿蒙上 rfd 没有可用后端（GTK/D-Bus 都没有），
+    // 依赖已由 R2-PORT-025 移出 not-ohos 段 ⇒ 注册也必须门控，否则鸿蒙侧根本找不到这个 crate。
+    if (fix.text.contains("tauri_plugin_dialog::init()")) {
+        let f2 = desktopOnlyPluginCall(fix.text, "tauri_plugin_dialog::init()",
+            "${HTTP_PLUGIN_MARKER}（dialog）", "rfd 没有可用后端（GTK/D-Bus 都没有）")
+        if (f2.changed) {
+            f2.text = f2.text
+            fix = RustFix()
+            fix.changed = true
+            fix.text = f2.text
+            fix.note = "http 插件门控 + dialog 注册门控（rfd 在鸿蒙无后端；依赖由 025 移出）"
+        }
+    }
     return fillOutcomeOf(RuleOutcome(HTTP_PLUGIN_RULE_ID, false, "", "", ""), path,
-        "tauri_plugin_http::init()", desktopOnlyHttpPlugin(text), "http 插件门控")
+        "tauri_plugin_http::init()", fix, "桌面专属插件门控")
 }
 
 /** R2-PORT-023 的产出：在 srcDir 里找日志插件的 target 列表并就地改写 */
@@ -359,9 +519,46 @@ public func logTargetOutcome(srcDir: String): RuleOutcome {
 }
 
 /** R2-PORT-024 的产出：在 srcDir 里找调用 resource_dir() 的那份 .rs 并就地改写 */
+/**
+ * 024 会选中的目标文件（**与 `resDirConfigOutcome` 同一判据**：候选中第一个纯函数真能改的）。
+ *
+ * 为什么单独暴露：写回侧（命令层）要按同一个文件落盘，不能各用一套"第一份含 resource_dir()"，
+ * 否则会出现"判据说改 A、实际写了 B"（§4-33 成对路径同族）。
+ */
+public func resDirConfigTargetOf(srcDir: String): String {
+    for (p in rsFilesContaining(srcDir, "resource_dir()")) {
+        if (embeddedConfigForOhos(readFixTextOf(p)).changed) {
+            return p
+        }
+    }
+    return ""
+}
+
 public func resDirConfigOutcome(srcDir: String): RuleOutcome {
-    let path = firstRsFileContaining(srcDir, "resource_dir()")
-    let text = if (path.size > 0) { readFixTextOf(path) } else { "" }
-    return fillOutcomeOf(RuleOutcome(RESDIR_CONFIG_RULE_ID, false, "", "", ""), path,
-        "resource_dir()", embeddedConfigForOhos(text), "配置内嵌")
+    // 端到端跑出来的坑（2026-12-06，干净 HuLa）：`resource_dir()` 可能出现在**多份**文件里
+    // （配置加载的 configuration.rs，以及 markdown_command.rs 之类顺手用一下的地方），
+    // 若只取"第一份含 resource_dir() 的文件"，就会停在一份**没有 android 分支 cfg** 的代码上、
+    // 判成"需人工"而漏掉真正的配置加载处。⇒ 候选里挑**第一个纯函数真能改**的那份。
+    let candidates = rsFilesContaining(srcDir, "resource_dir()")
+    if (candidates.size == 0) {
+        let o = RuleOutcome(RESDIR_CONFIG_RULE_ID, false, "", "", "")
+        o.tier = T_AUTO
+        o.note = "没找到含 `resource_dir()` 的 .rs 文件——配置内嵌不适用"
+        return o
+    }
+    var firstNote = ""
+    for (p in candidates) {
+        let fix = embeddedConfigForOhos(readFixTextOf(p))
+        if (fix.changed) {
+            return fillOutcomeOf(RuleOutcome(RESDIR_CONFIG_RULE_ID, false, "", "", ""), p,
+                "resource_dir()", fix, "配置内嵌")
+        }
+        if (firstNote.size == 0) {
+            firstNote = "${p}：${fix.note}"
+        }
+    }
+    let o = RuleOutcome(RESDIR_CONFIG_RULE_ID, false, "", "", "")
+    o.tier = T_AUTO
+    o.note = "候选中没有可内嵌化的文件（最靠前的一份）：${firstNote}"
+    return o
 }

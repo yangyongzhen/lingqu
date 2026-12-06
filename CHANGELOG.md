@@ -5,6 +5,35 @@
 
 ---
 
+## [0.39.192] - 2026-12-06
+
+**拿一份**干净**的 HuLa（`git archive HEAD`，不含任何手工修复）跑 `lingqu-cli port --apply`，
+一条命令抓出四个真缺陷——单测、门禁、文档当时全绿，只有"干净树 + 一次真跑"能暴露它们。**
+
+### Fixed
+1. **`R2-PORT-024` 挑错文件**：只取"第一份含 `resource_dir()` 的 .rs"，命中的是
+   `command/markdown_command.rs`（那里没有 android 分支 cfg），而真正要改的配置加载在 `configuration.rs`。
+   ⇒ 改成在候选里挑**第一个纯函数真能改**的；并把选中结果收成 `resDirConfigTargetOf`，
+   判据与写回共用一处（避免"判据说改 A、实际写 B"）。
+2. **`R2-PORT-008` 写出冲突的 cargo 源**：工程仓库根自带 `.cargo/config.toml`（含
+   `[source.crates-io] replace-with = 'rsproxy-sparse'`），我们又塞了指向同一 registry URL 的 `cn-rsproxy`
+   ⇒ cargo 报 `source cn-rsproxy defines source registry rsproxy-sparse, but that source is already defined`
+   **连 `Cargo.toml` 都读不进去**。⇒ 008 先检测上游是否已有源覆盖，有就只写 `[target]` + `[env]`。
+3. **同文件多规则写回互相覆盖**：`port` 先算完全部 `after` 再逐条写盘，022/023 常改同一份
+   `common/init.rs` ⇒ 后写的基于旧内容，把前一条的改动冲掉（实测 http 那行又变回未注掉）。
+   ⇒ 写回改成**按当前内容重算**（`reapplyHttpPluginOf` / `reapplyLogTargetOf` / `reapplyResDirConfigOf`）。
+
+### Added
+- **`R2-PORT-025`**：`tauri-plugin-dialog` 移出 OHOS 依赖段。干净工程交叉编译仍炸 `glib-sys v0.18.1`
+  的根因就是它——`rfd ← tauri-plugin-dialog` 把整条 GTK 族拉进鸿蒙图，而这一步此前**从没规则化**。
+- **`R2-PORT-022` 扩展**为"桌面专属插件注册门控"：同一条插件链里 `http` 与 `dialog` 的注册一并门控。
+
+### Changed
+- 规则 24 → **25**、范围 `R2-PORT-001…025`；README / AI自进化飞轮 / 迁移指南 / 需求追踪 同步。
+
+### 方法论
+端到端不是"再跑一遍确认"，而是**唯一能暴露"规则只在被手工改过的样本上看着对"**的手段。
+
 ## [0.39.191] - 2026-12-06
 
 **把鸿蒙「启动期三连环」的修法从"指纹给指引、人动手"升级成确定性的规则。

@@ -1784,19 +1784,22 @@ public class PortCommand <: CommandHandler {
                     }
                     if (o.id == "R2-PORT-022" && o.applied) {
                         let p = firstRsFileContaining("${srcTauriDir}/src", "tauri_plugin_http::init()")
-                        if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p, o.after)) {
+                        if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p,
+                            reapplyHttpPluginOf(p))) {
                             wroteAny = true
                         }
                     }
                     if (o.id == "R2-PORT-023" && o.applied) {
                         let p = firstRsFileContaining("${srcTauriDir}/src", "TargetKind::LogDir")
-                        if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p, o.after)) {
+                        if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p,
+                            reapplyLogTargetOf(p))) {
                             wroteAny = true
                         }
                     }
                     if (o.id == "R2-PORT-024" && o.applied) {
-                        let p = firstRsFileContaining("${srcTauriDir}/src", "resource_dir()")
-                        if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p, o.after)) {
+                        let p = resDirConfigTargetOf("${srcTauriDir}/src")
+                        if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p,
+                            reapplyResDirConfigOf(p))) {
                             wroteAny = true
                         }
                     }

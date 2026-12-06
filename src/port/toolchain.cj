@@ -50,7 +50,7 @@ public func tomlSafePath(p: String): String {
 }
 
 /** `.cargo/config.toml` 全文（sdkNative = OHOS native SDK 根目录） */
-public func cargoConfigToml(sdkNative: String): String {
+public func cargoConfigToml(sdkNative: String, withMirror!: Bool = true): String {
     let sdk = tomlSafePath(sdkNative)
     var s = ""
     s += "# === lingqu: R2-PORT-008 ===\n"
@@ -76,7 +76,9 @@ public func cargoConfigToml(sdkNative: String): String {
     s += "CC_aarch64_unknown_linux_ohos = \"${sdk}/llvm/bin/clang\"\n"
     s += "AR_aarch64_unknown_linux_ohos = \"${sdk}/llvm/bin/llvm-ar\"\n"
     s += "CFLAGS_aarch64_unknown_linux_ohos = \"-target aarch64-linux-ohos --sysroot=${sdk}/sysroot -D__MUSL__\"\n"
-    s += cargoMirrorSection()
+    if (withMirror) {
+        s += cargoMirrorSection()
+    }
     return s
 }
 
@@ -143,7 +145,15 @@ public func toolchainOutcomes(srcTauriDir: String, sdkNative: String, hostIsWind
 
     // R2-PORT-008 .cargo/config.toml
     let ccPath = srcTauriDir + "/.cargo/config.toml"
-    let ccContent = cargoConfigToml(sdkNative)
+    // 2026-12-06 干净 HuLa 端到端实测：仓库根自带 `.cargo/config.toml`，里面有
+    // `[source.crates-io] replace-with = 'rsproxy-sparse'` + `[source.rsproxy-sparse] registry = "sparse+…"`；
+    // 我们再往 `src-tauri/.cargo/config.toml` 塞一个指向**同一个 registry URL** 的 `cn-rsproxy`，
+    // cargo 会报 `source cn-rsproxy defines source registry rsproxy-sparse, but that source is already
+    // defined by rsproxy-sparse` —— **连 Cargo.toml 都读不进去**（比"慢"严重得多）。
+    // ⇒ 工程上游已有源覆盖时只写 target + [env]，不碰镜像段。
+    let upstreamCfg = "${srcTauriDir}/../.cargo/config.toml"
+    let upstreamHasSource = fileContains(upstreamCfg, "[source.") || fileContains(upstreamCfg, "replace-with")
+    let ccContent = cargoConfigToml(sdkNative, withMirror: !upstreamHasSource)
     var o8 = RuleOutcome("R2-PORT-008", false, "", "", ccContent)
     o8.tier = T_AUTO
     if (fileContains(ccPath, "[env]") && fileContains(ccPath, "CC_aarch64_unknown_linux_ohos") &&
