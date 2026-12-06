@@ -1338,6 +1338,88 @@ public class AiDecideCommand <: CommandHandler {
  *   与补丁提案的六道闸校验结果（默认 0 轮 0 失败——闸的轮次计数在 agent 闭环层持有）。
  *   指纹未命中时如实返回空（长尾才走 LLM，见技术思路 §5.5）。
  */
+/**
+ * t2h:capability（0.39.194）：A4 鸿蒙原生能力位矩阵（需求追踪 R-3）。
+ *
+ * action=compute（默认）⇒ 按 `capabilityCatalog()` 生成并写 `.lingqu/capability/<工程>.json`；
+ * action=load ⇒ **只读**回投落档里的数字（不重算——重算得到的是"现在这一刻"，与盘上那份会对不上，§4-135）。
+ */
+public class CapabilityCommand <: CommandHandler {
+    public init() {}
+
+    public func handle(_: String, args: JsonObject, _: IpcContext): JsonValue {
+        var res = JsonObject()
+        let action = argStr(args, "action", "compute")
+        var projPath = argStr(args, "projPath", "")
+        if (projPath.size == 0) {
+            projPath = argStr(args, "path", "")
+        }
+        var name = projectNameOf(projPath)
+        if (name.size == 0) {
+            name = "project"
+        }
+        var outPath = ""
+        if (projPath.size > 0) {
+            let dir = resolveLqPath(projPath, "capability")
+            outPath = dir + cjhPathSep() + sanitizeFileName(name) + ".json"
+        }
+        if (action == "load") {
+            if (outPath.size == 0 || !exists(Path(outPath))) {
+                res.put("ok", JsonBool(false))
+                res.put("loaded", JsonBool(false))
+                res.put("path", JsonString(outPath))
+                res.put("error", JsonString("没有能力位落档（先跑 action=compute）"))
+                return res
+            }
+            let text = readTextOrEmpty(outPath)
+            var root: JsonValue = JsonValue.fromStr("{}")
+            try {
+                root = JsonValue.fromStr(text)
+            } catch (e: Exception) {
+                res.put("ok", JsonBool(false))
+                res.put("loaded", JsonBool(false))
+                res.put("error", JsonString("能力位落档解析失败：${e}"))
+                return res
+            }
+            res.put("ok", JsonBool(true))
+            res.put("loaded", JsonBool(true))
+            res.put("path", JsonString(outPath))
+            res.put("total", JsonInt(capIntFieldOf(root, "total", 0)))
+            res.put("app", JsonInt(capIntFieldOf(root, "app", 0)))
+            res.put("limit", JsonInt(capIntFieldOf(root, "limit", 0)))
+            res.put("unknown", JsonInt(capIntFieldOf(root, "unknown", 0)))
+            res.put("tested", JsonInt(capIntFieldOf(root, "tested", 0)))
+            res.put("ratePercent", JsonInt(capIntFieldOf(root, "ratePercent", -1)))
+            res.put("summary", JsonString(capStrFieldOf(root, "summary", "")))
+            return res
+        }
+        let items = capabilityCatalog()
+        let v = capabilityVerdictOf(items)
+        var outErr = ""
+        if (outPath.size > 0) {
+            ensureDirOf(resolveLqPath(projPath, "capability"))
+            let ts = "${DateTime.now().toUnixTimeStamp().toMilliseconds()}"
+            try {
+                File.writeTo(outPath, capabilityJsonOf(items, projPath, ts).toArray())
+            } catch (e: Exception) {
+                outErr = "${e}"
+            }
+        }
+        res.put("ok", JsonBool(outErr.size == 0))
+        res.put("loaded", JsonBool(false))
+        res.put("path", JsonString(outPath))
+        res.put("outError", JsonString(outErr))
+        res.put("total", JsonInt(v.total))
+        res.put("app", JsonInt(v.app))
+        res.put("limit", JsonInt(v.limit))
+        res.put("unknown", JsonInt(v.unknown))
+        res.put("tested", JsonInt(v.tested))
+        res.put("ratePercent", JsonInt(v.ratePercent))
+        res.put("summary", JsonString(capabilitySummaryTextOf(v)))
+        return res
+    }
+}
+
 public class DiagnoseCommand <: CommandHandler {
     public init() {}
 
@@ -4789,6 +4871,14 @@ public class VerifyCommand <: CommandHandler {
             root.put("bundleName", JsonString(ctx.bundleName))
             root.put("serial", JsonString(serial))
             root.put("stats", stats.toJson())
+            // 0.39.194（需求追踪 R-3）：A4 能力位口径与清单同源落档——不再只靠工程自报的窄清单
+            let capV = capabilityVerdictOf(capabilityCatalog())
+            root.put("capabilityRate", JsonInt(capV.ratePercent))
+            root.put("capabilityTested", JsonInt(capV.tested))
+            root.put("capabilityApp", JsonInt(capV.app))
+            root.put("capabilityLimit", JsonInt(capV.limit))
+            root.put("capabilityUnknown", JsonInt(capV.unknown))
+            root.put("capabilitySummary", JsonString(capabilitySummaryTextOf(capV)))
             var arr = JsonArray()
             for (it in items) {
                 arr.add(it.toJson())
@@ -4846,6 +4936,10 @@ public class VerifyCommand <: CommandHandler {
         res.put("scope", JsonString(stats.scope))
         res.put("scopeNote", JsonString(stats.scopeNote))
         res.put("ratePercent", JsonInt(stats.ratePercent))
+        // 0.39.194：能力位口径与落档同源回投（界面不必自己算分母）
+        let capRes = capabilityVerdictOf(capabilityCatalog())
+        res.put("capabilityRate", JsonInt(capRes.ratePercent))
+        res.put("capabilitySummary", JsonString(capabilitySummaryTextOf(capRes)))
         // 自动导出的结果（0.39.137）：空串 = 没触发（未通过）；非空 = 成果目录
         res.put("exportDir", JsonString(exportDir))
         res.put("exportNote", JsonString(exportNote))
@@ -8169,6 +8263,7 @@ public func build(): AppSpec {
             app.register("t2h:revert", RevertCommand())
             app.register("t2h:decisions", DecisionsCommand())
             app.register("t2h:diagnose", DiagnoseCommand())
+            app.register("t2h:capability", CapabilityCommand())
             app.register("t2h:pr_prepare", PrPrepareCommand())
     app.register("t2h:notes", NotesCommand())
         app.register("t2h:build", BuildCommand())

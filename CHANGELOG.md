@@ -5,6 +5,39 @@
 
 ---
 
+## [0.39.194] - 2026-12-06
+
+**清掉 `docs/需求追踪.md` 里标着「当前最大的口径缺口」的 R-3：把 A4 从"工程自报窄清单"
+换成**系统能力位全量矩阵**，并按 D-020 把 5 个样本的数字重出一遍。**
+
+### Added
+- **`src/capability.cj`**：能力位矩阵的**唯一真相点** `capabilityCatalog()`（20 项 × 6 列：
+  域 / 项 / Windows 现状 / 鸿蒙实测 / 处置 `app|limit|unknown` / 备注）。
+  口径固定成 **可用率 = app / (app + limit)**，`unknown` 不进分母但必须在结论同一句里报条数。
+- **`t2h:capability` 命令 + `lingqu-cli capability` 子命令**：`action=compute` 生成
+  `.lingqu/capability/<工程>.json`（`lingqu/capability/v1`），`action=load` **只读**回投
+  （不重算——重算得到的是"现在这一刻"，与盘上那份会对不上）。
+- **verify 按矩阵口径出数**：`lingqu/verify/v1` 落档与回投都带上
+  `capabilityRate / capabilityTested / capabilityApp / capabilityLimit / capabilityUnknown / capabilitySummary`。
+
+### Fixed
+- `t2h:capability` 原先只认 `projPath`，而 CLI 传的是 `--path` ⇒ 落档路径为空；现在两个键都认。
+
+### Docs
+- 新增 [`docs/A4能力位矩阵.md`](docs/A4能力位矩阵.md)（清单渲染稿，逐行一致性由
+  `src/tests/capability_doc_test.cj` 钉住）与 [`docs/A4复核-5样本.md`](docs/A4复核-5样本.md)。
+- `docs/需求追踪.md` 的 R-3 标为**已清**，并把真实数字写进去。
+
+### 关键数字（如实记，不粉饰）
+- 能力位：共 **20** 项，`app` 7 / `limit` 6 / `unknown` 7 ⇒ **可用率 7/13 ≈ 54%**；
+- 五样本（D-020）：移植验收通过率 **89%**（dbx 83% / EcoPaste 85% / rust-music 100%，另 2 个无 verify 落档 ⇒ 未跑不进平均）；
+- batch：`verified=3 / avgRate=89 / 平均评分 65 / 人工介入 8 处（1.6 处/应用，≤5 ✅）`；
+- ⚠️ **换成系统能力位口径后「核心功能可用率 ≥80%」当前不达标（54%）**——这正是 R-3 预言的"口径击穿"。
+  抬上去只有两条路：7 项 `unknown` 逐项实测 / 6 项 `limit` 做成 ArkTS 桥。
+
+### Changed
+- 命令 45 → **46**、单测 **753** 例（新增 `capability_doc_test.cj` 4 例）。
+
 ## [0.39.193] - 2026-12-06
 
 **接 0.39.192 的端到端结论，把最后一个编译阻塞点也规则化：按 `Cargo.toml` 的声明段判断

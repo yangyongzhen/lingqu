@@ -24,7 +24,7 @@ import stdx.encoding.json.*
 
 /** CLI 支持的命令（与注册表一致；GUI 专属的 quit/cjh_* 不开放） */
 public let CLI_COMMANDS: Array<String> = [
-    "migrate", "scan", "deps", "port", "revert", "decisions", "diagnose", "build", "hap", "sign",
+    "migrate", "scan", "deps", "port", "revert", "decisions", "diagnose", "capability", "build", "hap", "sign",
     "deploy", "verify", "report", "probe", "batch", "resume", "env", "skill", "agent_context",
     "git_clone", "notes", "pr", "export", "autoport"
 ]
@@ -266,7 +266,7 @@ public func dispatchCli(argv: Array<String>): CliResult {
  * 这不是技术限制，是安全设计——AI 建议的命令点一下就执行，出错代价必须可控。
  */
 public func cliRunAllowed(cmd: String, args: JsonObject): (Bool, String) {
-    let readOnly = ["scan", "deps", "resume", "report", "verify", "env", "diagnose", "batch", "git_clone"]
+    let readOnly = ["scan", "deps", "resume", "report", "verify", "env", "diagnose", "capability", "batch", "git_clone"]
     for (c in readOnly) {
         if (c == cmd) {
             return (true, "")
@@ -329,7 +329,7 @@ public func cliRunAllowed(cmd: String, args: JsonObject): (Bool, String) {
  * 与 `cliRunAllowed` 是**合取**关系：前者说不行，这里也一定不行（比如 `sign --apply`）。
  */
 public let CLI_AUTO_OK: Array<String> = [
-    "scan", "deps", "sign", "verify", "report", "batch", "resume", "env", "diagnose"
+    "scan", "deps", "sign", "verify", "report", "batch", "resume", "env", "diagnose", "capability"
 ]
 
 public func cliAutoRunAllowed(cmd: String, args: JsonObject): Bool {
@@ -472,6 +472,9 @@ func runCliHandler(cmd: String, fullName: String, args: JsonObject, ctx: IpcCont
     }
     if (cmd == "diagnose") {
         return DiagnoseCommand().handle(fullName, args, ctx)
+    }
+    if (cmd == "capability") {
+        return CapabilityCommand().handle(fullName, args, ctx)
     }
     if (cmd == "build") {
         return BuildCommand().handle(fullName, args, ctx)
