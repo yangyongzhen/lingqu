@@ -5,6 +5,78 @@
 
 ---
 
+## [0.39.186] - 2026-12-06
+
+**HuLa 白屏终于收口：真因是 `Cargo.toml` 的段作用域被插错，不是 napi 模块名。**
+`[target.'cfg(not(target_env = "ohos"))'.dependencies]` 被插进 `[dependencies]` **中间**——
+TOML 的 section 一直延续到下一个段头，于是它后面的普通依赖全被划进"非鸿蒙"作用域，
+OHOS 侧少编一批 crate ⇒ `.so` 43,044,752 B（正常 42,209,208 B，差 0.8 MB）⇒
+装机后 `appspawn: exit with signal:6`，`setup_mobile` 连第一行都没执行（beacon 无文件）。
+
+### 1. 新增 R2-PORT-019 段作用域闸（只报不写）
+扫 `[dependencies]` 段内是否插入了 `[target…dependencies]` 段头；命中就给后果与处置
+（后面的依赖会变成条件依赖、鸿蒙侧不再编译、`.so` 加载即 abort）。规则清单登记 **19 条**、
+范围 `R2-PORT-001…019`（README / 飞轮 / 迁移指南 / 需求追踪四处同步）；单测钉住"坏布局要报、正确布局不许误报"。
+
+### 2. 判决链留作方法（也推翻了一条旧归因）
+1. 换上一版**能跑**的 `.so` ⇒ 应用起来（`ps -A` = 2 进程），hilog **照样**报
+   `MMG: app module: Name mismatch …` ⇒ 那是**告警不是根因**（0.39.180 的归因作废）；
+2. 换参考成功版 `lib.rs`（2c1f1f9）重编仍死，两边工具链一致（clang 15.0.4 / rustc 1.97.1）⇒ 差异不在源码；
+3. 换参考 `Cargo.toml` 重编 ⇒ `.so` = **42,209,208 B（与能跑那份同尺寸）**、真机 `ps` = 2 ⇒ 锁定；
+4. beacon 必须**先 `create_dir_all`**——新装应用沙箱目录可能不存在，`OpenOptions::create` 不建父目录会静默失败，
+   "没有 beacon 文件"会被误读成"入口没跑"。
+
+### 3. 沉淀三处 + 技能索引能命中
+`AGENTS.md` §4-249、`docs/开发环境.md`「踩过的坑」、`references/pitfalls.md` 各一条；
+`SKILL.md` 只改索引指向（不复制正文，避免同一份知识两处维护）。
+
+### 验证
+`cjpm build` 零警告；`cjpm test` **726/726**（`FAILED 0 / ERROR 0`）；
+真机：正确布局重编后 `ps -A | grep com.hula.pc` = 2 进程。
+
+### 未验
+- **未重跑一键迁移**：`R2-PORT-019` 能否拦住 agent 同类手改，要等下一轮真实迁移验收；
+- 本轮 `OnPageEnd` 计数取到 0（应用停在登录/启动页，未到页面加载完成），需在完整一轮里复核。
+
+## [0.39.185] - 2026-12-05
+
+**两条判据不再说谎：`launch` 不再宣称「首屏渲染」，没捕到页面加载完成就不许判「启动通过」；
+同时纠正上一版对白屏的错误归因。**
+
+> 版本号口径说明：本轮期间的提交标题用过 0.39.180 / 0.39.181 / 0.39.182 三个编号，
+> 但 `cjpm.toml` 当时仍是 0.39.179（未递增），所以它们**从未成为发布版本**——
+> 这里把三段工作并进 0.39.185，保留原编号以便追溯。
+
+### 1. `launch` 不再宣称「首屏渲染」（原编号 0.39.180）
+现象：HuLa 一键迁移各步都过、`verify` 也判通过，真机上应用只闪一下。根因是 `verify` 的 `launch` 项
+只证明"装得上、起得来、没崩栈"，**空白截图也算有截图**。
+处置：标题改为「应用装得上、起得来（不代表界面已渲染）」，`pass` 时 note 写明判渲染要看
+`OnPageEnd httpStatusCode:200` 或 `uitest dumpLayout` 的 `rootWebArea`；任务书与技能同步白屏三条判据。
+
+### 2. OnPageEnd 级闸：没加载完不算通过（原编号 0.39.181）
+- `deploy` 新增纯函数 `pageLoadedOf(hilog)`：某行同时含 `OnPageEnd` 与 `200` 才算页面加载完成，
+  落档写 `pageLoaded` + `pageLoadedKnown`（**旧落档没这两个键 ⇒ 视为未知，不追溯推翻历史样本**）；
+- `verify` 的 `launch` 新增一档：`pageLoadedKnown && !pageLoaded ⇒ unknown`，note 指向白屏判据；
+- 单测覆盖 `pageLoadedOf` 四档（200 / 404 / 只有字样 / 空日志）。
+
+### 3. 取 UDID 时点名设备（原编号 0.39.182）
+`sign --auto` 报「拿不到设备 UDID（设备没连？）」，而 `hdc list targets -v` 明明有无线 + USB 两个 Connected。
+根因：`hdc shell bm get --udid` 在**多目标并存**时不带 `-t` 会回空（两行输出、第二行才是 64 位 UDID）。
+处置：先按 `LINGQU_DEVICE` → 在线目标列表第一个解析出 devKey，再 `hdc -t <key> shell bm get --udid`。
+
+### 4. 纠正白屏错误归因：`Name mismatch` 是告警（0.39.185）
+隔离实测：把上一版**能跑**的 `.so` 换回去，应用照样起来，hilog 照样报那句 `Name mismatch`；
+华为自家 `aidataservice` / `hiai.vision` 也报同款 ⇒ 它是可选模块名的告警。
+`AGENTS.md` §4-248、任务书白屏段、`references/pitfalls.md` 全部改成「隔离法（换旧 `.so` 能不能跑）→
+打点（beacon 必须先 `create_dir_all`）→ 取（`hdc file recv -b <bundle>` 读 `files/beacon.log`）」。
+
+### 验证
+`cjpm build` 零警告；`cjpm test` **725/725**（`FAILED 0 / ERROR 0`）。
+
+### 未验
+- 真机侧未复跑（设备期间反复掉线）；真因当时未定位，范围收敛到 `Cargo.toml` 依赖段 ⇒ 次日由 0.39.186 收口；
+- `Name mismatch` 究竟由哪个配置产生**仍未坐实**，只是证明它不致命。
+
 ## [0.39.179] - 2026-12-05
 
 **用户真机跑一键迁移，卡在签名：`sign --auto` 报了 token 失效，可 agent 没去登录、界面也没给入口，

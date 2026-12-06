@@ -61,12 +61,15 @@
 | **为什么是仓颉** | 外壳（`cj-tauri`）、迁移引擎、AI 引擎（`cjh`）同栈；一个业务包 `src/` 编出桌面与鸿蒙两端产物，没有 Node/Python 运行时依赖 |
 | **特色** | **AI 自动进化飞轮**：经验与未命中错误由 agent 自己落盘，攒够次数后由人裁决进指纹 / 规则 / 技能库，下一轮自动吃上（见 [专章](#-ai-自动进化飞轮本项目的特色)，设计细节见 [`docs/AI自进化飞轮.md`](docs/AI自进化飞轮.md)） |
 | **特色** | **HAP 包自签名机制（纯仓颉实现，全程摆脱 DevEco Studio）**：本地签名链（纯仓颉 AES-128-GCM 解密口令 + 调用 hap-sign-tool）与 AGC 云生成双路线，`sign --auto` 一条命令 → `signed=true` + 真机装机启动——**迁移的最后一公里不依赖任何重型 IDE，一键到真机跑起来** |
-| **现状** | **v0.39.178**：45 个 `t2h:*` 命令 · 24 条 CLI 子命令 · 723 例单测 · 19 条改造规则 · 23 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
+| **现状** | **v0.39.186**：45 个 `t2h:*` 命令 · 24 条 CLI 子命令 · 726 例单测 · 19 条改造规则 · 23 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
 
 ---
 
 ## 版本现状（新在上，逐版一行）
 
+- **v0.39.186**：一件（**HuLa 白屏收口：真因是 `Cargo.toml` 段作用域被插错**——`[target.'cfg(not(target_env = "ohos"))'.dependencies]` 被插进 `[dependencies]` **中间**，TOML 段一直延续到下一个段头，它后面的普通依赖全变成"非鸿蒙"⇒ OHOS 侧少编一批 crate，`.so` 43,044,752 B（正常 42,209,208 B）⇒ 装机后 `appspawn: exit with signal:6`、连入口第一行都没跑；新增**只报不写**的规则 **R2-PORT-019** 扫这种错位，规则数 18 → 19；判决链留作方法（换旧 `.so` 能跑 ⇒ `Name mismatch` 是告警不是根因；换参考 `Cargo.toml` 重编尺寸即复原），并沉淀到 AGENTS §4-249 / 开发环境 / 技能 `pitfalls.md`；`cjpm test` **726/726**）
+- **v0.39.185**：一件（**两条判据不再说谎**——① `verify` 的 `launch` 不再宣称「首屏渲染」（空白截图也算有截图）；② `deploy` 落 `pageLoaded`/`pageLoadedKnown`（某行同时含 `OnPageEnd` 与 `200` 才算加载完成），`verify` 据此新增一档 `known && !loaded ⇒ unknown`，**没捕到页面加载完成就不许判「启动通过」**（旧落档缺键视为未知，不追溯推翻历史样本）；③ 取设备 UDID 时**点名设备**（多目标并存不带 `-t` 会回空）；④ 纠正上一版对白屏的错误归因——`Name mismatch` 是告警（能跑的 `.so` 也报），改走「隔离法 → 带 `create_dir_all` 的 beacon → `hdc file recv -b` 取日志」；`cjpm test` **725/725**。注：同期提交标题用过 0.39.180/181/182 三个编号，但 `cjpm.toml` 当时未递增，故并进本版）
+- **v0.39.179**：一件（**签名不再让人手工绕圈**——① `sign --auto` 的 token 失效分支**自己起登录**并把授权链接写进 error / 落档 `needLogin`·`loginUrl`，界面一命中登录提示就**立刻**给可点入口（不等回合结束）；② 任务书把签名顺序钉成「体检 → `sign --auto` → 授权后重跑同一条 → `hap` → `deploy`」并写死三条反例（不许 DevEco 手工点、不许自己开浏览器、不许换方案）；③ **没连真机要提醒**：`t2h:env` 回投 `deviceCount`/`deviceSerial`/`deviceOk`/`deviceHint`，体检面板单列一行；④ `devecocli` 进任务书（原先只在技能里，agent 不会主动读）；`cjpm test` **724/724**）
 - **v0.39.178**：一件（**OHOS 无 ALSA ⇒ 做成规则**——① 音频族（`cpal`/`alsa`/`rodio`/`mic-recorder`）新增确定性规则 **R2-PORT-018**：依赖自动挪进 `[target.'cfg(not(target_env = "ohos"))'.dependencies]`，幂等、带标记、可 `t2h:revert` 回滚；② 平台缺口与「降级没落地」分开判：新增 `platformLimitReasonOf()`，已知缺口（音频）记 `limit` 并写明原因、剔出分母，其余未落地仍 `fail`（§4-191）；报告风险段补 `limitNotes`；③ 鸿蒙知识库 MCP 进技能 `references/harmonyos-knowledge-mcp.md`，本机 `~/.cjh/settings.json` 已配、端点 200）
 - **v0.39.177**：一件（**真机跑 HuLa 暴露的两件事**——① ⑤ 构建屏把「这一版没过」写成终局失败，AI 却仍在跑（用户原话「还以为停了」）⇒ 现在按监管态分档 `未通过（AI 正在处理…）` / `未通过（已停止）`，提示给两条出路，`ui_report.buildAiBusy` 可断言；② 交叉编译 `exit 101 / 3 errors` 全是 `E0433: cannot find module or crate `tauri_plugin_xxx``——`src-tauri/src/mobiles/init.rs` 的 `#[cfg(mobile)]` 用了只在 android/ios 段声明的插件，而鸿蒙的 `mobile` 也是真 ⇒ 新增指纹 **FP-025** + 任务书两条纪律（先 `port --apply` 再 `build`、E0433 收窄 cfg）；本次真机跑读数据实记录见进度记录）
 - **v0.39.176**：一件（**交付面收口**——① 样本台账按 HTTP 200 逐个核实补齐移植版地址：cc-switch → `cc-switch-harmonyos`、habit-tree → `habit-tree/tree/ohos`、rust-music → 本轮新建的 `rust-music-ohos`，juCang 无仓则如实写「未单独开源」；② **`rust-music-ohos` 首发**：先补 `.gitignore` 挡住登录凭据 / agent 轨迹 / 本机 SDK 路径，再提交 63 文件（移植改动 + 8 步落档 + 真机截图 + export 清单）；③ README「现状」从 23,235 字符单格拆成逐版清单（57 行 / 55 个版本，严格倒序）。本轮无业务代码改动，单测沿用 719/719）
