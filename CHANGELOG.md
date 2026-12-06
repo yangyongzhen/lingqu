@@ -5,6 +5,27 @@
 
 ---
 
+## [0.39.197] - 2026-12-06
+
+**再三项转 `app`：分享（Share Kit）、deep link（uris 声明）、音频播放（AudioKit 桥）。能力位 63% → 72%。**
+
+### 实测结论（HuLa 真机）
+| 能力 | 结果 | 怎么做到的 |
+|---|---|---|
+| 分享 | **app** | 隐式 Want（`sendData`）回 16000019；改 **Share Kit**（`@kit.ShareKit` 的 `SharedData` + `ShareController.show`）⇒ 面板可见弹出（华为分享/微信/钉钉/备忘录/蓝牙 + 复制/中转站/打印） |
+| deep link | **app** | `module.json5` 的 ability `skills` 加 `{actions:[viewData], uris:[{scheme:'lingquprobe',host:'capability'}]}`；`aa start -U 'lingquprobe://capability?from=probe'` ⇒ `onCreate` 落盘的 `want.uri` 与原文一字不差（含 query） |
+| 音频播放 | **limit → app** | Rust 的 alsa/cpal 在鸿蒙没有后端，但 ArkTS `AudioKit` 的 `createAudioRenderer` + `start()` 到 **`state=2`（RUNNING）** |
+
+### Changed
+- 能力位：`app` 10 → **13**、`limit` 6 → **5**、`unknown` 4 → **2** ⇒ **13/18 ≈ 72%**（0.39.195=54% → 196=63% → 197=72%）。
+- `AGENTS.md`：§4-258 更新为"改用 Share Kit 就通了"，新增 §4-259（deep link 的 uris 声明与取证）、
+  §4-260（音频播放是"Rust 后端缺"不是"平台没能力"，ArkTS AudioKit 可达 state=2）。
+- 技能 `pitfalls.md` 的「四个正反例」表补齐（分享/deep link/音频播放均已转 app）。
+
+### 如实记
+- 只剩 **2 项 `unknown`**：相机（需 `@ohos.multimedia.camera` 桥）、全局快捷键（是否属平台限制待定）；
+- **5 项 `limit`**：打开外部目录、托盘、录音、屏幕录制/截屏、剪贴板自动采集。
+
 ## [0.39.196] - 2026-12-06
 
 **按 0.39.195 的报告顺序把四项 `unknown` 逐个实测完：三项转 `app`，能力位 54% → 63%。**

@@ -128,9 +128,11 @@ public func capabilityCatalog(): Array<CapItem> {
 
     // ===== 媒体 =====
     out.add(CapItem("媒体", "音频播放", "可用（rodio / cpal）",
-        "受限：`alsa-sys` 在鸿蒙无后端（同族被 R2-DEPS-017 摘出）", "limit",
-        "HuLa 交叉编译实测：`alsa-sys ← alsa ← cpal ← tauri-plugin-mic-recorder/rodio` 在 OHOS 必炸",
-        "要么接 ArkTS `@ohos.multimedia.audio` 桥，要么登记 limit"))
+        "可用（需换桥）：Rust 侧的 alsa 后端在鸿蒙不可用，但 ArkTS `AudioKit` 能直接播",
+        "app",
+        "HuLa 真机 2026-12-06：`audio.createAudioRenderer(48k/双声道/S16LE)` → `start()` " +
+            "⇒ value=\"audio-running state=2\"（AudioRenderer 到 RUNNING）；交叉编译侧 alsa-sys 仍需 R2-DEPS-017 摘出",
+        "做法：Rust 侧把播放降级成\"发指令给 ArkTS\"，由 AudioKit 播；别指望 cpal/alsa 在鸿蒙落地"))
     out.add(CapItem("媒体", "录音", "可用（cpal）",
         "不可用：无 ALSA 后端，需 ArkTS AudioKit 桥（未做）", "limit",
         "同上（R2-DEPS-017）", ""))
@@ -160,14 +162,18 @@ public func capabilityCatalog(): Array<CapItem> {
             "`9568289 install failed due to grant request permissions failed`",
         "三方应用做不了自动采集；只能做「用户主动粘贴/拖入」（§4-190）"))
     out.add(CapItem("系统交互", "分享", "可用（share 插件）",
-        "实测受阻：`startAbility` 走 `ohos.want.action.sendData` 返回 **16000019**（没有匹配的分享目标）",
-        "unknown",
-        "HuLa 真机 2026-12-06：Want{action:'ohos.want.action.sendData', type:'text/plain'} ⇒ " +
-            "share-error: {\"code\":16000019}",
-        "下一步改用 Share Kit（`@ohos.systemShare` 的 SharedData/SharedRecord + systemShare.share）" +
-            "或带 uri/utd 的隐式 Want；上一轮还是「未测」，现在升级成「知道卡在这条 API 形态上」"))
+        "可用：走 Share Kit（`@kit.ShareKit` 的 SharedData + ShareController.show）弹系统分享面板",
+        "app",
+        "HuLa 真机 2026-12-06：`systemShare.SharedData({utd:'general.plain-text',content,title})` + " +
+            "`controller.show(context,{previewMode:DETAIL,selectionMode:SINGLE})` ⇒ 面板可见弹出（截图：" +
+            "华为分享/微信/钉钉/备忘录/蓝牙 + 复制/中转站/打印），value=\"share-kit-opened\"",
+        "隐式 Want（sendData）会回 16000019「无匹配目标」；分享一律走 Share Kit"))
     out.add(CapItem("系统交互", "deep link / 协议唤起", "可用（deep-link 插件）",
-        "未测：需在 `module.json5` 声明 uris 并由系统分发", "unknown", "", ""))
+        "可用：`module.json5` 的 skills 里声明 uris 后，系统按 URI 唤起并完整送达 `want.uri`",
+        "app",
+        "HuLa 真机 2026-12-06：skills 加 {actions:[ohos.want.action.viewData], uris:[{scheme:'lingquprobe',host:'capability'}]}" +
+            "，`aa start -U 'lingquprobe://capability?from=probe'` ⇒ onCreate 落盘的 want.uri 与原文一致",
+        "只要 scheme/host 对得上就能唤起；query 参数也原样保留"))
     out.add(CapItem("系统交互", "权限弹窗流", "可用（运行时权限模型）",
         "部分可用：`user_grant` 权限会弹窗；但**安装期**权限不满足会直接拒装",
         "app",

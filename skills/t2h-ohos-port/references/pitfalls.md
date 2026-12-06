@@ -364,6 +364,8 @@ super.onWindowStageCreate(windowStage);   // ← 永远执行不到
 | 保存对话框 | **可用** | `DocumentSaveOptions` 必须给 `fileSuffixChoices`；缺了 save() 会**静默返回空、不弹窗**（catch 也不触发） |
 | 系统通知 | **可用** | 先 `requestEnableNotification()` 再 `publish()`；裸 publish 回 1600004（开关未开）。活动通知数 `getActiveNotificationCount()` = 1 才算活 |
 | keychain | **可用** | 用 `@kit.AssetStoreKit` 的 `asset.add`/`asset.query`（不是 huks）；Alias/SECRET 经 `util.TextEncoder` 转 Uint8Array |
-| 分享 | **仍未通** | `startAbility` + `ohos.want.action.sendData` 回 **16000019**（无匹配目标）⇒ 换 Share Kit（`@ohos.systemShare`）或带 uri/utd 的隐式 Want |
+| 分享 | **可用**（0.39.197） | 改用 Share Kit：`@kit.ShareKit` 的 `SharedData` + `ShareController.show` ⇒ 面板可见弹出；隐式 Want（sendData）会回 16000019 |
+| deep link | **可用**（0.39.197） | `module.json5` 的 skills 加 `uris`，`aa start -U` 唤起后 `onCreate` 落盘 `want.uri` 核对 |
+| 音频播放 | **可用（需换桥）**（0.39.197） | ArkTS `AudioKit` 的 `createAudioRenderer` + `start()` 到 `state=2`；Rust 的 alsa/cpal 在鸿蒙落地不了 |
 
 > 判据统一：**能截到画面 / 能读到活动状态**才算 `app`；只"publish 返回 ok""save 没报错"都不够。
