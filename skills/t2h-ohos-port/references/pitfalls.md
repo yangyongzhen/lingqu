@@ -345,3 +345,14 @@ super.onWindowStageCreate(windowStage);   // ← 永远执行不到
    ⇒ 每次验证先确认 `[build=0]` 且产物 mtime 变新；
 3. **代码在 `.so` 里 ≠ 有人在调它**：`grep -ac "<特征串>" libxxx.so` 命中只说明编进去了，
    还要 `grep -n` 调用点（本轮隔离实验误删了 `install_dialog_driver(...)` 的调用，白查好几轮）。
+
+## 能力位实测的两个"看着像坏了、其实不是"（2026-12-06 HuLa 真机）
+
+- **`DocumentSavePicker.save()` 返回空数组、不弹窗**：同一条桥的 `select()` 正常，`save()` 直接 resolve 空
+  且 **catch 不触发**（没有异常可看）。判据：`{ok:false, paths:[]}` + `value` 空 + 同刻截图无保存框。
+  别因"选择器能用"推断"保存器能用"；先对照官方 sample 查 `DocumentSaveOptions`。
+- **`notificationManager.publish()` → `{"code":1600004}`**：那是**本应用通知开关未开**，不是能力缺失。
+  让用户去设置里打开（或 `requestEnableNotification()`），**banner 真出现**才算 `app`。
+
+> 这两条都属"实测受阻但有明确原因"：能力位处置仍记 `unknown`，note 里写清卡点——
+> **别把"没测通"写成"不可用"**（limit 要的是"鸿蒙做不到"的证据，不是"我没搞定"）。

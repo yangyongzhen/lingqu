@@ -75,7 +75,12 @@ public func capabilityCatalog(): Array<CapItem> {
             "result 回投均被 Rust 读到",
         "「用户真选一个文件 → 路径回填」还差一次人工点选（uitest 点不进 picker 那个 ability 的列表）"))
     out.add(CapItem("文件系统", "保存对话框", "可用（rfd save dialog）",
-        "未测：需接 `DocumentSavePicker`（同文件选择框的桥模式）", "unknown", "", "本轮没做，别写成'可用'"))
+        "实测受阻：`DocumentSavePicker.save()` 返回**空数组且不弹窗**（同一通道的 `select()` 正常）",
+        "unknown",
+        "HuLa 真机 2026-12-06：探针 cmd=file save=true 跑两轮，result={ok:false,paths:[]}；catch 分支未触发 " +
+            "⇒ 是 save() 直接 resolve 空数组；同刻截图无保存框",
+        "下一步：对照官方 sample 检查 `DocumentSaveOptions`（可能要 `fileSuffixChoices`）与 context 形态；" +
+            "别因为 select 能用就假设 save 也能用"))
     out.add(CapItem("文件系统", "沙箱读写", "可用（std::fs）",
         "可用：应用沙箱 `/data/storage/el2/base/haps/entry/files` 可读写",
         "app",
@@ -89,7 +94,11 @@ public func capabilityCatalog(): Array<CapItem> {
 
     // ===== 系统 UI =====
     out.add(CapItem("系统 UI", "系统通知", "可用（tauri-plugin-notification）",
-        "未测：需接 `@ohos.notificationManager` 桥", "unknown", "", ""))
+        "API 通路正常但被系统开关挡住：`publish` 返回 1600004（本应用通知未开启）",
+        "unknown",
+        "HuLa 真机 2026-12-06：ArkTS 侧 notificationManager.publish 回 `{\"code\":1600004}`",
+        "需用户在系统设置里开启本应用通知（或调 `requestEnableNotification()` 走一次用户授权）；" +
+            "开启后复测，banner 出来了才改 app"))
     out.add(CapItem("系统 UI", "托盘图标", "可用（TrayIcon）",
         "不可用：鸿蒙没有托盘——托盘优先工程必须替它决定首窗路由",
         "limit",
