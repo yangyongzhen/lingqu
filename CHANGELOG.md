@@ -29,7 +29,7 @@
 
 ### Changed
 - 规则 21 → **24**、范围 `R2-PORT-001…024`、单测 **744** 例；README / AI自进化飞轮 / 迁移指南 /
-  需求追踪 同步；新增 `src/tests/ohos_startup_rules_test.cj`（10 例：三条规则的主路径 / 幂等 / 形状不符跳过）。
+  需求追踪 同步；新增 `src/tests/ohos_startup_rules_test.cj`（9 例：三条规则各 3 个——主路径 / 幂等 / 形状不符跳过）。
 
 ## [0.39.190] - 2026-12-06
 
