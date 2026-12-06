@@ -1691,6 +1691,9 @@ public class PortCommand <: CommandHandler {
         result.outcomes.add(httpPluginOutcome(ohosRustSrcDir))
         result.outcomes.add(logTargetOutcome(ohosRustSrcDir))
         result.outcomes.add(resDirConfigOutcome(ohosRustSrcDir))
+        // R2-PORT-026（0.39.193）：按 Cargo.toml 的声明段判断，门控"鸿蒙不编的 crate"的注册点
+        // （干净 HuLa 实测：mic-recorder / safe-area-insets / hula / barcode-scanner 四处 E0433）
+        result.outcomes.add(pluginRegsOutcome(ohosRustSrcDir, readTextOrEmpty("${srcTauriDir}/Cargo.toml")))
         // 桥的双侧检测（0.39.114）：只报不写，见 bridgeSidesOutcome 的注释
         result.outcomes.add(bridgeSidesOutcome(path, srcTauriDir))
         // 未设 SDK 路径时 008 没法生成可用链接器配置——降级为提示（不写坏文件）
@@ -1796,11 +1799,14 @@ public class PortCommand <: CommandHandler {
                             wroteAny = true
                         }
                     }
-                    if (o.id == "R2-PORT-024" && o.applied) {
-                        let p = resDirConfigTargetOf("${srcTauriDir}/src")
-                        if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p,
-                            reapplyResDirConfigOf(p))) {
-                            wroteAny = true
+                    if (o.id == "R2-PORT-026" && o.applied) {
+                        // 注册点常分散在 common/init.rs 与 mobiles/init.rs ⇒ 逐份写回，每份都按当前内容重算
+                        let crates = unavailableCratesOf(readTextOrEmpty("${srcTauriDir}/Cargo.toml"))
+                        for (p in pluginRegsTargetsOf("${srcTauriDir}/src", crates)) {
+                            if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p,
+                                reapplyPluginRegsOf(p, crates))) {
+                                wroteAny = true
+                            }
                         }
                     }
                     if (o.id == "R2-PORT-014" && o.applied) {

@@ -152,3 +152,87 @@ fn x() {
     @Expect(!fix.changed)
     @Expect(fix.note.contains("不适用"))
 }
+
+// ===== R2-PORT-026：按 Cargo.toml 声明段门控注册点 =====
+
+let CARGO_MIXED: String = """
+[dependencies]
+serde = "1"
+tauri = "2"
+
+[target.'cfg(target_env = "ohos")'.dependencies]
+napi-ohos = "1.1"
+
+[target.'cfg(not(target_env = "ohos"))'.dependencies]
+tauri-plugin-dialog = "2"
+tauri-plugin-mic-recorder = "2"
+
+[target."cfg(any(target_os = \"android\", target_os = \"ios\"))".dependencies]
+tauri-plugin-hula = { path = "../hula" }
+"""
+
+@Test
+public func testUnavailableCratesPicksOnlyOhosExcluded(): Unit {
+    let crates = unavailableCratesOf(CARGO_MIXED)
+    // 只出现在"排除 ohos"的段里 ⇒ 鸿蒙编不进来
+    @Expect(crates.contains("tauri-plugin-dialog"))
+    @Expect(crates.contains("tauri-plugin-mic-recorder"))
+    @Expect(crates.contains("tauri-plugin-hula"))
+    // [dependencies] 与 ohos 专属段里的 crate 不该被点名
+    @Expect(!crates.contains("serde"))
+    @Expect(!crates.contains("napi-ohos"))
+}
+
+@Test
+public func testGateUnavailableChainTail(): Unit {
+    let src = """
+    let builder = builder
+        .plugin(tauri_plugin_os::init())
+        .plugin(tauri_plugin_mic_recorder::init());
+"""
+    let crates = ArrayList<String>()
+    crates.add("tauri-plugin-mic-recorder")
+    let fix = gateUnavailablePluginRegsOf(src, crates)
+    @Expect(fix.changed)
+    // 原行被换成 `;` 保住语句结束，并补了 cfg 门控的独立注册
+    @Expect(fix.text.contains(";   // ${PLUGIN_REGS_MARKER}"))
+    @Expect(fix.text.contains("#[cfg(not(target_env = \"ohos\"))]"))
+    @Expect(fix.text.contains("let builder = builder.plugin(tauri_plugin_mic_recorder::init());"))
+}
+
+@Test
+public func testGateUnavailableMobileBlock(): Unit {
+    let src = """
+        #[cfg(mobile)]
+        let builder = builder
+            .plugin(tauri_plugin_safe_area_insets::init())
+            .plugin(tauri_plugin_hula::init());
+"""
+    let crates = ArrayList<String>()
+    crates.add("tauri-plugin-safe-area-insets")
+    crates.add("tauri-plugin-hula")
+    let fix = gateUnavailablePluginRegsOf(src, crates)
+    @Expect(fix.changed)
+    // 鸿蒙的 mobile 也是 true ⇒ 属性必须收窄
+    @Expect(fix.text.contains("#[cfg(all(mobile, not(target_env = \"ohos\")))]"))
+}
+
+@Test
+public func testGateUnavailableIsIdempotent(): Unit {
+    let src = """
+        .plugin(tauri_plugin_mic_recorder::init());
+"""
+    let crates = ArrayList<String>()
+    crates.add("tauri-plugin-mic-recorder")
+    let once = gateUnavailablePluginRegsOf(src, crates)
+    let twice = gateUnavailablePluginRegsOf(once.text, crates)
+    @Expect(!twice.changed)
+    @Expect(twice.text == once.text)
+}
+
+@Test
+public func testGateUnavailableNoCratesSkipped(): Unit {
+    let fix = gateUnavailablePluginRegsOf("fn x() {}", ArrayList<String>())
+    @Expect(!fix.changed)
+    @Expect(fix.note.contains("不适用"))
+}

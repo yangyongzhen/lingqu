@@ -69,6 +69,7 @@ public func portRules(): ArrayList<PortRule> {
     out.add(PortRule("R2-PORT-023", "日志文件目标按平台分流：鸿蒙写沙箱（LogDir 不可写 ⇒ init EPERM）", false))
     out.add(PortRule("R2-PORT-024", "配置加载并入内嵌 yaml 分支（鸿蒙不支持 resource_dir）", false))
     out.add(PortRule("R2-PORT-025", "tauri-plugin-dialog 移出 OHOS 依赖段（rfd ⇒ GTK 族，glib-sys 必炸）", false))
+    out.add(PortRule("R2-PORT-026", "门控\"仅非鸿蒙声明\"的 crate 注册点（mic-recorder / safe-area-insets / hula / barcode-scanner）", false))
     return out
 }
 
@@ -174,6 +175,9 @@ public func ruleIdFromConstructLine(line: String): String {
             if (line.contains("RESDIR_CONFIG_RULE_ID")) {
                 return RESDIR_CONFIG_RULE_ID
             }
+            if (line.contains("PLUGIN_REGS_RULE_ID")) {
+                return PLUGIN_REGS_RULE_ID
+            }
             return ""
         case None =>
             if (line.contains("HVIGOR_HOOK_RULE_ID")) {
@@ -190,6 +194,9 @@ public func ruleIdFromConstructLine(line: String): String {
             }
             if (line.contains("RESDIR_CONFIG_RULE_ID")) {
                 return RESDIR_CONFIG_RULE_ID
+            }
+            if (line.contains("PLUGIN_REGS_RULE_ID")) {
+                return PLUGIN_REGS_RULE_ID
             }
             return ""
     }

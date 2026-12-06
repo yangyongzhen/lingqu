@@ -5,6 +5,26 @@
 
 ---
 
+## [0.39.193] - 2026-12-06
+
+**接 0.39.192 的端到端结论，把最后一个编译阻塞点也规则化：按 `Cargo.toml` 的声明段判断
+"哪些 crate 鸿蒙编不进来"，再把它们的注册点自动 cfg 门控。**
+
+### Added
+- **`R2-PORT-026`**（`src/port/ohos_startup.cj`）：
+  - `unavailableCratesOf(toml)` —— 纯函数，只点"出现在排除 ohos 的段里、且没出现在任何对 ohos
+    生效的段（`[dependencies]` / `[target.'cfg(target_env = "ohos")'…]`）"的 crate；
+  - `gateUnavailablePluginRegsOf(text, crates)` —— 只认两种真实形状：
+    **A** 链上以 `;` 结尾的一行（`.plugin(tauri_plugin_mic_recorder::init());`）⇒ 换成 `;` 保住语句结束，
+    再补 `#[cfg(not(target_env = "ohos"))] let builder = builder.plugin(…)`；
+    **B** `#[cfg(mobile)]` 属性后 8 行内出现这些注册 ⇒ 属性改成 `#[cfg(all(mobile, not(target_env = "ohos")))]`
+    （**鸿蒙的 `mobile` 也是 `true`**，这是最隐蔽的一条）；
+  - 注册点常分散在 `common/init.rs` 与 `mobiles/init.rs` ⇒ 写回按 `pluginRegsTargetsOf` 逐份、按当前内容重算。
+
+### Changed
+- 规则 25 → **26**、范围 `R2-PORT-001…026`；README / AI自进化飞轮 / 迁移指南 / 需求追踪 同步。
+- 单测新增 5 例（声明段解析 / 链尾形状 / 移动块形状 / 幂等 / 不适用）。
+
 ## [0.39.192] - 2026-12-06
 
 **拿一份**干净**的 HuLa（`git archive HEAD`，不含任何手工修复）跑 `lingqu-cli port --apply`，

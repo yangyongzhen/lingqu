@@ -562,3 +562,247 @@ public func resDirConfigOutcome(srcDir: String): RuleOutcome {
     o.note = "候选中没有可内嵌化的文件（最靠前的一份）：${firstNote}"
     return o
 }
+
+// ===== R2-PORT-026：按 Cargo.toml 声明段判断，门控"鸿蒙不编的 crate"的注册点 =====
+
+/**
+ * R2-PORT-026（2026-12-06 干净 HuLa 端到端实测）。
+ *
+ * 现场：`port --apply` 之后交叉编译报 4 处
+ * `cannot find module or crate tauri_plugin_mic_recorder / safe_area_insets / hula / barcode_scanner`
+ * ——这些 crate 在 `Cargo.toml` 里**只**声明给非鸿蒙（`not(target_env = "ohos")` 段或
+ * `any(target_os = "android", target_os = "ios")` 段），但注册点写在
+ * `common/init.rs` / `mobiles/init.rs` 里无条件执行；更隐蔽的是 `#[cfg(mobile)]`
+ * 那一块——**鸿蒙的 `mobile` 也是 `true`**，所以整块照样被编进来。
+ *
+ * 判据（`unavailableCratesOf`）：某 crate 只出现在"排除了 ohos"的段里、且没出现在任何
+ * 对 ohos 生效的段（`[dependencies]` / `[target.'cfg(target_env = "ohos")'…]` 等）里。
+ */
+public let PLUGIN_REGS_RULE_ID: String = "R2-PORT-026"
+public let PLUGIN_REGS_MARKER: String = "lingqu: R2-PORT-026"
+
+func addUniqueOf(list: ArrayList<String>, v: String): Unit {
+    if (!list.contains(v)) {
+        list.add(v)
+    }
+}
+
+/** 段头对 OHOS 是否生效（依赖段才算；target 段要看 cfg 有没有排除 ohos） */
+func sectionActiveForOhos(header: String): Bool {
+    let h = header.replace("\\\"", "\"")
+    if (!h.startsWith("[target")) {
+        return h.contains("dependencies")
+    }
+    if (h.contains("not(target_env = \"ohos\")")) {
+        return false
+    }
+    if (h.contains("target_env = \"ohos\"")) {
+        return true
+    }
+    if (h.contains("target_os = \"android\"") || h.contains("target_os = \"ios\"")) {
+        return false
+    }
+    if (h.contains("target_os = \"windows\"") || h.contains("target_os = \"macos\"")) {
+        return false
+    }
+    return true
+}
+
+/** 依赖行取 crate 名（`foo = "1"` → `foo`）；注释/空行/段头/点路径键返回空串 */
+func crateNameOfLine(line: String): String {
+    let t = line.trimAscii()
+    if (t.size == 0 || t.startsWith("#") || t.startsWith("[")) {
+        return ""
+    }
+    var i: Int64 = 0
+    while (i < t.size) {
+        let c = t[i]
+        if (c == 61 || c == 32 || c == 9) {
+            break
+        }
+        i += 1
+    }
+    let name = t[0..i]
+    if (name.contains(".")) {
+        return ""
+    }
+    return name
+}
+
+/** 纯函数：`Cargo.toml` 里"鸿蒙编不进来"的 crate 名（dash 形式） */
+public func unavailableCratesOf(tomlText: String): ArrayList<String> {
+    let active = ArrayList<String>()
+    let inactive = ArrayList<String>()
+    var ohosActive = true
+    for (line in fixLinesOf(tomlText)) {
+        let t = line.trimAscii()
+        if (t.startsWith("[")) {
+            ohosActive = sectionActiveForOhos(t)
+            continue
+        }
+        let name = crateNameOfLine(line)
+        if (name.size == 0) {
+            continue
+        }
+        if (ohosActive) {
+            addUniqueOf(active, name)
+        } else {
+            addUniqueOf(inactive, name)
+        }
+    }
+    let out = ArrayList<String>()
+    for (n in inactive) {
+        if (!active.contains(n)) {
+            out.add(n)
+        }
+    }
+    return out
+}
+
+/** crate 名 → Rust 模块路径（`tauri-plugin-hula` → `tauri_plugin_hula`） */
+func crateModuleOf(name: String): String {
+    return name.replace("-", "_")
+}
+
+/** 往前 10 行里有没有已排除 ohos 的 cfg（有就别再动，避免重复门控） */
+func alreadyGatedBeforeOf(lines: ArrayList<String>, idx: Int64): Bool {
+    var i = if (idx > 10) { idx - 10 } else { 0 }
+    while (i < idx) {
+        let t = lines[i].trimAscii()
+        if (t.startsWith("#[cfg(") && t.contains("not(target_env = \"ohos\")")) {
+            return true
+        }
+        i += 1
+    }
+    return false
+}
+
+/**
+ * 纯函数：门控"鸿蒙不编的 crate"的注册点（幂等）。只认两种真实形状：
+ *
+ * A. 链上**以 `;` 结尾**的一行：`.plugin(tauri_plugin_mic_recorder::init());`
+ *    ⇒ 改成 `;`（保住语句结束）+ 补 `#[cfg(not(target_env = "ohos"))] let builder = builder.plugin(…)`
+ * B. `#[cfg(mobile)]` 属性后面 8 行内出现这些 `.plugin(...)`
+ *    ⇒ 属性改成 `#[cfg(all(mobile, not(target_env = "ohos")))]`（鸿蒙 `mobile` 也是 true）
+ *
+ * 其它形状（链中间的元素、接收者不是 `builder`）**不动**，留给 guide。
+ */
+public func gateUnavailablePluginRegsOf(text: String, crates: ArrayList<String>): RustFix {
+    let fix = RustFix()
+    fix.text = text
+    if (crates.size == 0) {
+        fix.note = "Cargo.toml 里没有'仅非鸿蒙声明'的 crate——不适用"
+        return fix
+    }
+    let lines = fixLinesOf(text)
+    var hitA: Int64 = 0
+    var hitB: Int64 = 0
+    var i: Int64 = 0
+    while (i < Int64(lines.size)) {
+        if (lines[i].trimAscii() == "#[cfg(mobile)]" && !lines[i].contains(PLUGIN_REGS_MARKER)) {
+            var j = i + 1
+            var found = false
+            while (j < Int64(lines.size) && j <= i + 8) {
+                for (c in crates) {
+                    if (lines[j].contains(".plugin(${crateModuleOf(c)}::init())")) {
+                        found = true
+                        break
+                    }
+                }
+                if (found) {
+                    break
+                }
+                j += 1
+            }
+            if (found) {
+                let indent = fixIndentTextOf(lines[i])
+                lines[i] = "${indent}#[cfg(all(mobile, not(target_env = \"ohos\")))]   // ${PLUGIN_REGS_MARKER}（原 #[cfg(mobile)]：鸿蒙 mobile 也是 true）"
+                hitB += 1
+            }
+        }
+        i += 1
+    }
+    let out = ArrayList<String>()
+    i = 0
+    while (i < Int64(lines.size)) {
+        var done = false
+        let t = lines[i].trimAscii()
+        if (t.startsWith(".plugin(") && t.endsWith(";") && !alreadyGatedBeforeOf(lines, i)) {
+            for (c in crates) {
+                let pat = ".plugin(${crateModuleOf(c)}::init())"
+                if (t.contains(pat) && !t.contains(PLUGIN_REGS_MARKER)) {
+                    let indent = fixIndentTextOf(lines[i])
+                    out.add("${indent};   // ${PLUGIN_REGS_MARKER} 原 ${t}")
+                    out.add("")
+                    out.add("${indent}// ${PLUGIN_REGS_MARKER}：${c} 只声明给非鸿蒙（Cargo.toml 里在排除 ohos 的段）")
+                    out.add("${indent}#[cfg(not(target_env = \"ohos\"))]")
+                    out.add("${indent}let builder = builder.plugin(${crateModuleOf(c)}::init());")
+                    hitA += 1
+                    done = true
+                    break
+                }
+            }
+        }
+        if (!done) {
+            out.add(lines[i])
+        }
+        i += 1
+    }
+    if (hitA + hitB == 0) {
+        fix.note = "有'仅非鸿蒙'的 crate，但没找到可门控的注册点（形状不符或已门控）——需人工看"
+        return fix
+    }
+    fix.changed = true
+    fix.text = joinLines(out.toArray())
+    fix.note = "门控鸿蒙不编的 crate 注册点：cfg(mobile) 属性 ${hitB} 处、链上单行 ${hitA} 处"
+    return fix
+}
+
+/** 收集 `srcDir` 下所有含"某个不可用 crate 注册点"的 .rs（可能不止一份：common/ 与 mobiles/） */
+public func pluginRegsTargetsOf(srcDir: String, crates: ArrayList<String>): ArrayList<String> {
+    let seen = ArrayList<String>()
+    for (c in crates) {
+        for (p in rsFilesContaining(srcDir, ".plugin(${crateModuleOf(c)}::init())")) {
+            if (!seen.contains(p)) {
+                seen.add(p)
+            }
+        }
+    }
+    return seen
+}
+
+/** 026 的产出（只报第一份文件；命令层按 `pluginRegsTargetsOf` 逐份写回） */
+public func pluginRegsOutcome(srcDir: String, tomlText: String): RuleOutcome {
+    let crates = unavailableCratesOf(tomlText)
+    var o = RuleOutcome(PLUGIN_REGS_RULE_ID, false, "", "", "")
+    o.tier = T_AUTO
+    if (crates.size == 0) {
+        o.note = "Cargo.toml 里没有'仅非鸿蒙声明'的 crate——不适用"
+        return o
+    }
+    let targets = pluginRegsTargetsOf(srcDir, crates)
+    if (targets.size == 0) {
+        o.note = "有 ${crates.size} 个仅非鸿蒙的 crate，但 src 里没有它们的注册点——不适用"
+        return o
+    }
+    let path = targets[0]
+    let fix = gateUnavailablePluginRegsOf(readFixTextOf(path), crates)
+    o.note = "${path}：${fix.note}（共 ${targets.size} 份文件含这类注册点）"
+    o.applied = fix.changed
+    o.before = if (fix.changed) { readFixTextOf(path) } else { "" }
+    o.after = if (fix.changed) { fix.text } else { "" }
+    return o
+}
+
+/** 026 的写回版本（按当前内容重算，理由同 `reapplyHttpPluginOf`） */
+public func reapplyPluginRegsOf(path: String, crates: ArrayList<String>): String {
+    let before = readFixTextOf(path)
+    if (before.size == 0 || path.size == 0) {
+        return ""
+    }
+    let f = gateUnavailablePluginRegsOf(before, crates)
+    if (!f.changed) {
+        return ""
+    }
+    return f.text
+}
