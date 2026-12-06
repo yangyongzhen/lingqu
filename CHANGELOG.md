@@ -5,6 +5,29 @@
 
 ---
 
+## [0.39.204] - 2026-12-06
+
+**R-2 规则库压力测试复跑：算出 Recall=50%（N=2，未达标），并修掉一处"工具自己制造编译失败"的缺陷。**
+
+### Fixed（工具缺陷，会污染 R-2 分母）
+- **`R2-PORT-009` 的 helper 块没有 lib.rs 侧幂等判据**：块里一次定义三个函数
+  （`resolve_app_data_dir` / `_handle` / `install_panic_hook`），判据却只在模块文件那侧查
+  `fn resolve_app_data_dir` ⇒ 每跑一次 `port --apply` 就再追加一整块。juCang 两次 apply 后
+  每个函数两份，交叉编译直接 `E0428: the name … is defined multiple times`——
+  **这是工具制造的假失败**，若当成"样本依赖问题"会把 R-2 的分母污染成假 FN。
+  处置：新增纯函数 `dataDirShimNeededOf(existing)`（三个签名任一存在即跳过）+ 写回处守卫 +
+  单测 `testDataDirShimNeededOf` 四态；juCang 从干净备份重放后每个 helper 只剩 1 份、编译通过。
+
+### 复跑数据（详见 [`docs/R-2规则库压测.md`](docs/R-2规则库压测.md)）
+| 样本 | 预测 | 真实 crate 级失败 | 归类 |
+|---|---|---|---|
+| mark_note（复跑） | 497 条：14 不可用 | `libdbus-sys v0.2.7`（pkg-config） | **TP=1**（`R2-DEPS-013` 命中） |
+| juCang（回归） | 544 条：12 不可用 | 无（exit=0） | 未触发（口径问题，非 FP） |
+
+- **Recall = TP/(TP+FN) = 1/2 = 50%**，仍 **< 80%**；Precision 无有效分母（本轮无"点名且编译通过"的样本）；
+- **口径问题**已查清：deps 预测读 `Cargo.lock`（全平台合并），真实编译只看目标图 ⇒ 预测可见范围偏大。
+  改口径（`cargo tree --target aarch64-unknown-linux-ohos`）会影响全部历史数字，**留下一轮单独做**。
+
 ## [0.39.203] - 2026-12-06
 
 **修掉 `pageLoaded` 的假阴性：真渲染被判"未测"的根因是采集被截断 + 只抓一次快照。**

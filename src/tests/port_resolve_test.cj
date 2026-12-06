@@ -126,3 +126,22 @@ public func testDialogAssetsOutcomeOnNonexistentDir(): Unit {
     @Assert(outs[0].applied, true)
     @Assert(outs[0].tier, T_AUTO)
 }
+
+/*
+ * 0.39.204：009 的 helper 块幂等判据。
+ *
+ * 现场（juCang）：两次 `port --apply` 之后 `install_panic_hook` 与 `resolve_app_data_dir`
+ * 各有 2 份 ⇒ 交叉编译 `E0428: the name ... is defined multiple times`——
+ * **工具自己制造的编译失败**，还会污染 R-2 的对照数据。
+ */
+@Test
+public func testDataDirShimNeededOf(): Unit {
+    // 空文件 ⇒ 需要注入
+    @Assert(dataDirShimNeededOf(""), true)
+    // 三个签名里出现任何一个 ⇒ 视为已注入过，跳过（块是"一起引入"的单元）
+    @Assert(dataDirShimNeededOf("pub fn run() {}\nfn install_panic_hook(app: &tauri::App) {}\n"), false)
+    @Assert(dataDirShimNeededOf("fn resolve_app_data_dir(app: &tauri::App) -> Result<PathBuf, Error> {}"), false)
+    @Assert(dataDirShimNeededOf("fn resolve_app_data_dir_handle(h: &tauri::AppHandle) {}"), false)
+    // 只有别的函数 ⇒ 仍要注入
+    @Assert(dataDirShimNeededOf("fn run() {}\nfn setup() {}\n"), true)
+}

@@ -1842,7 +1842,13 @@ public class PortCommand <: CommandHandler {
                         // 0.39.156：注入 helper 之外，**还要把已有的裸调用改掉**——
                         // juCang 真机实测：setup 里第二次用 `app.path().app_data_dir()` 开 SQLite，
                         // 鸿蒙上拿到不可写路径且不报错 ⇒ setup Err ⇒ SIGABRT 白屏闪退、hilog 零线索。
-                        File.writeTo(p, rewriteAppDataDirCallsOf(old + o.after).toArray())
+                        // 0.39.204：helper 块只在"文件里还没有"时才追加——
+                        // 否则每跑一次 apply 就多一份定义，交叉编译直接 E0428（juCang 实测踩过）
+                        let block = if (dataDirShimNeededOf(old)) { o.after } else { "" }
+                        if (block.size == 0) {
+                            o.note = o.note + "；helper 已存在，跳过注入（幂等）"
+                        }
+                        File.writeTo(p, rewriteAppDataDirCallsOf(old + block).toArray())
                         // 0.39.161：lib.rs 之外的其他 .rs 模块也改（它们拿 &AppHandle，走 handle 版 helper）
                         let (mf, mr, mu) = rewriteDataDirInModulesOf("${srcTauriDir}/src", backupPath, 3)
                         if (mf > 0) {

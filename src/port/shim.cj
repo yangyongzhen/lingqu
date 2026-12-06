@@ -188,6 +188,30 @@ func walkDataDirModulesOf(base: String, rel: String, depth: Int64, tally: Module
 }
 
 /**
+ * 纯函数：009 的 helper 块要不要注入（0.39.204）。
+ *
+ * 为什么需要：块里一次定义了三个函数（`resolve_app_data_dir` / `_handle` / `install_panic_hook`），
+ * 而幂等判据原来只在**模块文件**那一侧（`rewriteDataDirInModulesOf` 里查
+ * `fn resolve_app_data_dir`），lib.rs 这一侧**没有**判据 ⇒ 每跑一次 `port --apply` 就再追加一整块。
+ * juCang 实测：两次 apply 之后 `install_panic_hook` 与 `resolve_app_data_dir` 各有 **2 份**，
+ * 交叉编译直接 `E0428: the name ... is defined multiple times`（工具自己制造的编译失败）。
+ *
+ * 判据：只要文件里已经出现这三个签名中的**任何一个**，就认为这一块已经注入过、跳过。
+ * （块是"一起引入"的单元；缺真缺的话接线规则 `R2-PORT-010` 会报"helper 未接线"，不会静默。）
+ */
+public func dataDirShimNeededOf(existing: String): Bool {
+    if (existing.size == 0) {
+        return true
+    }
+    for (sig in ["fn install_panic_hook(", "fn resolve_app_data_dir(", "fn resolve_app_data_dir_handle("]) {
+        if (existing.contains(sig)) {
+            return false
+        }
+    }
+    return true
+}
+
+/**
  * 纯函数：调用处要不要补 `&`（0.39.161）。
  *
  * 命令层函数常把 `AppHandle` **按值**收（`app: tauri::AppHandle`），而我们的 helper 收的是
