@@ -369,7 +369,7 @@ super.onWindowStageCreate(windowStage);   // ← 永远执行不到
 | 音频播放 | **可用（需换桥）**（0.39.197） | ArkTS `AudioKit` 的 `createAudioRenderer` + `start()` 到 `state=2`；Rust 的 alsa/cpal 在鸿蒙落地不了 |
 | 录音 | **可用（需权限+换桥）**（0.39.198） | 声明 MICROPHONE + `requestPermissionsFromUser`（用户点允许）后 `createAudioCapturer` 到 `state=2`；无权限回 6800301 |
 | 相机 | **可用（需权限+桥）**（0.39.199） | `@kit.CameraKit`：`createCameraInput()` **同步**返回，`open()` 才是 Promise；需 CAMERA 权限。实测 devices=2、open 成功 |
-| 全局快捷键 | **仍未知**（0.39.199） | `inputConsumer.on('key'/'hotkey', …)` 在本 SDK 都 `No overload matches`——先查 .d.ts，别硬凑 `app` |
+| 全局快捷键 | **仍未知**（0.39.199） | 真实签名是 `inputConsumer.on('hotkeyChange', {preKeys,finalKey,isRepeat?}, cb)`（文档写的 'key'/'hotkey' 与 isFinalKeyDown 都是错的）；按此可编过，但真机探针没拿到结果——**别硬凑 app，也别写成 limit** |
 | 截屏/录屏 | **平台限制**（0.39.198 坐实） | 声明 `CAPTURE_SCREEN` ⇒ 安装被拒 **9568289**；不声明则 `screenshots→nix` 编不过。**验完要撤掉声明** |
 
 > 判据统一：**能截到画面 / 能读到活动状态**才算 `app`；只"publish 返回 ok""save 没报错"都不够。

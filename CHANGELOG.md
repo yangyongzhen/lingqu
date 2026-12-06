@@ -5,6 +5,27 @@
 
 ---
 
+## [0.39.200] - 2026-12-06
+
+**顺着 0.39.199 的下一步查了 SDK 声明：全局快捷键的真实事件名是 `hotkeyChange`（不是文档里的 `key`/`hotkey`），
+按它改写后 ArkTS 0 错误编过；但真机探针仍拿不到 hotkey 结果 ⇒ 能力位保持 `unknown`。**
+
+### 查证（`@ohos.multimodalInput.inputConsumer.d.ts`）
+- 真实重载：**`on('hotkeyChange', HotkeyOptions, callback: Callback<HotkeyOptions>)`**；
+- 真实字段：`preKeys: Array<number>`、`finalKey: number`、`isRepeat?: boolean`
+  —— **没有** `isFinalKeyDown` / `finalKeyDownDuration`（那是我先前照文档写的，必然 `No overload matches`）。
+
+### 结果（如实分类）
+- 按真实签名改写后：**ArkTS `errorCount=0`**，且 `ets` / `modules.abc` / `.so` 三处都确认含 `hotkeyChange` 分支；
+- 但真机探针回读到的仍是**上一轮的值**（不是 hotkey 的结果）⇒ 属于"我们还没测通"，**不是"平台做不到"**，
+  能力位继续记 `unknown`，不再硬凑 `app`。
+
+### Changed
+- `src/capability.cj` 的全局快捷键条目：证据换成"SDK 签名已确认 + 三处产物都含分支 + 真机链路未定因"；
+- `AGENTS.md` §4-264 补上真实签名（这才是可操作的结论：**查 .d.ts，别信文档示例**）；
+- 技能 `pitfalls.md` 同步。
+- 能力位数字不变：`app` 15 / `limit` 4 / `unknown` 1 ⇒ **79%（15/19）**。
+
 ## [0.39.199] - 2026-12-06
 
 **相机转 `app`；全局快捷键两次按文档形态都编不过，按纪律留 `unknown`。能力位 78% → 79%（15/19）。**
