@@ -5,6 +5,48 @@
 
 ---
 
+## [0.39.189] - 2026-12-06
+
+**GTK 那一族（`glib/atk/gdk/pango/cairo-sys`）在鸿蒙上无解——根在 `tauri-plugin-dialog` 里的 `rfd`。
+本轮按用户选择走"改插件"路线：本地打补丁验证 → 推到 fork 分支 → 备好上游 PR 材料；并在真机上把
+「选文件」这条链路推到"系统 picker 真的弹出来"。**
+
+### 1. 三处根因（都以 crates 清单为准，不猜）
+1. `rfd` 被插件的**目标段**拉进鸿蒙图：`[target.'cfg(any(macos, windows, linux, …))'.dependencies]`
+   里声明，而**鸿蒙 `target_os` 就是 `linux`** ⇒ 命中；源码里它只在 `#[cfg(desktop)]` 用，**但 cargo 不认 rustc cfg**。
+2. `rfd` 在鸿蒙**关不掉后端**：`build.rs` 强制 `gtk3` / `xdg-portal` 二选一，两者在鸿蒙都不通
+   （实测原文 `You need to choose at least one backend: gtk3 or xdg-portal`）。`default-features = false`
+   要写在**插件**上（插件 `default = ["gtk3"]`），写在 `rfd` 上反而拉 D-Bus。
+3. `mobile.rs` 在鸿蒙**编不过**：`init()` 的 `handle` 只由 `register_android_plugin`/`register_ios_plugin` 产生。
+
+### 2. 补丁（fork 分支 `feat/ohos-target-support`，commit `da80998e`）
+- `Cargo.toml`：`rfd` / `raw-window-handle` 的目标段加 `all(not(target_env = "ohos"), any(…))`；
+- cfg 全面改判：`#[cfg(desktop)]` → `all(desktop, not(ohos))`、`#[cfg(mobile)]` → `any(mobile, ohos)`
+  （**插件的 build script 把鸿蒙判成 desktop**，不改判的话桌面实现连同 `rfd` 仍会编进来——这是 40 个
+  `unresolved import rfd` 的根因）；
+- `mobile.rs`：`Dialog` 持 `Option<PluginHandle>` + `AppHandle`，鸿蒙 `init()` 返回 `Ok`；
+- 新增 `src/ohos.rs`：`set_file_handler` / `set_message_handler` 驱动钩子，**插件保持与 ArkTS 解耦**，
+  由应用注册实现（ArkTS `DocumentViewPicker`）。
+
+### 3. 应用侧（HuLa 实跑）
+`ohos_bridge.rs`：投递主线程 → `__ohos_dispatch` → ArkTS；结果走「ArkTS 写 `.tmp` 再 rename → Rust 轮询」。
+`EntryAbility.ets`：`DocumentViewPicker` 选文件并把 **uri 拷进沙箱**再回路径（§4-162）。
+
+### 4. 验证到哪一步（如实）
+- `cargo build --release --target aarch64-unknown-linux-ohos --lib` **0 错误**；`cargo tree -i glib-sys` = 无输出；
+  `.so` 里 GTK 符号 **0**；`hvigor` 出 HAP（44,620,804 B）无 ArkTS 错误；
+- **真机：picker 弹出已证**（探针触发后版面出现系统文件列表 `GalleryExport`/`形近字辨析`）——
+  即 Rust → ArkTS → `DocumentViewPicker` 通路成立；
+- **未验：路径回填**。沙箱 shell 读不到（`Permission denied`），`hdc file recv -b` 需要精确 `filesDir`，
+  而 HarmonyOS 5 的真实目录是 `/data/storage/el2/base/haps/entry/files`（不是 `…/base/files`）——
+  已改成"由 ArkTS 随 ack 回传 `dir`"，但还没拿到落盘结果；
+- 顺带两条坑已入 AGENTS §4-251：**桥装在 `setup_desktop()` 里在鸿蒙是死代码**（LTO 整段删掉，
+  `.so` 里连字符串都没有）、**沙箱目录两边各写一份必然对不上**。
+
+### 5. 老坑复发（已按既有判据处理）
+新生成的 `gen/ohos` 带着 tauri 的 hvigor 钩子 ⇒ `hap` 报 `00308018`；重跑 `port --apply`
+让 **R2-PORT-015** 注掉那行（§4-153：脚手架生成之后必须重跑改造）。
+
 ## [0.39.188] - 2026-12-06
 
 **续跑那轮暴露的真问题不是"修不动"，而是"没人动手"：`resume` 指着 `port`，agent 却从没重跑

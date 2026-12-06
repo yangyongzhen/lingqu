@@ -61,12 +61,13 @@
 | **为什么是仓颉** | 外壳（`cj-tauri`）、迁移引擎、AI 引擎（`cjh`）同栈；一个业务包 `src/` 编出桌面与鸿蒙两端产物，没有 Node/Python 运行时依赖 |
 | **特色** | **AI 自动进化飞轮**：经验与未命中错误由 agent 自己落盘，攒够次数后由人裁决进指纹 / 规则 / 技能库，下一轮自动吃上（见 [专章](#-ai-自动进化飞轮本项目的特色)，设计细节见 [`docs/AI自进化飞轮.md`](docs/AI自进化飞轮.md)） |
 | **特色** | **HAP 包自签名机制（纯仓颉实现，全程摆脱 DevEco Studio）**：本地签名链（纯仓颉 AES-128-GCM 解密口令 + 调用 hap-sign-tool）与 AGC 云生成双路线，`sign --auto` 一条命令 → `signed=true` + 真机装机启动——**迁移的最后一公里不依赖任何重型 IDE，一键到真机跑起来** |
-| **现状** | **v0.39.188**：45 个 `t2h:*` 命令 · 24 条 CLI 子命令 · 731 例单测 · 20 条改造规则 · 24 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
+| **现状** | **v0.39.189**：45 个 `t2h:*` 命令 · 24 条 CLI 子命令 · 731 例单测 · 20 条改造规则 · 24 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
 
 ---
 
 ## 版本现状（新在上，逐版一行）
 
+- **v0.39.189**：三件（**GTK 族根治走"改插件"路线**——① 三处根因逐条查实：`rfd` 被目标段拉进鸿蒙图（鸿蒙 `target_os = linux`）、`rfd` 的 `build.rs` 强制 `gtk3`/`xdg-portal` 二选一（两条在鸿蒙都不通）、`mobile.rs` 的 `init()` 在鸿蒙编不过；② 本地打补丁并在 HuLa 上验证：`cargo tree -i glib-sys` 空输出、debug/release 双 profile 0 错误、`.so` 里 GTK 符号 0、hvigor 出 HAP 无 ArkTS 错；补丁推到 fork 分支 `feat/ohos-target-support`（`da80998e`），PR 材料在 `docs/上游回馈-tauri-plugin-dialog-ohos.md`；③ 应用侧接 ArkTS `DocumentViewPicker`，**真机上 picker 已确认弹出**（路径回填待验）；顺带两条坑入 AGENTS §4-251：桥装在 `setup_desktop()` 在鸿蒙是死代码（LTO 删掉，`.so` 里连字符串都没有）、沙箱 filesDir 是 `…/haps/entry/files` 必须由 ArkTS 回传）
 - **v0.39.188**：三件（**"该动的手"前置 + 纪律写进任务书**——① 续跑实测：`resume` 指着 `port`，agent 却从没重跑 `port --apply`，201 次工具全在读源码、最后只写「迁移现状总结」⇒ `autoport --run` 起跑前若断点板 `next=port` 就**先由我们跑掉**（幂等、带备份），结果回投 `preStep`；② 任务书补两条纪律（续跑先重跑失败那一步、不许用总结代替动手），`任务书规范` §6 同步为八条；③ 按用户实测收紧 `devecocli`：禁止用它登录/签名/建工程——它弹的 `http://localhost:<端口>/callback` 是**它自己的回调**，命令退出后端口即关、必然「拒绝连接」；同轮实跑读数：`R2-PORT-020` 生效后 `build` 错误 **51 → 8**，剩 GTK 族（`cargo tree -i glib-sys` 确认上游 `rfd ← tauri-plugin-dialog`）；`cjpm test` **731/731**）
 - **v0.39.187**：四件（**用 0.39.186 重跑 HuLa 干净源，抓到自己三处判据在骗人**——① **R2-PORT-019 误报**：它把上游工程 [dependencies] 后面那串 android/ios/linux/macos/windows 段全判成"插在 deps 中间"（`inDeps` 不复位），现在只判我们插入的 not-ohos **段体**；② **`autoport --run` 的结论说谎**：断点板 37%、build 失败、后四步未跑却写 `verdict=已完成`（只看退出码），现在读 `tasks.json` 并回投 `stepsDone/stepsTotal/nextStep`；③ **诊断归因被靠前的 warning 抢走**：51 个错误是 nix/libc 不认识 OHOS，却被归到 FP-016（pkg-config）⇒ 先只认 error 行 + 新增 **FP-026**；④ 反查真链 `nix 0.26.4 ← libwayshot ← screenshots`，它躺在 `not(any(android,ios))` 段里（鸿蒙也命中）⇒ 新增 **R2-PORT-020** 把该段收窄掉 OHOS；规则 19 → 20、指纹 23 → 24，`cjpm test` **730/730**）
 - **v0.39.186**：一件（**HuLa 白屏收口：真因是 `Cargo.toml` 段作用域被插错**——`[target.'cfg(not(target_env = "ohos"))'.dependencies]` 被插进 `[dependencies]` **中间**，TOML 段一直延续到下一个段头，它后面的普通依赖全变成"非鸿蒙"⇒ OHOS 侧少编一批 crate，`.so` 43,044,752 B（正常 42,209,208 B）⇒ 装机后 `appspawn: exit with signal:6`、连入口第一行都没跑；新增**只报不写**的规则 **R2-PORT-019** 扫这种错位，规则数 18 → 19；判决链留作方法（换旧 `.so` 能跑 ⇒ `Name mismatch` 是告警不是根因；换参考 `Cargo.toml` 重编尺寸即复原），并沉淀到 AGENTS §4-249 / 开发环境 / 技能 `pitfalls.md`；`cjpm test` **726/726**）

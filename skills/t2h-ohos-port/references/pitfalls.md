@@ -253,3 +253,58 @@ grep -n "^\[" src-tauri/Cargo.toml     # 看段顺序
 **处置**：把该段整体移到所有普通依赖之后（与 android/ios 那几个 target 段并列），重编即可。
 `port` 会以 **R2-PORT-019** 报出位置与后果。实测：错误布局 43,044,752 B、正确布局 42,209,208 B，
 后者真机 `ps -A` = 2 进程。
+
+## GTK 族错误（glib / atk / gdk / pango / cairo-sys）：`tauri-plugin-dialog` 的 rfd 拖进来的（2026-12-06 实测）
+
+**现象**：`cargo build --target aarch64-unknown-linux-ohos` 报一串
+`failed to run custom build command for glib-sys / gobject-sys / atk-sys / gdk-sys / pango-sys / cairo-sys-rs`
+外加 `pkg-config has not been configured to support cross-compilation`。
+**别照着旧建议去 patch tauri/wry/tao**——这条链跟它们无关。
+
+**判据（秒级）**
+```bash
+cargo tree --target aarch64-unknown-linux-ohos -i glib-sys
+```
+真链：`glib-sys ← atk-sys ← gtk-sys ← rfd ← tauri-plugin-dialog ← 工程`。
+
+**两个反直觉点**
+1. `rfd` 自己不默认 GTK（`default = xdg-portal / wayland / async-std`），是**插件**的 `default = ["gtk3"]`
+   打开的 ⇒ `default-features = false` 要写在**插件**上；写在 `rfd` 上反而拉 `ashpd → zbus → D-Bus`。
+2. 就算关掉后端也编不过：`rfd/build.rs` 强制二选一
+   （`You need to choose at least one backend: gtk3 or xdg-portal`），两条在鸿蒙都不通。
+
+**它为什么会被编进来**：插件把 rfd 声明在 `[target.'cfg(any(macos, windows, linux, …))'.dependencies]`，
+而**鸿蒙 `target_os` 就是 `linux`**；源码里 rfd 只在 `#[cfg(desktop)]` 用（鸿蒙走 `#[cfg(mobile)]`），
+**但 cargo 不认 rustc cfg，依赖照样进图**。
+
+**处置（方案 B，已在 HuLa 验证到 GTK 消失 + 交叉编译通过）**
+1. 依赖挪进 `[target.'cfg(not(target_env = "ohos"))'.dependencies]`；
+2. `.plugin(tauri_plugin_dialog::init())` 拆出链外（链式 builder 上不能贴 `#[cfg]`），
+   用 shadowed `let builder = …` + `#[cfg(not(target_env = "ohos"))]`；
+3. 鸿蒙侧注册**同名 shim**（`Builder::new("dialog")` + `open`/`save`/`message`）顶住 `plugin:dialog|*` 的 IPC 名；
+   接上 ArkTS `DocumentViewPicker` 才算真可用，在那之前登记为平台限制；
+4. `build.rs` 用 **`CARGO_CFG_TARGET_ENV`** 判断目标（`#[cfg(target_env)]` 在 build script 里指宿主！），
+   ohos 下设 `tauri_build::Attributes::new().plugin("dialog", InlinedPlugin::new().commands(&["open","save","message"]))`，
+   否则 capabilities 里的 `dialog:allow-*` 会报 `Permission … not found`；
+5. 同一族：被 `R2-PORT-018` 移出鸿蒙的 `mic-recorder`，注册处也必须 cfg 门控（否则 `E0433`）；
+   `#[cfg(mobile)]` 的插件块要写成 `#[cfg(all(mobile, not(target_env = "ohos")))]`。
+
+**更好的根治**：给 `tauri-plugin-dialog` 提 PR，把 `rfd` 放到 `cfg(not(target_env = "ohos"))` 或可选 feature 后面——
+那样所有工程都不必再写 shim。
+
+## 桥"写好了、编过了"，真机上一个日志都没有（2026-12-06 实测，两处叠加）
+
+**现象**：`.so` 里连自己的特征字符串（如 `dialog-result.json`）都 `grep -ac` 不到；应用装机后行为"什么都没发生"。
+
+**成因 A：装进了死代码。** 把 `install_xxx(...)` 插在 `run()` 里的 `setup_desktop()`，
+而鸿蒙走 `#[cfg(mobile)] setup_mobile()`（`desktop = !mobile`，鸿蒙 `mobile = true`）⇒ 整段模块没人调用，
+**LTO 直接删掉**。判据：`grep -ac "<特征串>" libxxx.so` 得 0 就别装机了，先查安装点是不是真入口。
+
+**成因 B：两边算的沙箱目录不是同一份。** HarmonyOS 5 的应用 filesDir 是
+`/data/storage/el2/base/haps/entry/files`，不是 `/data/storage/el2/base/files`；
+Rust 侧凭印象写死一处、ArkTS 用 `this.context.filesDir` 写另一处 ⇒ 结果文件永远读不到，且**不报错**。
+
+**处置**：① 安装点在真正被调用的入口；② 沙箱目录**由 ArkTS 随 ack 回传**
+（`{"ok":true,"pending":true,"dir":this.context.filesDir}`），Rust 按它拼路径，**不许各写一份**；
+③ 沙箱 `hdc shell` 读不到（`Permission denied`），要取文件用 `hdc file recv -b <bundle> <绝对路径>`，
+拿不准路径就同时 `println!` 到 stdout（鸿蒙下进 hilog）当证据。
