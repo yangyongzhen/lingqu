@@ -245,6 +245,65 @@ public func cliRunVerdictOf(state: String, elapsedSecs: Int64, budgetMinutes: In
 }
 
 /**
+ * 纯函数：回合结束后的结论**必须带八步进度**（0.39.187）。
+ *
+ * 现场（HuLa 2026-12-06 实跑）：那一轮 121 轮被预算掐断、`build` 报 51 个错误、后四步一步没跑，
+ * 而状态文件仍写 `verdict: "已完成"` —— 因为旧实现只看 cjh 退出码（回合正常退出就算"完成"）。
+ * 人一看"已完成"就不会再去查断点板，等于**我们替它宣布成功了**（§4-63 第三态：跑了没过 ≠ 跑完了）。
+ *
+ * 口径：`total<=0`（没读到断点板）或 `running` 时退回旧口径；回合正常结束但 `done<total` ⇒ **必须写明没迁完**。
+ */
+public func cliRunVerdictWithStepsOf(state: String, elapsedSecs: Int64, budgetMinutes: Int64,
+    done: Int64, total: Int64, failedTitle: String, nextTitle: String): String {
+    if (state == "running" || total <= 0) {
+        return cliRunVerdictOf(state, elapsedSecs, budgetMinutes)
+    }
+    if (state == "error") {
+        return "回合异常结束（八步 ${done}/${total}）——看 cli-run.log 尾部"
+    }
+    if (state != "done") {
+        return cliRunVerdictOf(state, elapsedSecs, budgetMinutes)
+    }
+    if (done >= total) {
+        return "已完成（八步 ${done}/${total}）"
+    }
+    let failedPart = if (failedTitle != "") {
+        "，上一步「${failedTitle}」判定失败"
+    } else {
+        ""
+    }
+    let nextPart = if (nextTitle != "") {
+        "，下一步「${nextTitle}」"
+    } else {
+        ""
+    }
+    return "回合已结束（八步 ${done}/${total}${failedPart}${nextPart}）——没迁完，别当成成功"
+}
+
+/**
+ * 观测：从工程断点板取「已完成 / 总数 / 第一个失败步标题 / 下一步标题」。
+ *
+ * 只读盘（`<工程>/.lingqu/tasks.json`，口径见 `task_feed.cj` 的单点定义），不写任何东西。
+ */
+public func boardHighlightsOf(projPath: String): (Int64, Int64, String, String) {
+    let board = parseTaskBoard(readTextOrEmpty(resolveLqPath(projPath, "tasks.json")))
+    let p = taskProgress(board)
+    var failedTitle = ""
+    for (s in board.steps) {
+        if (s.status == TASK_STATUS_FAILED) {
+            failedTitle = s.title
+            break
+        }
+    }
+    var nextTitle = ""
+    match (board.findStep(firstUnfinished(board))) {
+        case Some(s) => nextTitle = s.title
+        case None => ()
+    }
+    return (p.done, p.total, failedTitle, nextTitle)
+}
+
+/**
  * 纯函数：设备不在线时该不该**拦住这一轮**（0.39.157）。
  *
  * 为什么要拦：任务书里的「真机」是生成那一刻的快照。设备离线时起跑，agent 会跳过
@@ -381,7 +440,9 @@ public func runAutoPortHeadlessRound(args: JsonObject): JsonObject {
         }
     }
     let state = if (runErr.size > 0 || code != 0) { "error" } else { "done" }
-    let verdict = cliRunVerdictOf(state, elapsedSecs, minutes)
+    let (doneSteps, totalSteps, failedStepTitle, nextStepTitle) = boardHighlightsOf(path)
+    let verdict = cliRunVerdictWithStepsOf(state, elapsedSecs, minutes, doneSteps, totalSteps,
+        failedStepTitle, nextStepTitle)
 
     // 进度原文落盘（cjh 的 stderr 就是"它在干什么"）
     let logDir = path + cjhPathSep() + ".lingqu" + cjhPathSep() + "agent"
@@ -408,6 +469,9 @@ public func runAutoPortHeadlessRound(args: JsonObject): JsonObject {
     done.put("truncated", JsonBool(truncated))
     done.put("stdoutChars", JsonInt(Int64(stdoutText.size)))
     done.put("verdict", JsonString(verdict))
+    done.put("stepsDone", JsonInt(doneSteps))
+    done.put("stepsTotal", JsonInt(totalSteps))
+    done.put("nextStep", JsonString(nextStepTitle))
     done.put("logPath", JsonString(autoPortRunLogPathOf(path)))
     done.put("runError", JsonString(runErr))
     let statusErr = writeCliRunStatusOf(path, done)
@@ -420,6 +484,9 @@ public func runAutoPortHeadlessRound(args: JsonObject): JsonObject {
     res.put("lastTool", JsonString(lastTool))
     res.put("rounds", JsonInt(rounds))
     res.put("verdict", JsonString(verdict))
+    res.put("stepsDone", JsonInt(doneSteps))
+    res.put("stepsTotal", JsonInt(totalSteps))
+    res.put("nextStep", JsonString(nextStepTitle))
     res.put("directivePath", JsonString(directivePath))
     res.put("lessonsDigestItems", JsonInt(lessonsItems))
     res.put("logPath", JsonString(autoPortRunLogPathOf(path)))
@@ -492,7 +559,26 @@ public func autoPortRunStatusOf(args: JsonObject): JsonObject {
     } else {
         0
     }
-    let verdict = cliRunVerdictOf(state, elapsedSecs, budget)
+    // 八步进度：优先用状态文件里记下的（0.39.187 起写入），旧状态文件则现读断点板
+    let projPath = statusStrOf(o, "path")
+    var stepsDone = statusIntOf(o, "stepsDone", -1)
+    var stepsTotal = statusIntOf(o, "stepsTotal", -1)
+    var nextStep = statusStrOf(o, "nextStep")
+    var failedStep = ""
+    if (stepsTotal <= 0 && projPath != "") {
+        let (d, t, f, n) = boardHighlightsOf(projPath)
+        stepsDone = d
+        stepsTotal = t
+        failedStep = f
+        if (nextStep == "") {
+            nextStep = n
+        }
+    }
+    let verdict = if (stepsTotal > 0) {
+        cliRunVerdictWithStepsOf(state, elapsedSecs, budget, stepsDone, stepsTotal, failedStep, nextStep)
+    } else {
+        cliRunVerdictOf(state, elapsedSecs, budget)
+    }
     var logTail = ""
     if (exists(Path(logPath))) {
         let lines = lenientUtf8(File.readFrom(logPath)).split("\n", -1)
@@ -516,6 +602,10 @@ public func autoPortRunStatusOf(args: JsonObject): JsonObject {
     res.put("directivePath", JsonString(statusStrOf(o, "directivePath")))
     res.put("statusPath", JsonString(statusPath))
     res.put("logPath", JsonString(logPath))
+    res.put("stepsDone", JsonInt(stepsDone))
+    res.put("stepsTotal", JsonInt(stepsTotal))
+    res.put("nextStep", JsonString(nextStep))
+    res.put("failedStep", JsonString(failedStep))
     res.put("logTail", JsonString(logTail))
     return res
 }

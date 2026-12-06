@@ -224,6 +224,21 @@ public func fingerprintLibrary(): ArrayList<Fingerprint> {
         "把那个 cfg 收窄成 `#[cfg(all(mobile, not(target_env = \"ohos\")))]` 后重跑 build；若该插件确实要在鸿蒙上生效，才去补 OHOS 依赖 / ArkTS 桥。**别**去 Cargo.toml 里给 ohos 加 android/ios 专用 crate（它们本身不为 ohos 编译）",
         "", PK_GUIDE))
 
+    // FP-026（0.39.187，HuLa 一键迁移实测）：`nix` / `libc` 不认识 OHOS target。
+    // 现场：`build` 报 51 个错误，47 个是 `nix-0.26.4/src/macros.rs` 的 E0308，
+    // 其余是 libc 缺 `__fsword_t` / `mq_open` / `aio_cancel` / `XFS_SUPER_MAGIC` / `UNAME26` 等。
+    // 旧实现会被日志更靠前那条 glib-sys 的 **warning** 命中 FP-016，把方向带偏到 patch wry/tao。
+    lib.add(Fingerprint("FP-026", "in crate `libc`",
+        "某个 crate 在 OHOS 目标上用了 `libc` 里**没有**的条目（`__fsword_t` / `mq_open` / `aio_cancel` / " +
+        "`XFS_SUPER_MAGIC` / `UNAME26` / `ST_RELATIME` / `O_FSYNC` 这一族）；`target_env = \"ohos\"` 时 libc 走哪条 " +
+        "cfg 与版本强相关。典型是**老版 `nix`**（如 0.26）拉着老版 `libc`：报 `error[E0308]: mismatched types` " +
+        "落在 `nix-*/src/macros.rs`，紧跟一串 `cannot find ... in crate libc`。这不是签名/配置问题",
+        "① `cargo tree --target aarch64-unknown-linux-ohos -i nix` 找出谁拉的 nix；② 能升级就升到支持 " +
+        "`target_env = \"ohos\"` 的版本（连带 libc 一起升）；③ 升不动就把那个 crate 挪出 OHOS 依赖图" +
+        "（`[target.'cfg(not(target_env = \"ohos\"))'.dependencies]`）并登记平台限制；④ **不要**去改 libc 源码或" +
+        "给交叉编译硬塞 `--cfg`；⑤ 也别把它判成 GTK/ALSA 那类 pkg-config 问题",
+        "", PK_GUIDE))
+
     return lib
 }
 
@@ -407,11 +422,37 @@ public func diagnoseLog(logText: String): ArrayList<Diagnosis> {
  * `~/.lingqu/flywheel/fingerprints.json` 时，内置库的用例不该跟着变（D-009）。
  */
 public func diagnoseLogWith(logText: String, lib: ArrayList<Fingerprint>): ArrayList<Diagnosis> {
+    let lines = logText.split("\n", -1)
+    // 先只认 error 行：warning 常常排在前面，一命中就把真错误盖掉（0.39.187 实测）
+    let strict = matchFingerprintsInLines(lines, lib, true)
+    if (strict.size > 0) {
+        return strict
+    }
+    return matchFingerprintsInLines(lines, lib, false)
+}
+
+/**
+ * 纯函数：这一行是不是编译器/cargo 的 **warning**（而不是 error）。
+ *
+ * 为什么需要（HuLa 2026-12-06 实跑）：真正的 51 个错误是 `nix`/`libc` 不认识 OHOS，
+ * 而日志更靠前有一条 `warning: glib-sys@0.18.1: pkg-config has not been configured…` ——
+ * 它命中了 FP-016，于是诊断把 agent 指去「重跑 port 再 patch wry/tao」。归因错了就是白烧轮次。
+ */
+public func logLineIsWarningOf(line: String): Bool {
+    let t = line.trimAscii()
+    return t.startsWith("warning:") || t.startsWith("warning[") || t.startsWith("warning :") ||
+        t.startsWith("warn:")
+}
+
+func matchFingerprintsInLines(lines: Array<String>, lib: ArrayList<Fingerprint>,
+    skipWarnings: Bool): ArrayList<Diagnosis> {
     let out = ArrayList<Diagnosis>()
     let hit = HashSet<String>()
-    let lines = logText.split("\n", -1)
     for (i in 0..lines.size) {
         let line = lines[i]
+        if (skipWarnings && logLineIsWarningOf(line)) {
+            continue
+        }
         for (j in 0..lib.size) {
             let fp = lib[j]
             if (hit.contains(fp.id)) {

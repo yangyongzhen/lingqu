@@ -566,6 +566,30 @@ public func cliRunVerdictDistinguishesRunningFromAborted(): Unit {
     @Assert(cliRunVerdictOf("weird", 10, 40).contains("未知"), true)
 }
 
+// ===== 0.39.187：回合结论必须带八步进度（HuLa 那轮 3/8 却写「已完成」）=====
+
+@Test
+public func cliRunVerdictWithStepsTellsUnfinished(): Unit {
+    // 回合正常退出、八步只跑了 3/8 ⇒ 绝不许说「已完成」
+    let v = cliRunVerdictWithStepsOf("done", 866, 180, 3, 8, "交叉编译", "HAP 装配")
+    @Assert(v.contains("3/8"), true)
+    @Assert(v.contains("没迁完"), true)
+    @Assert(v.contains("已完成"), false)
+    @Assert(v.contains("交叉编译"), true)
+    // 八步跑齐 ⇒ 才能说完成
+    let ok = cliRunVerdictWithStepsOf("done", 866, 180, 8, 8, "", "")
+    @Assert(ok.contains("已完成"), true)
+    @Assert(ok.contains("8/8"), true)
+    // 没读到断点板（total=0）⇒ 退回旧口径，不假装知道进度
+    @Assert(cliRunVerdictWithStepsOf("done", 10, 40, 0, 0, "", ""), "已完成")
+    // 回合异常 ⇒ 带进度且指向日志
+    let err = cliRunVerdictWithStepsOf("error", 10, 40, 2, 8, "", "")
+    @Assert(err.contains("异常结束"), true)
+    @Assert(err.contains("2/8"), true)
+    // 还在跑 ⇒ 仍是旧口径（跑着 / 看起来已中断）
+    @Assert(cliRunVerdictWithStepsOf("running", 60, 40, 1, 8, "", ""), "跑着")
+}
+
 // ===== 0.39.157：设备离线默认不白烧一轮（除非显式 --allow-offline）=====
 
 @Test

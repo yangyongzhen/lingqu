@@ -220,31 +220,82 @@ public func testPlatformLimitReasonOnlyCoversAudioFamily(): Unit {
     @Expect(platformLimitReasonOf(""), "")
 }
 
+// R2-PORT-020（0.39.187）：桌面专属依赖段（not(any(android,ios))）把 OHOS 也圈了进来。
+// 现场：`screenshots ← libwayshot ← nix 0.26.4` 在 OHOS 上 libc 缺 `__fsword_t`/`mq_open` ⇒ 47 个 E0308。
+@Test
+public func testDesktopOnlyTargetSectionExcludesOhos(): Unit {
+    let src = "[dependencies]\ntauri = \"2\"\n\n" +
+        "[target.'cfg(not(any(target_os = \"android\", target_os = \"ios\")))'.dependencies]\n" +
+        "screenshots = \"0.8.10\"\ntauri-plugin-autostart = \"2\"\n\n[features]\na = []\n"
+    let res = applyCargoTomlRules(src)
+    @Assert(res.afterText.contains("target_env = \"ohos\""), true)
+    @Assert(res.afterText.contains("screenshots"), true)
+    var sawRule = false
+    for (o in res.outcomes) {
+        if (o.id == "R2-PORT-020") {
+            @Assert(o.applied, true)
+            sawRule = true
+        }
+    }
+    @Assert(sawRule, true)
+    // 幂等：再跑一遍不再 applied
+    let again = applyCargoTomlRules(res.afterText)
+    @Assert(again.appliedCount(), 0)
+
+    // 不误伤：只排除 android 的段（`cfg(target_os = "android")`）与已收窄的段都不动
+    let untouched = "[dependencies]\ntauri = \"2\"\n\n[target.\"cfg(target_os = \"android\")\".dependencies]\njni = \"0.21\"\n"
+    let res2 = applyCargoTomlRules(untouched)
+    @Assert(res2.afterText.contains("not(any(android"), false)
+    let done = "[target.'cfg(not(any(target_os = \"android\", target_os = \"ios\", target_env = \"ohos\")))'.dependencies]\nscreenshots = \"0.8.10\"\n"
+    let res3 = applyCargoTomlRules(done)
+    @Assert(res3.afterText.contains("target_env = \"ohos\""), true)
+    @Assert(res3.afterText.contains("\"ohos\", target_env"), false)
+}
+
 /*
- * R2-PORT-019（0.39.186）：Cargo.toml 段作用域检查。
+ * R2-PORT-019（0.39.186 新增，0.39.187 收窄）：not-ohos 段作用域检查。
  *
  * 现场（HuLa 白屏真因）：`[target.'cfg(not(target_env = "ohos"))'.dependencies]` 被插进
- * `[dependencies]` 中间 ⇒ 它后面的普通依赖全变成"非鸿蒙"作用域，鸿蒙侧少编一批 crate，
- * `.so` 比正常小 0.8 MB、加载即 abort（signal:6，连入口第一行都没跑）。
- * 换回正确布局重编后，产物与"能跑"的那份逐字节同尺寸（42,209,208 B），真机进程起来。
+ * `[dependencies]` 中间 ⇒ 它后面的普通依赖全变成"非鸿蒙"作用域，鸿蒙侧少编一批 crate。
+ *
+ * 收窄原因（0.39.187 实测）：第一版只看"`[dependencies]` 之后有没有 target 段头"，
+ * 而**上游工程的正常布局就是这样**（HuLa 自带 android/ios/linux/macos/windows 五段），
+ * 于是每跑一次 port 都会给出错误的处置指令。现在只判 not-ohos 那一段的**段体内容**。
  */
 @Test
 public func testCargoSectionScopeCheckFlagsTargetInsideDependencies(): Unit {
-    let bad = "[dependencies]\ntauri = \"2\"\n[target.'cfg(not(target_env = \"ohos\"))'.dependencies]\nfoo = \"1\"\n[features]\na = []\n"
+    // 坏：not-ohos 段里混进了本该属于 [dependencies] 的普通依赖
+    let bad = "[dependencies]\ntauri = \"2\"\n[target.'cfg(not(target_env = \"ohos\"))'.dependencies]\n" +
+        "foo = \"1\"\nbar = \"2\"\n[features]\na = []\n"
     let res = applyCargoTomlRules(bad)
     var flagged = false
     for (o in res.outcomes) {
-        if (o.id == "R2-PORT-019" && o.note.contains("插在")) {
+        if (o.id == "R2-PORT-019" && o.note.contains("不属于音频族")) {
             flagged = true
         }
     }
     @Assert(flagged, true)
-    // 正确布局：target 段在所有普通依赖之后 ⇒ 不许误报
-    let good = "[dependencies]\ntauri = \"2\"\n[features]\na = []\n[target.'cfg(not(target_env = \"ohos\"))'.dependencies]\nfoo = \"1\"\n"
-    let res2 = applyCargoTomlRules(good)
+
+    // 上游标准布局：`[dependencies]` 后面跟工程自带的 target 段 ⇒ 不许误报（0.39.187 的回归点）
+    let upstream = "[dependencies]\ntauri = \"2\"\n\n[target.\"cfg(any(target_os = \\\"android\\\", " +
+        "target_os = \\\"ios\\\"))\".dependencies]\njni = \"0.21\"\n\n[target.\"cfg(target_os = \\\"windows\\\")\".dependencies]\n" +
+        "windows = \"0.62\"\n\n[features]\na = []\n"
+    let res2 = applyCargoTomlRules(upstream)
     for (o in res2.outcomes) {
         if (o.id == "R2-PORT-019") {
-            @Assert(o.note.contains("插在"), false)
+            @Assert(o.note.contains("不属于音频族"), false)
+        }
+    }
+
+    // 我们的正常产物：not-ohos 段里只有音频族 ⇒ 不报
+    let good = "[dependencies]\ntauri = \"2\"\n\n# OHOS 无 ALSA\ntarget_placeholder = \"0\"\n" +
+        "[target.'cfg(not(target_env = \"ohos\"))'.dependencies]\nrodio = \"0.22.2\"\n" +
+        "tauri-plugin-mic-recorder = \"2\"\n\n[features]\na = []\n"
+    let res3 = applyCargoTomlRules(good)
+    for (o in res3.outcomes) {
+        if (o.id == "R2-PORT-019") {
+            @Assert(o.note.contains("不属于音频族"), false)
+            @Assert(o.note.contains("作用域正常"), true)
         }
     }
 }

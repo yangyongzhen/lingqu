@@ -65,6 +65,46 @@ public func testDiagnoseLogDeduplicatesPerFingerprint(): Unit {
 }
 
 @Test
+public func testDiagnosePrefersErrorLinesOverEarlierWarnings(): Unit {
+    // 现场（0.39.187，HuLa 一键迁移）：靠前的 glib-sys **warning** 命中 FP-016，
+    // 把真正的 51 个 nix/libc 错误盖掉，agent 被指去重复 patch wry/tao。
+    let log = "warning: glib-sys@0.18.1: pkg-config has not been configured to support cross-compilation\n" +
+        "error[E0308]: mismatched types\n  --> nix-0.26.4/src/macros.rs:252:26\n" +
+        "error[E0425]: cannot find function `mq_open` in crate `libc`\n"
+    let hits = diagnoseLog(log)
+    var fp016 = false
+    var fp026 = false
+    for (d in hits) {
+        if (d.fingerprint.id == "FP-016") {
+            fp016 = true
+        }
+        if (d.fingerprint.id == "FP-026") {
+            fp026 = true
+        }
+    }
+    @Assert(fp016, false)
+    @Assert(fp026, true)
+    // 兜底：日志里**只有** warning 时仍要能命中（有些 marker 天然只出现在 warning 里）
+    var fellBack = false
+    for (d in diagnoseLog("warning: glib-sys@0.18.1: pkg-config has not been configured to support cross-compilation\n")) {
+        if (d.fingerprint.id == "FP-016") {
+            fellBack = true
+        }
+    }
+    @Assert(fellBack, true)
+}
+
+@Test
+public func testFingerprintNixLibcOnOhos(): Unit {
+    // FP-026：nix/libc 不认识 OHOS —— 只报不写，给的是处置指引（别去改 libc 源码）
+    let hits = diagnoseLog("error[E0425]: cannot find type `__fsword_t` in crate `libc`\n")
+    @Assert(hits.size, 1)
+    @Assert(hits[0].fingerprint.id, "FP-026")
+    @Assert(hits[0].patchKind, PK_GUIDE)
+    @Assert(hits[0].fingerprint.fix.contains("cargo tree"), true)
+}
+
+@Test
 public func testDiagnoseLogNoHitReturnsEmpty(): Unit {
     // 错误路径：无关日志 → 空命中（长尾走 LLM，不硬凑）
     let hits = diagnoseLog("everything is fine\nnothing to see here\n")

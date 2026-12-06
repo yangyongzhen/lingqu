@@ -947,44 +947,158 @@ func ruleAudioFamilyOffOhos(lines: ArrayList<String>, out: RuleOutcome): ArrayLi
 }
 
 /**
- * R2-PORT-019（0.39.186）：Cargo.toml 段作用域检查（只报不写）。
+ * R2-PORT-019（0.39.186 新增，0.39.187 收窄）：not-ohos 段作用域检查（只报不写）。
  *
- * 现场（HuLa 2026-12-06 实测，白屏真因）：`[target.'cfg(not(target_env = "ohos"))'.dependencies]`
- * 被插进了 `[dependencies]` 中间 ⇒ **它后面的普通依赖全被划进"非鸿蒙"作用域**，
- * 鸿蒙上少编一批 crate，`.so` 比正常小 0.8 MB，加载即 abort（`signal:6`、无栈、连入口第一行都没跑）。
- * 换回正确布局的 Cargo.toml 重编，产物体积与"能跑"的那份**逐字节同尺寸**（42,209,208 B）、真机进程起来。
+ * 现场（HuLa 2026-12-06 真机）：`[target.'cfg(not(target_env = "ohos"))'.dependencies]` 被插进
+ * `[dependencies]` 中间 ⇒ 它后面那些**本该属于 `[dependencies]` 的普通依赖**全被划进"非鸿蒙"作用域，
+ * 鸿蒙上少编一批 crate ⇒ `.so` 与"能跑"的那份差 0.8 MB、加载即 abort（`signal:6`，连入口第一行都没跑）。
  *
- * 判据：`[dependencies]` 之后、下一个 `[target*]`/`[features]`/`[patch*]` 之前，
- * **不允许**再出现 `[target...]` 段头（那会把后面的依赖改成条件依赖）。
+ * **判据为什么只盯"我们插入的那一段"（0.39.187 实测教训）**：第一版在 `[dependencies]` 之后
+ * 一直认为还在 deps 里（直到 `[features]`/`[patch]`/`[profile]`/`[lib]`/`[build-dependencies]` 才复位），
+ * 于是上游工程自带的 `[target."cfg(any(android,ios))".dependencies]` 等段**必然**被报成"插在中间"——
+ * HuLa 的 android/ios/linux/macos/windows 五段全是这样，而这在 TOML 里完全正常（每个段头都会结束上一个表）。
+ * 现在只取 `not(target_env = "ohos")` 那一段，看**段体内**有没有不属于音频族的普通依赖：
+ * 有 ⇒ 说明插入时把 deps 尾巴圈进来了；没有 ⇒ 正常。
  */
 func ruleCargoSectionScopeCheck(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
-    var inDeps = false
+    let names = ["tauri-plugin-mic-recorder", "mic-recorder", "rodio", "cpal", "alsa-sys", "alsa"]
+    var head = -1
     for (i in 0..lines.size) {
         let t = lines[i].trimAscii()
-        if (!t.startsWith("[") || t.startsWith("[[")) {
-            continue
-        }
-        if (t == "[dependencies]") {
-            inDeps = true
-            continue
-        }
-        if (inDeps && t.startsWith("[target") && t.contains("dependencies")) {
-            out.note = "第 ${i + 1} 行：`${t}` 插在 `[dependencies]` 中间——它后面的普通依赖会变成条件依赖，" +
-                "鸿蒙侧不再编译，`.so` 加载即 abort（0.39.186 实测）。修法：把这个段整体移到所有普通依赖之后" +
-                "（与 android/ios 那几个 target 段并列）"
-            return lines
-        }
-        if (inDeps && (t.startsWith("[features") || t.startsWith("[patch") || t == "[profile]" ||
-            t.startsWith("[profile.") || t.startsWith("[lib") || t.startsWith("[build-dependencies"))) {
-            inDeps = false
+        if (t.startsWith("[target") && t.contains("not(target_env") && t.contains("ohos") &&
+            t.contains("dependencies")) {
+            head = i
+            break
         }
     }
-    out.note = "`[dependencies]` 段内没有插入 target 段头——作用域正常"
+    if (head < 0) {
+        out.note = "没有 not-ohos 段——作用域无需检查"
+        return lines
+    }
+    var end = lines.size
+    for (i in (head + 1)..lines.size) {
+        if (lines[i].trimAscii().startsWith("[")) {
+            end = i
+            break
+        }
+    }
+    var strangers = ArrayList<String>()
+    var ours = 0
+    for (i in (head + 1)..end) {
+        let t = lines[i].trimAscii()
+        if (t.size == 0 || t.startsWith("#")) {
+            continue
+        }
+        var known = false
+        for (n in names) {
+            if (t.startsWith("${n} ") || t.startsWith("${n}=")) {
+                known = true
+                break
+            }
+        }
+        if (known) {
+            ours++
+        } else {
+            strangers.add(t)
+        }
+    }
+    if (strangers.size > 0) {
+        let sample = if (strangers.size > 3) {
+            "${strangers[0]}；${strangers[1]}；${strangers[2]} …"
+        } else {
+            joinLines(strangers.toArray())
+        }
+        out.note = "not-ohos 段（第 ${head + 1} 行）里有 ${strangers.size} 个**不属于音频族**的依赖：" +
+            "${sample} —— 若它们是原 `[dependencies]` 的尾巴（插入时被圈进来了），" +
+            "它们会只在桌面目标编译、鸿蒙侧少编一批 crate，`.so` 加载即 abort（0.39.186 实测）。" +
+            "修法：把 not-ohos 段整体移到所有普通依赖之后（与 android/ios 那几个 target 段并列）。" +
+            "若是你有意放进去的桌面专属依赖，本提示可忽略。"
+        return lines
+    }
+    out.note = "not-ohos 段内只有音频族 ${ours} 个依赖——作用域正常"
     return lines
 }
 
-// ===== 规则执行器（T4-1 的"跑"半边）=====
-/** 对 Cargo.toml 文本按序执行六条规则；幂等——改过的文件再跑 applied 全 false */
+/**
+ * R2-PORT-020（0.39.187）：桌面专属依赖段（`not(any(android, ios))`）把 OHOS 也圈了进来。
+ *
+ * 现场（HuLa 2026-12-06 一键迁移，51 个编译错误）：`screenshots = "0.8.10"` 挂在
+ * `[target."cfg(not(any(target_os = "android", target_os = "ios")))".dependencies]` 里，
+ * 而鸿蒙既不是 android 也不是 ios ⇒ 整段进交叉编译图：`screenshots ← libwayshot ← nix 0.26.4`，
+ * 在 OHOS 上 `libc` 缺 `__fsword_t` / `mq_open` / `aio_cancel`… ⇒ 47 个 E0308（§4-226 同族，
+ * 那次是 GTK/ALSA/截屏三族；这次就是**截屏**那一族的具体成因）。
+ *
+ * 改法：段头含 `not(any(` + android + ios、且**不含** `target_env` ⇒ 在 `not(any(...))` 里补
+ * `target_env = "ohos"`。幂等（补过就跳过）。调用点仍需 `#[cfg(not(target_env = "ohos"))]` 门控，
+ * 或把该能力登记成平台限制。
+ */
+func ruleDesktopOnlyTargetOffOhos(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
+    for (i in 0..lines.size) {
+        let t = lines[i].trimAscii()
+        if (!t.startsWith("[target") || !t.contains("dependencies")) {
+            continue
+        }
+        if (!t.contains("not(any(") || !t.contains("android") || !t.contains("ios")) {
+            continue
+        }
+        if (t.contains("target_env")) {
+            continue
+        }
+        let fixed = addOhosToNotAnyOf(lines[i])
+        if (fixed == lines[i]) {
+            continue
+        }
+        out.applied = true
+        out.before = lines[i]
+        out.after = fixed
+        out.note = "桌面专属依赖段（not(any(android, ios))）把 OHOS 也圈了进来 → 段头补 `target_env = \"ohos\"`；" +
+            "该段里的 screenshots / autostart / single-instance / updater 在鸿蒙上不编译，" +
+            "调用点需 cfg 门控或登记平台限制（screenshots→libwayshot→nix 0.26 在 OHOS 上必炸）"
+        return spliceLines(lines, i, 1, [fixed])
+    }
+    out.note = "没有需要收窄的桌面专属依赖段——跳过"
+    return lines
+}
+
+/**
+ * 纯函数：把 `not(any(…))` 补成 `not(any(…, target_env = "ohos"))`。
+ *
+ * 必须按**括号配对**找 `any(` 的收尾——cfg 里常嵌套（`not(any(…)))`），
+ * "遇到第一个 `)` 就插"会插错位置、把注释/引号切坏。
+ */
+public func addOhosToNotAnyOf(line: String): String {
+    let key = "not(any("
+    var idx: Int64 = -1
+    match (line.indexOf(key)) {
+        case Some(v) => idx = v
+        case None => ()
+    }
+    if (idx < 0) {
+        return line
+    }
+    let bytes = line.toArray()
+    var depth = 0
+    var close: Int64 = -1
+    var i = idx + key.size - 1
+    while (i < bytes.size) {
+        if (bytes[i] == 40) {
+            depth += 1
+        } else if (bytes[i] == 41) {
+            depth -= 1
+            if (depth == 0) {
+                close = i
+                break
+            }
+        }
+        i += 1
+    }
+    if (close < 0) {
+        return line
+    }
+    return line[0..close] + ", target_env = \"ohos\"" + line[close..]
+}
+
+// ===== 规则执行器（T4-1 的"跑"半边）=====/** 对 Cargo.toml 文本按序执行六条规则；幂等——改过的文件再跑 applied 全 false */
 public func applyCargoTomlRules(text: String): PortResult {
     var lines = ArrayList<String>()
     for (l in text.split("\n", -1)) {
@@ -1036,6 +1150,11 @@ public func applyCargoTomlRules(text: String): PortResult {
     var o18 = RuleOutcome("R2-PORT-018", false, "", "", "")
     lines = ruleAudioFamilyOffOhos(lines, o18)
     res.outcomes.add(o18)
+
+    // 020 桌面专属段（not(any(android,ios))）收窄掉 OHOS（0.39.187：screenshots→nix 在 OHOS 必炸）
+    var o20 = RuleOutcome("R2-PORT-020", false, "", "", "")
+    lines = ruleDesktopOnlyTargetOffOhos(lines, o20)
+    res.outcomes.add(o20)
 
     // 拼回全文（保留原换行风格：统一 \n；以换行结尾的输入末尾也补回换行）
     var sb = ""

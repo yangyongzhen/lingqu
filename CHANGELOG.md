@@ -5,6 +5,46 @@
 
 ---
 
+## [0.39.187] - 2026-12-06
+
+**用 0.39.186 在 HuLa 干净源上重跑一键迁移（866 s / 186 次工具 / 121 轮，止于交叉编译 51 个错误），
+结果抓到的不是"样本没迁好"，而是我们自己三处判据在骗人——外加一条本该自动化的规则。**
+
+### 1. `R2-PORT-019` 误报：它把上游工程的**标准布局**判成了错
+现场：`port.out` 报「第 135 行 `[target."cfg(any(android, ios))".dependencies]` 插在 `[dependencies]` 中间」，
+而 HuLa 的 `[dependencies]` 到第 127 行就结束了，后面 android/ios/linux/macos/windows 五段全是**独立的表**。
+根因：实现里 `inDeps` 在 `[dependencies]` 之后一直不复位（要等 `[features]`/`[patch]`/`[profile]`/`[lib]`/`[build-dependencies]`），
+于是**任何**跟在 `[dependencies]` 后面的 `[target…dependencies]` 都命中——几乎覆盖所有 Tauri 工程，而给的处置指令
+（"把这个段移到所有普通依赖之后"）在那个位置本身就是错的。现在只判**我们自己插入的 not-ohos 段体**：
+段内出现不属于音频族的普通依赖才报（那正是"插入时把 deps 尾巴圈进来"的形态），并列出具体条目供确认。
+
+### 2. `lingqu-cli autoport --run` 的结论会说谎
+状态文件写 `verdict: "已完成"`，而断点板是 **37%、build 失败、后四步未跑**——因为旧实现只看 cjh 退出码。
+现在读 `<工程>/.lingqu/tasks.json`：`done<total` 时写「回合已结束（八步 3/8，上一步「交叉编译」判定失败，
+下一步「HAP 装配」）——没迁完，别当成成功」，`--status` 只读回看同口径；回包与状态文件新增
+`stepsDone/stepsTotal/nextStep`（旧状态文件缺键时现读断点板）。
+
+### 3. 诊断归因被靠前的 warning 抢走
+51 个错误全是 `nix-0.26.4` 的 E0308（47 个）+ `libc` 缺 `__fsword_t`/`mq_open`/`aio_cancel`/`XFS_SUPER_MAGIC`…，
+可 `diagnosis` 归到了 **FP-016（pkg-config / glib-sys → patch wry/tao）**——日志更靠前有一条 glib-sys 的
+**warning**。现在匹配分两遍：**先只认 error 行**，一条都没命中才退回全量（有些指纹天然只出现在 warning 里）；
+并新增 **FP-026**（`in crate \`libc\``）：老版 `nix`/`libc` 不认识 OHOS，处置是 `cargo tree -i nix` 后升级或把该
+crate 挪出 OHOS 依赖图，**不要**改 libc 源码、也别判成 GTK/ALSA 族。
+
+### 4. 新增 R2-PORT-020：桌面专属依赖段也要收窄掉 OHOS
+反查真链：`nix 0.26.4 ← libwayshot ← screenshots ← hula`，而 `screenshots` 挂在
+`[target."cfg(not(any(target_os = "android", target_os = "ios")))".dependencies]` —— 鸿蒙既不是 android 也不是 ios，
+整段进了交叉编译图（§4-226 那条"三种桌面写法全命中鸿蒙"的又一实例）。规则把该段头补成
+`not(any(…, target_env = "ohos"))`（括号配对插入，幂等），并提示调用点还需 `#[cfg(not(target_env = "ohos"))]`
+门控或登记平台限制。规则清单 19 → 20，范围 `R2-PORT-001…020`。
+
+### 验证
+`cjpm build` 零警告；`cjpm test` **730/730**（新增 5 例：019 收窄、verdict 带八步、error 行优先、FP-026、020 改写与幂等）。
+
+### 未验
+- `R2-PORT-020` 没在真实工程上跑过（下一轮续跑一键迁移才会执行到它）；
+- 门禁 ③（`cj-tauri check`）本机仍环境不可判定（§4-210），本轮按旧口径未跑。
+
 ## [0.39.186] - 2026-12-06
 
 **HuLa 白屏终于收口：真因是 `Cargo.toml` 的段作用域被插错，不是 napi 模块名。**
