@@ -134,14 +134,21 @@ public func capabilityCatalog(): Array<CapItem> {
             "⇒ value=\"audio-running state=2\"（AudioRenderer 到 RUNNING）；交叉编译侧 alsa-sys 仍需 R2-DEPS-017 摘出",
         "做法：Rust 侧把播放降级成\"发指令给 ArkTS\"，由 AudioKit 播；别指望 cpal/alsa 在鸿蒙落地"))
     out.add(CapItem("媒体", "录音", "可用（cpal）",
-        "不可用：无 ALSA 后端，需 ArkTS AudioKit 桥（未做）", "limit",
-        "同上（R2-DEPS-017）", ""))
+        "可用（需换桥）：Rust 的 alsa 后端不可用，ArkTS `AudioKit` 的 Capturer 可用",
+        "app",
+        "HuLa 真机 2026-12-06：声明 MICROPHONE + `requestPermissionsFromUser`（用户点允许）后 " +
+            "`createAudioCapturer` → `start()` ⇒ value=\"mic-running state=2 granted=1\"",
+        "必须先拿到 MICROPHONE（user_grant，会弹授权框）；没有权限时 createAudioCapturer 回 **6800301**"))
     out.add(CapItem("媒体", "相机", "可用（nokhwa 等）",
         "未测：鸿蒙需 `@ohos.multimedia.camera` 桥", "unknown", "", ""))
     out.add(CapItem("媒体", "屏幕录制/截屏", "可用（screenshots）",
-        "受限：`screenshots → libwayshot → nix` 在 OHOS 必炸（R2-PORT-020）", "limit",
-        "HuLa 交叉编译实测：nix 0.26 在 OHOS 上编不过；R2-PORT-020 会把它移出依赖图",
-        "鸿蒙侧对应 `@ohos.screenCapture`，需桥"))
+        "不可用（平台限制坐实）：声明 `ohos.permission.CAPTURE_SCREEN` 会让**安装直接被拒**",
+        "limit",
+        "HuLa 真机 2026-12-06：module.json5 声明 CAPTURE_SCREEN ⇒ 安装失败 **9568289**" +
+            "（grant request permissions failed，与剪贴板 READ_PASTEBOARD 同一族）；" +
+            "不声明时 Rust 侧 `screenshots → libwayshot → nix` 又编不过（R2-PORT-020）",
+        "三方应用这条路两头堵：装不上 hold 不住系统级权限、也没有等价的三方 API；" +
+            "只能登记 platform limit，并在报告「没做什么」里写明"))
 
     // ===== 网络 =====
     out.add(CapItem("网络", "HTTP / SSE 流式", "可用（reqwest）",

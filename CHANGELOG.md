@@ -5,6 +5,26 @@
 
 ---
 
+## [0.39.198] - 2026-12-06
+
+**录音转 `app`、截屏坐实 `limit`：能力位 72% → 78%（14/18），差 1 项到 80%。**
+
+### 实测结论（HuLa 真机）
+| 能力 | 结果 | 怎么做到的 |
+|---|---|---|
+| 录音 | **limit → app** | `module.json5` 声明 `ohos.permission.MICROPHONE`（带 `reason`+`usedScene`）+ 运行时 `requestPermissionsFromUser`（用户点「允许」）⇒ `createAudioCapturer` + `start()` = **`state=2 granted=1`**；没权限时回 **6800301** |
+| 屏幕录制/截屏 | **limit 证据升级（两头堵）** | 声明 `ohos.permission.CAPTURE_SCREEN` ⇒ **安装失败 9568289**（系统级权限，三方应用装不上，与剪贴板 `READ_PASTEBOARD` 同族）；不声明则 Rust 侧 `screenshots → libwayshot → nix` 编不过（R2-PORT-020） |
+
+### Changed
+- 能力位：`app` 13 → **14**、`limit` 5 → **4** ⇒ **14/18 ≈ 78%**（54%→63%→72%→78%）。
+- `AGENTS.md`：§4-260 补"录音同理"，新增 **§4-261**（录音 6800301 = 没拿到麦克风，权限两步走）、
+  **§4-262**（声明 `CAPTURE_SCREEN` 会让安装被拒 9568289，验完必须撤声明）。
+- 技能 `pitfalls.md` 表格补「录音」「截屏」两行。
+
+### 如实记
+- **验完已把 `CAPTURE_SCREEN` 声明撤掉**并重新装机（否则样本从此装不上）；
+- 授权框会把 ability 的 `label` 当应用名显示——HuLa 的 label 没配，界面上显示成字面量 `label`（已在坑里记下）。
+
 ## [0.39.197] - 2026-12-06
 
 **再三项转 `app`：分享（Share Kit）、deep link（uris 声明）、音频播放（AudioKit 桥）。能力位 63% → 72%。**

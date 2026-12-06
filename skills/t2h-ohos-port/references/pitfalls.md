@@ -367,5 +367,7 @@ super.onWindowStageCreate(windowStage);   // ← 永远执行不到
 | 分享 | **可用**（0.39.197） | 改用 Share Kit：`@kit.ShareKit` 的 `SharedData` + `ShareController.show` ⇒ 面板可见弹出；隐式 Want（sendData）会回 16000019 |
 | deep link | **可用**（0.39.197） | `module.json5` 的 skills 加 `uris`，`aa start -U` 唤起后 `onCreate` 落盘 `want.uri` 核对 |
 | 音频播放 | **可用（需换桥）**（0.39.197） | ArkTS `AudioKit` 的 `createAudioRenderer` + `start()` 到 `state=2`；Rust 的 alsa/cpal 在鸿蒙落地不了 |
+| 录音 | **可用（需权限+换桥）**（0.39.198） | 声明 MICROPHONE + `requestPermissionsFromUser`（用户点允许）后 `createAudioCapturer` 到 `state=2`；无权限回 6800301 |
+| 截屏/录屏 | **平台限制**（0.39.198 坐实） | 声明 `CAPTURE_SCREEN` ⇒ 安装被拒 **9568289**；不声明则 `screenshots→nix` 编不过。**验完要撤掉声明** |
 
 > 判据统一：**能截到画面 / 能读到活动状态**才算 `app`；只"publish 返回 ok""save 没报错"都不够。
