@@ -1095,7 +1095,15 @@ public func addOhosToNotAnyOf(line: String): String {
     if (close < 0) {
         return line
     }
-    return line[0..close] + ", target_env = \"ohos\"" + line[close..]
+    let head = line[0..close]
+    // 引号风格必须跟段头一致：`[target."cfg(not(any(target_os = \"android\")))"]` 里内层引号是转义的，
+    // 直接写 `target_env = "ohos"` 会把 TOML 串提前截断（2026-12-06 实测：cargo 直接报 parse error）。
+    let lit = if (head.contains("\\\"")) {
+        "\\\"ohos\\\""
+    } else {
+        "\"ohos\""
+    }
+    return head + ", target_env = " + lit + line[close..]
 }
 
 // ===== 规则执行器（T4-1 的"跑"半边）=====/** 对 Cargo.toml 文本按序执行六条规则；幂等——改过的文件再跑 applied 全 false */

@@ -319,9 +319,49 @@ public func autoPortOfflineGuardOf(device: Bool, allowOffline: Bool): String {
         "连上设备（`hdc tconn <ip:port>` 或插 USB）后重跑；确实要离线跑就加 `--allow-offline`"
 }
 
-/** 建目录并写文件（失败返回原因，别静默） */
-func writeTextUnderDirOf(dir: String, file: String, text: String): String {
+/**
+ * 纯函数：起跑前该不该**先由我们把确定性那一步跑掉**（0.39.188）。
+ *
+ * 只认 `port`：它是机械可重放的（幂等、带 `.lingqu/port/<工程>/` 备份、与应用内一键迁移同源），
+ * 不涉及"这一步该怎么修"的判断 ⇒ 替它跑不算抢它的活（D-015：工具是它的手）。
+ *
+ * 为什么需要（HuLa 2026-12-06 实测）：续跑那轮 `resume` 明明指着 `port`，agent 却**从没重跑**
+ * `port --apply`——201 次工具全在读源码（`sed`/`read_file`），最后只写了一份"迁移现状总结"，
+ * 八步原地不动，新规则 `R2-PORT-020` 一次都没执行。把这一步挪到起跑前，agent 一睁眼就是新现场。
+ */
+public func preRunStepWantedOf(nextId: String): Bool {
+    return nextId == "port"
+}
+
+/** 观测：断点板里"下一步"的 id（没板子/已跑完返回空串） */
+public func nextStepIdOf(projPath: String): String {
+    let board = parseTaskBoard(readTextOrEmpty(resolveLqPath(projPath, "tasks.json")))
+    return firstUnfinished(board)
+}
+
+/** 动作层：起跑前把 `port --apply` 跑掉（失败把原因回投，不静默） */
+public func runPrePortApply(projPath: String): String {
+    let args = JsonObject()
+    args.put("path", JsonString(projPath))
+    args.put("apply", JsonBool(true))
+    let ctx = IpcContext("cli", IpcHub())
     try {
+        let out = runCliHandler("port", "t2h:port", args, ctx)
+        let ok = match (out.asObject().get("ok")) {
+            case Some(v) => v.asBool().getValue()
+            case None => false
+        }
+        if (ok) {
+            return "起跑前已自动执行 `port --apply`（确定性规则已落到盘上）"
+        }
+        return "起跑前 `port --apply` 回包 ok=false——看 `.lingqu/port.out`"
+    } catch (e: Exception) {
+        return "起跑前 `port --apply` 失败：${e}"
+    }
+}
+
+/** 建目录并写文件（失败返回原因，别静默） */
+func writeTextUnderDirOf(dir: String, file: String, text: String): String {    try {
         if (!exists(Path(dir))) {
             Directory.create(Path(dir), recursive: true)
         }
@@ -388,6 +428,14 @@ public func runAutoPortHeadlessRound(args: JsonObject): JsonObject {
         case Some(v) => v.asInt().getValue()
         case None => 0
     }
+    // 0.39.188：起跑前先把机械可重放的那一步补上（agent 实测会跳过它）
+    let nextIdBefore = nextStepIdOf(path)
+    var preStep = ""
+    var preStepNote = ""
+    if (preRunStepWantedOf(nextIdBefore)) {
+        preStep = "port"
+        preStepNote = runPrePortApply(path)
+    }
     let prompt = autoPortHeadlessPromptOf(AUTOPORT_DIRECTIVE_REL)
     let cjh = cjhBinPath()
     let projName = sanitizeFileName(projectNameOf(path))
@@ -403,6 +451,8 @@ public func runAutoPortHeadlessRound(args: JsonObject): JsonObject {
     running.put("prompt", JsonString(prompt))
     running.put("budgetMinutes", JsonInt(minutes))
     running.put("lessonsDigestItems", JsonInt(lessonsItems))
+    running.put("preStep", JsonString(preStep))
+    running.put("preStepNote", JsonString(preStepNote))
     running.put("startedAtMs", JsonInt(startedMs))
     running.put("logPath", JsonString(autoPortRunLogPathOf(path)))
     let startWriteErr = writeCliRunStatusOf(path, running)
@@ -472,6 +522,8 @@ public func runAutoPortHeadlessRound(args: JsonObject): JsonObject {
     done.put("stepsDone", JsonInt(doneSteps))
     done.put("stepsTotal", JsonInt(totalSteps))
     done.put("nextStep", JsonString(nextStepTitle))
+    done.put("preStep", JsonString(preStep))
+    done.put("preStepNote", JsonString(preStepNote))
     done.put("logPath", JsonString(autoPortRunLogPathOf(path)))
     done.put("runError", JsonString(runErr))
     let statusErr = writeCliRunStatusOf(path, done)
@@ -487,6 +539,8 @@ public func runAutoPortHeadlessRound(args: JsonObject): JsonObject {
     res.put("stepsDone", JsonInt(doneSteps))
     res.put("stepsTotal", JsonInt(totalSteps))
     res.put("nextStep", JsonString(nextStepTitle))
+    res.put("preStep", JsonString(preStep))
+    res.put("preStepNote", JsonString(preStepNote))
     res.put("directivePath", JsonString(directivePath))
     res.put("lessonsDigestItems", JsonInt(lessonsItems))
     res.put("logPath", JsonString(autoPortRunLogPathOf(path)))

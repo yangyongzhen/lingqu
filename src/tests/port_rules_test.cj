@@ -242,6 +242,16 @@ public func testDesktopOnlyTargetSectionExcludesOhos(): Unit {
     let again = applyCargoTomlRules(res.afterText)
     @Assert(again.appliedCount(), 0)
 
+    // 双引号串（内层引号在 TOML 里是 `\"` 转义）⇒ 插入的也必须是 `\"ohos\"`，
+    // 写成裸 `"ohos"` 会把 cfg 串提前截断、cargo 直接报 parse error（2026-12-06 实测）
+    let quoted = "[dependencies]\ntauri = \"2\"\n\n" +
+        "[target.\"cfg(not(any(target_os = \\\"android\\\", target_os = \\\"ios\\\")))\".dependencies]\n" +
+        "screenshots = \"0.8.10\"\n"
+    let resQ = applyCargoTomlRules(quoted)
+    @Assert(resQ.afterText.contains("target_os = \\\"ios\\\", target_env = \\\"ohos\\\""), true)
+    // 反例：被改写的那行不许出现裸引号（R2-PORT-005 另会注入单引号段，那是合法的，不能拿整篇判）
+    @Assert(resQ.afterText.contains("target_os = \\\"ios\\\", target_env = \"ohos\""), false)
+
     // 不误伤：只排除 android 的段（`cfg(target_os = "android")`）与已收窄的段都不动
     let untouched = "[dependencies]\ntauri = \"2\"\n\n[target.\"cfg(target_os = \"android\")\".dependencies]\njni = \"0.21\"\n"
     let res2 = applyCargoTomlRules(untouched)

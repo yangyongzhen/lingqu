@@ -566,6 +566,16 @@ public func cliRunVerdictDistinguishesRunningFromAborted(): Unit {
     @Assert(cliRunVerdictOf("weird", 10, 40).contains("未知"), true)
 }
 
+// ===== 0.39.188：起跑前只补 port（机械可重放、不抢 agent 的判断）=====
+
+@Test
+public func testPreRunOnlyForPortStep(): Unit {
+    @Assert(preRunStepWantedOf("port"), true)
+    @Assert(preRunStepWantedOf("build"), false)
+    @Assert(preRunStepWantedOf("verify"), false)
+    @Assert(preRunStepWantedOf(""), false)
+}
+
 // ===== 0.39.187：回合结论必须带八步进度（HuLa 那轮 3/8 却写「已完成」）=====
 
 @Test

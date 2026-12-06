@@ -61,12 +61,13 @@
 | **为什么是仓颉** | 外壳（`cj-tauri`）、迁移引擎、AI 引擎（`cjh`）同栈；一个业务包 `src/` 编出桌面与鸿蒙两端产物，没有 Node/Python 运行时依赖 |
 | **特色** | **AI 自动进化飞轮**：经验与未命中错误由 agent 自己落盘，攒够次数后由人裁决进指纹 / 规则 / 技能库，下一轮自动吃上（见 [专章](#-ai-自动进化飞轮本项目的特色)，设计细节见 [`docs/AI自进化飞轮.md`](docs/AI自进化飞轮.md)） |
 | **特色** | **HAP 包自签名机制（纯仓颉实现，全程摆脱 DevEco Studio）**：本地签名链（纯仓颉 AES-128-GCM 解密口令 + 调用 hap-sign-tool）与 AGC 云生成双路线，`sign --auto` 一条命令 → `signed=true` + 真机装机启动——**迁移的最后一公里不依赖任何重型 IDE，一键到真机跑起来** |
-| **现状** | **v0.39.187**：45 个 `t2h:*` 命令 · 24 条 CLI 子命令 · 730 例单测 · 20 条改造规则 · 24 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
+| **现状** | **v0.39.188**：45 个 `t2h:*` 命令 · 24 条 CLI 子命令 · 731 例单测 · 20 条改造规则 · 24 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
 
 ---
 
 ## 版本现状（新在上，逐版一行）
 
+- **v0.39.188**：三件（**"该动的手"前置 + 纪律写进任务书**——① 续跑实测：`resume` 指着 `port`，agent 却从没重跑 `port --apply`，201 次工具全在读源码、最后只写「迁移现状总结」⇒ `autoport --run` 起跑前若断点板 `next=port` 就**先由我们跑掉**（幂等、带备份），结果回投 `preStep`；② 任务书补两条纪律（续跑先重跑失败那一步、不许用总结代替动手），`任务书规范` §6 同步为八条；③ 按用户实测收紧 `devecocli`：禁止用它登录/签名/建工程——它弹的 `http://localhost:<端口>/callback` 是**它自己的回调**，命令退出后端口即关、必然「拒绝连接」；同轮实跑读数：`R2-PORT-020` 生效后 `build` 错误 **51 → 8**，剩 GTK 族（`cargo tree -i glib-sys` 确认上游 `rfd ← tauri-plugin-dialog`）；`cjpm test` **731/731**）
 - **v0.39.187**：四件（**用 0.39.186 重跑 HuLa 干净源，抓到自己三处判据在骗人**——① **R2-PORT-019 误报**：它把上游工程 [dependencies] 后面那串 android/ios/linux/macos/windows 段全判成"插在 deps 中间"（`inDeps` 不复位），现在只判我们插入的 not-ohos **段体**；② **`autoport --run` 的结论说谎**：断点板 37%、build 失败、后四步未跑却写 `verdict=已完成`（只看退出码），现在读 `tasks.json` 并回投 `stepsDone/stepsTotal/nextStep`；③ **诊断归因被靠前的 warning 抢走**：51 个错误是 nix/libc 不认识 OHOS，却被归到 FP-016（pkg-config）⇒ 先只认 error 行 + 新增 **FP-026**；④ 反查真链 `nix 0.26.4 ← libwayshot ← screenshots`，它躺在 `not(any(android,ios))` 段里（鸿蒙也命中）⇒ 新增 **R2-PORT-020** 把该段收窄掉 OHOS；规则 19 → 20、指纹 23 → 24，`cjpm test` **730/730**）
 - **v0.39.186**：一件（**HuLa 白屏收口：真因是 `Cargo.toml` 段作用域被插错**——`[target.'cfg(not(target_env = "ohos"))'.dependencies]` 被插进 `[dependencies]` **中间**，TOML 段一直延续到下一个段头，它后面的普通依赖全变成"非鸿蒙"⇒ OHOS 侧少编一批 crate，`.so` 43,044,752 B（正常 42,209,208 B）⇒ 装机后 `appspawn: exit with signal:6`、连入口第一行都没跑；新增**只报不写**的规则 **R2-PORT-019** 扫这种错位，规则数 18 → 19；判决链留作方法（换旧 `.so` 能跑 ⇒ `Name mismatch` 是告警不是根因；换参考 `Cargo.toml` 重编尺寸即复原），并沉淀到 AGENTS §4-249 / 开发环境 / 技能 `pitfalls.md`；`cjpm test` **726/726**）
 - **v0.39.185**：一件（**两条判据不再说谎**——① `verify` 的 `launch` 不再宣称「首屏渲染」（空白截图也算有截图）；② `deploy` 落 `pageLoaded`/`pageLoadedKnown`（某行同时含 `OnPageEnd` 与 `200` 才算加载完成），`verify` 据此新增一档 `known && !loaded ⇒ unknown`，**没捕到页面加载完成就不许判「启动通过」**（旧落档缺键视为未知，不追溯推翻历史样本）；③ 取设备 UDID 时**点名设备**（多目标并存不带 `-t` 会回空）；④ 纠正上一版对白屏的错误归因——`Name mismatch` 是告警（能跑的 `.so` 也报），改走「隔离法 → 带 `create_dir_all` 的 beacon → `hdc file recv -b` 取日志」；`cjpm test` **725/725**。注：同期提交标题用过 0.39.180/181/182 三个编号，但 `cjpm.toml` 当时未递增，故并进本版）

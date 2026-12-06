@@ -482,7 +482,14 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
         "`references/cli-and-selfcheck.md`）。\n" +
         "分工：**优先**用本项目的 `hap` / `deploy`（已封装 hvigor + hdc，落档齐全、闸门可查）；" +
         "只在它们卡住时（`00308018`、ohpm 异常、`hdc install` 报错）才用 devecocli 交叉验证——" +
-        "**别拿 devecocli 替代落档**，判断仍只认 `.lingqu/`。\n\n"
+        "**别拿 devecocli 替代落档**，判断仍只认 `.lingqu/`。\n" +
+        // 2026-12-06 用户实测：agent 一调 devecocli 就弹 `http://localhost:<随机端口>/callback`，
+        // 而那是它自己的 OAuth 回调（命令退出后端口即关 ⇒ 页面必然"拒绝连接"），只会干扰判断。
+        // 登录/签名在我们的 `sign --login` / `sign --auto` 里，不能借 devecocli 绕。
+        "**禁止**用 devecocli 做登录、签名、建工程或装依赖：它需要认证时会打开 " +
+        "`http://localhost:<随机端口>/callback`，那**不是**可点的登录页（命令退出后端口已关，必然「拒绝连接」），" +
+        "看到就关掉、别照着它去填任何东西。登录/签名只走 `lingqu-cli sign --login` / `sign --auto`，" +
+        "建工程只走 `cargo tauri ohos init --ci`。\n\n"
 
     // 0.39.55：让 agent **自己把踩的坑写下来**。它的文字汇报会留在会话里，而会话会被压缩
     // （实测"21/24/30 条早期消息 → 摘要"），细节一压缩就淡；落成文件才留得住、才能进报告与技能库。
@@ -619,6 +626,15 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "- **首窗路由照桌面端第一个窗口**：原始 `tauri.conf.json` 的 `app.windows` 是空数组 ⇒ 该工程是\n"
     d += "  **托盘优先**（登录窗/主页窗由前端运行时创建，URL = `/<label>`）；鸿蒙没有托盘，要替它选第一个窗口——\n"
     d += "  落在 `/home` 这类需要登录态的路由会一直停在启动页，照它的登录窗（如 `/login`）设 `url`；\n"
+    // 2026-12-06 HuLa 实测：续跑那轮 `resume` 明明指着 `port`，agent 从没重跑 `port --apply`——
+    // 201 次工具全在读源码（sed/read_file），最后只写了一份「迁移现状总结」，八步原地不动。
+    d += "- **续跑时第一步就是重跑失败那一步的工具**：`resume` 显示某步 failed ⇒ 立刻\n"
+    d += "  `lingqu-cli port --path . --apply`（规则改造）或 `lingqu-cli build --path .`（交叉编译），\n"
+    d += "  把它跑出新落档再谈修代码；**不要先读一堆源码**——读 `.rs` 不会让编译通过，只会烧光轮次。\n"
+    d += "  （若断点板指着 `port`，`autoport --run` 起跑前已替你跑过一遍：先看 `.lingqu/port.out` 与\n"
+    d += "  `.lingqu/agent/cli-run.json` 的 `preStep`，再决定要不要重跑。）\n"
+    d += "- **不许用总结代替动手**：本项目只认落档证明，不认「迁移现状总结」。失败那步还没跑出结论，\n"
+    d += "  就不要写状态报告式收尾——那是顾问的行为，八步会一直停在原地（2026-12-06 实测）。\n"
     d += "- 单条命令要能自己结束：别写会长时间挂住的扫描/交互式命令；"
     d += "估算超过 2 分钟的命令先说明理由再跑。\n\n"
 
