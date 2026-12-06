@@ -253,3 +253,21 @@ public func testPageLoadedOfRequiresOnPageEnd200(): Unit {
     @Expect(pageLoadedOf("OnPageEnd"), false)
     @Expect(pageLoadedOf(""), false)
 }
+
+/*
+ * 0.39.203：`deploy` 只抓一次 hilog 快照会漏掉晚几秒出现的 `OnPageEnd 200`
+ * （m3u8dl 实测：截图完整渲染、hilog 里确有该行，落档却写 pageLoaded=false）。
+ * 改成在预算内轮询补捞，判据收成纯函数 `pageLoadPollStateOf`。
+ */
+@Test
+public func testPageLoadPollStateOf(): Unit {
+    // 已经命中 ⇒ 立刻停（不再轮询、也不等预算）
+    @Assert(pageLoadPollStateOf(true, 0), 0)
+    @Assert(pageLoadPollStateOf(true, PAGE_LOAD_POLL_MS), 0)
+    // 没命中但在预算内 ⇒ 继续轮询
+    @Assert(pageLoadPollStateOf(false, 0), 1)
+    @Assert(pageLoadPollStateOf(false, PAGE_LOAD_POLL_MS - 1), 1)
+    // 预算是边界：达到预算就停，按"未加载"记（不许无限等）
+    @Assert(pageLoadPollStateOf(false, PAGE_LOAD_POLL_MS), 2)
+    @Assert(pageLoadPollStateOf(false, PAGE_LOAD_POLL_MS * 3), 2)
+}

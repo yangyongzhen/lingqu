@@ -388,6 +388,29 @@ public func pageLoadedOf(hilogText: String): Bool {
     return false
 }
 
+/** 页面加载证据的补捞预算与步长（0.39.203） */
+public let PAGE_LOAD_POLL_MS: Int64 = 20000
+public let PAGE_LOAD_STEP_MS: Int64 = 2000
+
+/**
+ * 纯函数：页面加载证据的轮询决策（0.39.203）。
+ *
+ * 为什么需要：`deploy` 原来是**启动后抓一次 `hilog -x` 快照**，而 `OnPageEnd httpStatusCode:200`
+ * 往往晚几秒才出现 ⇒ 抓到"没有"就写 `pageLoaded=false`，于是**真渲染也被记成未测**
+ * （m3u8dl 实测：截图完整渲染、hilog 里确实有 `OnPageEnd 200`，落档却是 `pageLoaded=false`）。
+ *
+ * 返回：`0` = 已命中，停 · `1` = 继续轮询 · `2` = 预算用尽，停（按"未加载"记）
+ */
+public func pageLoadPollStateOf(loaded: Bool, elapsedMs: Int64): Int64 {
+    if (loaded) {
+        return 0
+    }
+    if (elapsedMs >= PAGE_LOAD_POLL_MS) {
+        return 2
+    }
+    return 1
+}
+
 /** hilog 里是否出现崩溃/panic 痕迹（真机可用性判断的第一道筛子） */
 public func hilogLooksHealthy(text: String): Bool {
     for (marker in ["[panic]", "SIGABRT", "SIGSEGV", "FATAL EXCEPTION", "JavaScript error"]) {

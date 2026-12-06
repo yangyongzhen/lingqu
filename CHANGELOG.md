@@ -5,6 +5,34 @@
 
 ---
 
+## [0.39.203] - 2026-12-06
+
+**修掉 `pageLoaded` 的假阴性：真渲染被判"未测"的根因是采集被截断 + 只抓一次快照。**
+
+### 现象
+m3u8dl 在真机上**界面完整渲染**（链接输入、下载配置、ffmpeg 提示、开始下载、运行日志），
+`hilog` 里也确实有 `OnPageEnd httpStatusCode:200`，但 `deploy` 落档写 `pageLoaded=false`
+⇒ `verify` 把「应用装得上、起得来」记成 `unknown`，样本读数被压低。
+
+### 根因（两层叠加）
+1. **采集被截断**：`hilog -x` 全量有 **8000+ 行**，经 `executeWithOutput` 只回来 **40 行**，
+   `OnPageEnd` 正好被截掉；落档日志里"没有"并不等于设备没打。
+2. **只抓一次快照**：页面加载证据常比"启动成功"晚几秒出现，抓一次就判死。
+
+### 修法
+- 轮询时改成**定向小输出**：`hilog -x | grep -E 'OnPageEnd' | tail -5`（不会再被截断）；
+- 在**预算内轮询补捞**（20s / 2s 步长），判据收成纯函数 `pageLoadPollStateOf`（0 命中停 / 1 继续 / 2 预算用尽）；
+- `pageLoadedKnown` 不再恒 true，改成"这次真的读到 hilog"才算已知；
+- 能力桥模板与第二样本的通知分支都加 **5s 超时兜底**（`requestEnableNotification` 在开关未开时可能不 resolve）。
+
+### 效果
+- m3u8dl：`pageLoaded` **false → true**，「装得上、起得来」**unknown → pass** ⇒ 移植验收 **3/5 → 4/5 = 80%**；
+- 五样本：**4/5 已验证，均值 85% → 87%**（dbx 83 · EcoPaste 85 · rust-music 100 · m3u8dl 80）。
+
+### 沉淀
+- `AGENTS.md` **§4-268**：`hilog -x` 全量经 `executeWithOutput` 会截断（8000+ → 40 行），
+  抓特定证据必须用定向小输出 + 预算内轮询；"设备上 grep 有、落档里没有"⇒ 是我们的采集问题。
+
 ## [0.39.202] - 2026-12-06
 
 **把"能力桥"从"HuLa 一个样本里的代码"变成可复制资产：两份模板 + 一条提示规则 + 第二样本实证。**

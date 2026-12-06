@@ -7745,17 +7745,42 @@ public class DeployCommand <: CommandHandler {
             }
         }
 
-        // ---- ④ hilog（启动后抓尾部，判崩溃）----
+        // ---- ④ hilog（启动后抓尾部，判崩溃；0.39.203：预算内轮询补捞"页面加载完成"证据）----
+        // 页面加载证据（`OnPageEnd … 200`）常常比"启动成功"晚几秒出现，只抓一次快照会漏
+        // ⇒ 真渲染被记成未测（m3u8dl 实测：截图完整渲染、hilog 里确有 OnPageEnd 200，落档却是 false）。
         var hilogText = ""
         var healthy = true
+        var hilogOk = false
         if (serialOk && startStep.ok) {
+            var elapsed: Int64 = 0
+            var loadedText = ""
+            while (true) {
+                // 只抓"页面加载证据"这一小段：全量 `hilog -x` 有 8000+ 行，
+                // 经 executeWithOutput 会被截断到几十行（实测只回 40 行、OnPageEnd 正好被截掉）。
+                try {
+                    let (c1, o1, _) = executeWithOutput(hdc, ["-t", serial, "shell",
+                        "hilog -x 2>/dev/null | grep -E 'OnPageEnd' | tail -5"])
+                    loadedText = lenientUtf8(o1)
+                    let _ = c1
+                } catch (e: Exception) {
+                    loadedText = ""
+                }
+                if (pageLoadPollStateOf(pageLoadedOf(loadedText), elapsed) != 1) {
+                    break
+                }
+                sleep(Duration.millisecond * PAGE_LOAD_STEP_MS)
+                elapsed += PAGE_LOAD_STEP_MS
+            }
+            // 全量再抓一次留证据（判崩溃用；页面加载证据以 loadedText 为准）
             try {
                 let (code, out, errOut) = executeWithOutput(hdc, ["-t", serial, "shell", "hilog", "-x"])
-                hilogText = lenientUtf8(out) + "\n" + lenientUtf8(errOut)
+                hilogText = lenientUtf8(out) + "\n" + lenientUtf8(errOut) + "\n" + loadedText
+                hilogOk = true
                 let _ = code
                 healthy = hilogLooksHealthy(hilogText)
             } catch (e: Exception) {
-                hilogText = "抓 hilog 失败：${e}"
+                hilogText = loadedText + "\n抓 hilog 失败：${e}"
+                hilogOk = loadedText.size > 0
             }
         }
         let tailLines = hilogTail(hilogText, logLines)
@@ -7801,7 +7826,7 @@ public class DeployCommand <: CommandHandler {
             root.put("hilogHealthy", JsonBool(healthy))
             // 0.39.181：页面是否真的加载完成（OnPageEnd 200）——白屏/起来即退的唯一硬判据
             root.put("pageLoaded", JsonBool(pageLoadedOf(logText)))
-            root.put("pageLoadedKnown", JsonBool(true))
+            root.put("pageLoadedKnown", JsonBool(hilogOk))
             root.put("hilogLines", JsonInt(Int64(tailLines.size)))
             root.put("verdict", verdict.toJson())
             File.writeTo(outJson, root.toJsonString().toArray())

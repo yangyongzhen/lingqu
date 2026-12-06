@@ -77,6 +77,15 @@ export default class EntryAbility extends RustAbility {
         // 直接 publish 会回 1600004（本应用通知开关未开），那**不是**能力缺失。
         // 判据要看 getActiveNotificationCount() ≥ 1，不能只看 publish 没抛错。
         if (cmd === 'notif') {
+          // 超时兜底：本应用通知开关未开时，`requestEnableNotification()` 可能**一直不 resolve**
+          // （实测 60s 没有任何回调 ⇒ 探针只能干等）。用一次性 done() 保证 5s 内必给结论。
+          let wrote: boolean = false;
+          const done = (r: DialogResult): void => {
+            if (!wrote) { wrote = true; done(r); }
+          };
+          setTimeout((): void => {
+            done({ ok: false, paths: [], value: 'notif-request-timeout（通知开关未开时 requestEnableNotification 可能不回调）' });
+          }, 5000);
           const content: notificationManager.NotificationContent = {
             notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
             normal: { title: '__APP_LABEL__', text: '通知桥自检', additionalText: '' } as notificationManager.NotificationBasicContent
@@ -85,15 +94,15 @@ export default class EntryAbility extends RustAbility {
           notificationManager.requestEnableNotification(this.context).then((): void => {
             notificationManager.publish(req2).then((): void => {
               notificationManager.getActiveNotificationCount().then((n: number): void => {
-                this.writeResult({ ok: true, paths: [], value: `notif-published active=${n}` });
+                done({ ok: true, paths: [], value: `notif-published active=${n}` });
               }).catch((): void => {
-                this.writeResult({ ok: true, paths: [], value: 'notif-published' });
+                done({ ok: true, paths: [], value: 'notif-published' });
               });
             }).catch((e: Error): void => {
-              this.writeResult({ ok: false, paths: [], value: `notif-publish-error: ${JSON.stringify(e)}` });
+              done({ ok: false, paths: [], value: `notif-publish-error: ${JSON.stringify(e)}` });
             });
           }).catch((e: Error): void => {
-            this.writeResult({ ok: false, paths: [], value: `notif-request-error: ${JSON.stringify(e)}` });
+            done({ ok: false, paths: [], value: `notif-request-error: ${JSON.stringify(e)}` });
           });
           return JSON.stringify(pendingAck(this.context.filesDir));
         }
