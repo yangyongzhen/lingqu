@@ -5,6 +5,35 @@
 
 ---
 
+## [0.39.202] - 2026-12-06
+
+**把"能力桥"从"HuLa 一个样本里的代码"变成可复制资产：两份模板 + 一条提示规则 + 第二样本实证。**
+
+### Added
+- **能力桥模板**（`skills/t2h-ohos-port/templates/`）：
+  - `arkts_dispatch.ets`——ArkTS 侧分发器，把已真机验证的十种能力都写进去（文件选择框 / 保存对话框 /
+    通知 / keychain / 分享 / deep link / 音频播放 / 录音 / 相机 / 全局快捷键 / echo 自检），
+    每条 API 的坑都写在注释里（`fileSuffixChoices` 不给就不弹窗、`createCameraInput` 是同步的、
+    `hotkeyChange` 才是真实事件名…）；
+  - `ohos_bridge.rs`——Rust 侧桥：`dispatch_on_main` + 真实的 `call_arkts` FFI（含 `JsObjectValue` trait）、
+    唯一 tag 的结果等待（**不预删**）、边跑边写的探针。
+- **`R2-PORT-027`**（只报不写）：`Cargo.toml` 里出现 `rfd` / `clipboard-rs` / `keyring` / `notify-rust` /
+  `global-hotkey` / `screenshots` / `tauri-plugin-{notification,clipboard-manager,global-shortcut,opener}`
+  时提示「照模板三步套桥」，并明写**别直接登记 limit**。
+- `references/native-ui-bridge.md` 顶部新增「**先抄模板：三步**」（复制 → 改 `cmd` → 注册），
+  并写明 Rust 的 `call_arkts("x")` 与 ArkTS 的 `if (cmd === 'x')` 必须成对。
+
+### 第二样本实证（m3u8dl-tauri，此前**完全没有桥**）
+- 套模板后 Rust→ArkTS 管路通：`cmd=echo` 到达 ArkTS、ack 带 tag、结果按唯一 tag 落盘，
+  日志 `pre_exists=true` 正好印证模板里那条"同步分支在 ack 前就写结果，所以不能预删"。
+- **新发现**：该应用的通知开关未开时，`requestEnableNotification()` **可能一直不 resolve**
+  （ack 正常、结果文件 60s 不出现）——与 HuLa 的差异就在开关状态。已入 `AGENTS.md` **§4-267**，
+  并要求能力探针自带超时、如实记 `unknown`。
+
+### Changed
+- 规则 26 → **27**、范围 `R2-PORT-001…027`；README / AI自进化飞轮 / 迁移指南 / 需求追踪 同步。
+- 能力位清单里「系统通知」补第二样本的坑（开关未开时可能不 resolve）。
+
 ## [0.39.201] - 2026-12-06
 
 **按 0.39.200 定的第 1 条路查探针链路，连查三层：全局快捷键转 `app`，能力位 79% → 80%（16/20），

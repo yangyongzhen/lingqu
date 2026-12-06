@@ -5,6 +5,24 @@
 > 系统分享、相册保存这类**原生 UI / 系统能力**。
 > ArkWeb 里没有原生对话框——这类能力只能由 ArkTS 侧拉起系统 UI，Rust 经 NAPI 桥请它动手。
 
+## 0·A 先抄模板：三步（**别再手写一遍**）
+
+仓里有两份**可直接复制的模板**，把已经真机验证过的十种能力都写进去了：
+
+| 模板 | 放到哪 | 覆盖的能力 |
+|---|---|---|
+| [`templates/arkts_dispatch.ets`](../templates/arkts_dispatch.ets) | `<工程>/src-tauri/gen/ohos/entry/src/main/ets/entryability/EntryAbility.ets`（并进去，不新建） | 文件选择框 / 保存对话框 / 通知 / keychain / 分享 / deep link / 音频播放 / 录音 / 相机 / 全局快捷键 / echo 自检 |
+| [`templates/ohos_bridge.rs`](../templates/ohos_bridge.rs) | `<工程>/src-tauri/src/ohos_bridge.rs`（模块化，别塞 `lib.rs`） | `dispatch_on_main` / `call_arkts` / 唯一 tag 的结果等待 / 边跑边写的探针 |
+
+**三步**：
+
+1. **复制**两份模板到上面两个位置（`ohos_bridge.rs` 要在 `lib.rs` 里 `#[cfg(target_env = "ohos")] pub mod ohos_bridge;` + setup 里 `ohos_bridge::install(app.handle().clone())`）；
+2. **改 `cmd`**：把占位符 `__APP_TOKEN__` / `__BIZ_CMD__` 换成本工程的标识与业务命令名；**Rust 的 `call_arkts("x", …)` 与 ArkTS 的 `if (cmd === 'x')` 必须成对**——只写半边，运行期回「未实现的命令」（判据规则 `R2-PORT-017`）；
+3. **注册**：清单三处一起改——`module.json5` 的 `requestPermissions`（麦克风/相机这类 `user_grant` 要带 `reason` + `usedScene`）、`capacities`/capabilities 白名单（若走插件）、以及 `ohos_bridge::install` 里的调用点。
+
+> **验证顺序不能跳**：`cargo build --target …ohos` 只证明 Rust 侧；`.ets` **只有 hvigor 会审**
+> （`lingqu-cli hap` 那一步），前两步全绿也可能栽在 ArkTS 类型错误上。
+
 ## 0. 先确认这是不是缺口（别把桌面专用当缺口）
 
 判据（`src/verify/verify.cj` 的 `judgePlatformSite`）：

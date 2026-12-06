@@ -1246,6 +1246,11 @@ public func applyCargoTomlRules(text: String): PortResult {
     lines = ruleDialogOffOhos(lines, o25)
     res.outcomes.add(o25)
 
+    // 027 桌面专属能力 crate → 提示套 ArkTS 桥模板（只报不写；0.39.202）
+    var o27 = RuleOutcome("R2-PORT-027", false, "", "", "")
+    ruleDesktopCrateBridgeHint(text, o27)
+    res.outcomes.add(o27)
+
     // 拼回全文（保留原换行风格：统一 \n；以换行结尾的输入末尾也补回换行）
     var sb = ""
     for (i in 0..lines.size) {
@@ -1259,6 +1264,49 @@ public func applyCargoTomlRules(text: String): PortResult {
     }
     res.afterText = sb
     return res
+}
+
+/**
+ * R2-PORT-027（0.39.202，**只报不写**）：桌面专属"能力"crate 提示走 ArkTS 桥模板。
+ *
+ * 为什么需要：这些 crate 在鸿蒙上**不是"平台没能力"，而是"我们没桥"**——
+ * `rfd`（文件框）、`clipboard-rs`、`keyring`、`notify-rust`、`global-hotkey`、`screenshots`
+ * 都有对应的系统 API（`@kit.ShareKit` / `AssetStoreKit` / `notificationManager` /
+ * `inputConsumer` / `CameraKit` / `AudioKit` / `DocumentViewPicker` …），
+ * 只是 Rust 侧没有落地实现。此前这些都靠"撞一次坑记一条 AGENTS"传播，下一个工程仍要重写一遍。
+ *
+ * 处置：提示去套 `skills/t2h-ohos-port/templates/arkts_dispatch.ets` + `ohos_bridge.rs`
+ * 的「复制 → 改 cmd → 注册」三步；**不许直接登记 limit**（写了桥 ≠ 可用，要真机验到画面/状态）。
+ *
+ * 只报不写：桥怎么接取决于业务（cmd 名、payload、要不要权限），机械替换会写出编不过的代码。
+ */
+func ruleDesktopCrateBridgeHint(tomlText: String, out: RuleOutcome): Unit {
+    let names = ["rfd", "clipboard-rs", "keyring", "notify-rust", "global-hotkey",
+        "screenshots", "tauri-plugin-notification", "tauri-plugin-clipboard-manager",
+        "tauri-plugin-global-shortcut", "tauri-plugin-opener"]
+    let hits = ArrayList<String>()
+    for (n in names) {
+        if (tomlText.contains("${n} =") || tomlText.contains("${n}=")) {
+            addUniqueOf(hits, n)
+        }
+    }
+    out.tier = T_GUIDE
+    if (hits.size == 0) {
+        out.note = "没有桌面专属能力 crate——不需要桥"
+        return
+    }
+    var list = ""
+    var i: Int64 = 0
+    for (h in hits) {
+        if (i > 0) {
+            list += "、"
+        }
+        list += h
+        i += 1
+    }
+    out.note = "命中 ${hits.size} 个桌面专属能力 crate（${list}）：鸿蒙侧有系统等价 API ⇒ 照 " +
+        "`skills/t2h-ohos-port/templates/arkts_dispatch.ets` 的「复制 → 改 cmd → 注册」三步套桥；" +
+        "**别直接登记 limit**（写了桥 ≠ 可用，要真机验到画面或活动状态）"
 }
 
 /** 幂等自检（T4-6）：对结果再跑一遍，返回是否已稳定（applied 全 false） */

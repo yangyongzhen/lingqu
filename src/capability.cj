@@ -98,7 +98,8 @@ public func capabilityCatalog(): Array<CapItem> {
         "app",
         "HuLa 真机 2026-12-06：直接 publish 回 1600004（开关未开）；先 requestEnableNotification 再 publish " +
             "⇒ value=\"notif-published active=1\"",
-        "1600004 = **本应用通知开关未开**，不是能力缺失；先请求开启再发布。横幅未截到但通知中心里是活的（active=1）"))
+        "1600004 = 本应用通知开关未开，不是能力缺失；先请求开启再发布。" +
+            "第二样本（m3u8dl）实测：开关未开时 `requestEnableNotification()` 可能**不 resolve**（60s 无结果）⇒ 探针要自带超时，别当成桥不通"))
     out.add(CapItem("系统 UI", "托盘图标", "可用（TrayIcon）",
         "不可用：鸿蒙没有托盘——托盘优先工程必须替它决定首窗路由",
         "limit",

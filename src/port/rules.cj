@@ -70,6 +70,7 @@ public func portRules(): ArrayList<PortRule> {
     out.add(PortRule("R2-PORT-024", "配置加载并入内嵌 yaml 分支（鸿蒙不支持 resource_dir）", false))
     out.add(PortRule("R2-PORT-025", "tauri-plugin-dialog 移出 OHOS 依赖段（rfd ⇒ GTK 族，glib-sys 必炸）", false))
     out.add(PortRule("R2-PORT-026", "门控\"仅非鸿蒙声明\"的 crate 注册点（mic-recorder / safe-area-insets / hula / barcode-scanner）", false))
+    out.add(PortRule("R2-PORT-027", "桌面专属能力 crate（rfd/clipboard-rs/keyring/notify-rust/global-hotkey…）提示套 ArkTS 桥模板（只报不写）", true))
     return out
 }
 
