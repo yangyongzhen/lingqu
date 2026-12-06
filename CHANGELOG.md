@@ -5,6 +5,29 @@
 
 ---
 
+## [0.39.199] - 2026-12-06
+
+**相机转 `app`；全局快捷键两次按文档形态都编不过，按纪律留 `unknown`。能力位 78% → 79%（15/19）。**
+
+### 实测结论（HuLa 真机）
+| 能力 | 结果 | 怎么做到的 |
+|---|---|---|
+| 相机 | **unknown → app** | `module.json5` 声明 `CAMERA`（带 reason）+ 运行时 `requestPermissionsFromUser`（用户点允许）⇒ `getCameraManager().getSupportedCameras()` 得 **2** 个设备，`createCameraInput().open()` 成功 = `cam-open devices=2 granted=1` |
+| 全局快捷键 | 仍 **unknown** | `inputConsumer.on('key', {preKeys,finalKey,isFinalKeyDown,…})` 先报字段不存在；收敛成 `{preKeys,finalKey}` 后仍 **`No overload matches this call`**；换 `'hotkey'` 事件名同样不过 |
+
+### 踩到的两个 API 形态坑
+- **`createCameraInput()` 是同步返回** `CameraInput`（`.then` 会报 `Property 'then' does not exist`），只有 `open()/close()` 是 Promise；
+- `inputConsumer` 的 `HotkeyOptions` 在本 SDK **没有** `isFinalKeyDown`/`finalKeyDownDuration` 字段，且 `on()` 的重载与文档不一致。
+
+### 纪律
+- **没测通就不改 `app`**：全局快捷键留 `unknown`，note 写清两次尝试与下一步（查 `.d.ts` + 判 `INPUT_MONITORING` 是否系统级）；
+- 验完把编不过的探针分支撤掉，保证样本始终可构建可安装（本轮已重新装机）。
+
+### Changed
+- 能力位：`app` 14 → **15**、`unknown` 2 → **1** ⇒ **15/19 ≈ 79%**（54%→63%→72%→78%→79%）。
+- `AGENTS.md` 新增 §4-263（createCameraInput 同步）、§4-264（inputConsumer 重载不匹配别硬凑）；
+  技能 `pitfalls.md` 补「相机」「全局快捷键」两行。
+
 ## [0.39.198] - 2026-12-06
 
 **录音转 `app`、截屏坐实 `limit`：能力位 72% → 78%（14/18），差 1 项到 80%。**

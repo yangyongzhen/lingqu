@@ -140,7 +140,12 @@ public func capabilityCatalog(): Array<CapItem> {
             "`createAudioCapturer` → `start()` ⇒ value=\"mic-running state=2 granted=1\"",
         "必须先拿到 MICROPHONE（user_grant，会弹授权框）；没有权限时 createAudioCapturer 回 **6800301**"))
     out.add(CapItem("媒体", "相机", "可用（nokhwa 等）",
-        "未测：鸿蒙需 `@ohos.multimedia.camera` 桥", "unknown", "", ""))
+        "可用（需桥）：`@kit.CameraKit` 能列设备并 open input",
+        "app",
+        "HuLa 真机 2026-12-06：声明 CAMERA + `requestPermissionsFromUser`（用户点允许）后 " +
+            "`getCameraManager().getSupportedCameras()` 得 2 个设备，`createCameraInput().open()` 成功 " +
+            "⇒ value=\"cam-open devices=2 granted=1\"",
+        "`createCameraInput()` 是**同步**返回 CameraInput（不能 .then），只有 `open()` 是 Promise"))
     out.add(CapItem("媒体", "屏幕录制/截屏", "可用（screenshots）",
         "不可用（平台限制坐实）：声明 `ohos.permission.CAPTURE_SCREEN` 会让**安装直接被拒**",
         "limit",
