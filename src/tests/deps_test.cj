@@ -232,3 +232,99 @@ public func testQuotedValueEdge(): Unit {
     @Assert(quotedValue("name = "), "")   // 没有引号
     @Assert(quotedValue("name = \"open"), "") // 只有前引号
 }
+
+// ===== 目标图口径（0.39.205）=====
+
+/** `cargo tree --prefix none` 的真实形态：首行根包、`(*)` 去重标记、`(proc-macro)` 后缀 */
+func cargoTreeFixture(): String {
+    return """
+    hula v2.7.0 (E:/test/hula-clean/src-tauri)
+    adler2 v2.0.0
+    aead v0.5.2
+    glib-sys v0.18.1
+    libdbus-sys v0.2.7
+    proc-macro2 v1.0.89 (proc-macro)
+    serde v1.0.219 (*)
+    tauri v2.1.1 (/d/Program Files/cargo/registry/tauri)
+    """
+}
+
+@Test
+public func testParseCargoTreeMain(): Unit {
+    // 主路径：只收 `name vX.Y.Z`，根包/去重标记/后缀都不影响取值
+    let items = parseCargoTree(cargoTreeFixture())
+    @Assert(items.size, 8)
+    @Assert(items[0].name, "hula")
+    @Assert(items[0].version, "2.7.0")
+    @Assert(items[5].name, "proc-macro2")
+    @Assert(items[5].version, "1.0.89")
+    // 路径里带空格（`/d/Program Files/...`）不能把名字切坏
+    @Assert(items[7].name, "tauri")
+    @Assert(items[7].version, "2.1.1")
+}
+
+@Test
+public func testParseCargoTreeSkipsNoise(): Unit {
+    // 错误/边界：空文本、cargo 提示行、坏版本 token 一律不进矩阵
+    @Assert(parseCargoTree("").size, 0)
+    @Assert(parseCargoTree("warning: unused manifest key\n").size, 0)
+    @Assert(parseCargoTree("note: see `cargo tree --help`\n").size, 0)
+    @Assert(parseCargoTree("Blocking waiting for file lock\n").size, 0)
+    @Assert(parseCargoTree("serde 1.0.219\n").size, 0)     // 没 v 前缀
+    @Assert(parseCargoTree("serde v\n").size, 0)           // 只有 v
+    @Assert(parseCargoTree("(*)\n").size, 0)
+    // 混合：提示行前后夹着真依赖，真依赖一条不少
+    let mixed = "warning: x\nserde v1.0.219\n\nerror: y\n"
+    @Assert(parseCargoTree(mixed).size, 1)
+}
+
+@Test
+public func testDropRootOf(): Unit {
+    // 边界：根包名要从目标图里剔掉；名字为空则原样返回；同名依赖一并剔（根包不会是依赖）
+    let items = parseCargoTree(cargoTreeFixture())
+    let kept = dropRootOf(items, "hula")
+    @Assert(kept.size, 7)
+    @Assert(dropRootOf(items, "").size, 8)
+    @Assert(dropRootOf(items, "tauri").size, 7)
+}
+
+@Test
+public func testPackageNameOfManifest(): Unit {
+    // 主路径：[package] 段里的 name；别的段的 name 不算
+    let text = """
+    [dependencies]
+    name = "wrong"
+
+    [package]
+    name = "hula"
+    version = "2.7.0"
+    """
+    @Assert(packageNameOfManifest(text), "hula")
+    // 错误路径：没有 [package] 段
+    @Assert(packageNameOfManifest("[dependencies]\nserde = \"1\"\n"), "")
+    @Assert(packageNameOfManifest(""), "")
+}
+
+@Test
+public func testDepsScanJsonMissingProjectHasGraphBlock(): Unit {
+    // 错误路径：目录里没有 Cargo.toml/Cargo.lock → outError 说明原因，
+    // 且 graph 块**照旧存在**（source=cargo-lock）——"没跑成"不等于"没有来源记录"
+    let res = depsScanJson("/root/test/cj/lingqu/.lingqu/no-such-deps-graph-probe")
+    let err = res.get("outError").getOrThrow().asString().getValue()
+    @Assert(err.size > 2, true)
+    let graph = res.get("graph").getOrThrow().asObject()
+    @Assert(graph.get("source").getOrThrow().asString().getValue(), G_CARGO_LOCK)
+    @Assert(graph.get("target").getOrThrow().asString().getValue(), DEP_TARGET_TRIPLE)
+}
+
+@Test
+public func testCargoTreeFailHintOf(): Unit {
+    // 主路径：钉住未安装的工具链 → 提示 rustup 安装（R-2 实测 note-gen 就是这条）
+    let t1 = "info: syncing channel updates for 1.88.0-x86_64-pc-windows-msvc\n"
+    @Assert(cargoTreeFailHintOf(t1).contains("rustup toolchain install"), true)
+    // 离线缓存缺失那条
+    @Assert(cargoTreeFailHintOf("error: no matching package named `x` found ... --offline").size > 0, true)
+    // 认不出的失败不编提示（返回空串，调用方原样落 cargoError）
+    @Assert(cargoTreeFailHintOf("error: failed to parse manifest"), "")
+    @Assert(cargoTreeFailHintOf(""), "")
+}

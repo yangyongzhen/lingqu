@@ -253,6 +253,44 @@ func ruleCdylib(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
 }
 
 /**
+ * R2-PORT-002 的补充（0.39.207）：同一个 crate 可能在**两处**声明——
+ * `[dependencies] tauri = { version = "=2.11.6", … }` 与
+ * `[target.'cfg(…).dependencies.tauri] version = "=2.11.6"`。
+ * 只改前者，cargo 立刻报 `failed to select a version for tauri`：
+ * 「required `=2.11.6` … previously selected `tauri v2.11.5`」（note-gen 2026-12-07 实测）。
+ *
+ * 判据：所有 `[…dependencies.tauri]` 表里的 version 行统一钉到 =2.11.5；
+ * 表头之外的行不动（主依赖行由 `ruleTauriPin` 主体处理）。
+ */
+public func fixTauriTablesVersionOf(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
+    let res = ArrayList<String>()
+    var inTauriTable = false
+    var changed: Int64 = 0
+    for (raw in lines) {
+        let t = raw.trimAscii()
+        if (t.startsWith("[")) {
+            inTauriTable = t.endsWith(".dependencies.tauri]")
+            res.add(raw)
+            continue
+        }
+        if (inTauriTable && t.startsWith("version") && t.contains("\"=") && !t.contains("\"=2.11.5\"")) {
+            res.add("${leadingIndentOf(raw)}version = \"=2.11.5\"")
+            changed += 1
+            continue
+        }
+        res.add(raw)
+    }
+    if (changed > 0) {
+        out.applied = true
+        if (out.note.size > 0) {
+            out.note += "；"
+        }
+        out.note += "目标专属 tauri 依赖表版本同步为 =2.11.5（${changed} 处）"
+    }
+    return res
+}
+
+/**
  * R2-PORT-002：tauri 版本钉 =2.11.5 + features 补 custom-protocol / protocol-asset。
  * 只认 [dependencies] 段里 `tauri = ` 开头的行；features 原样保留并合并。
  *
@@ -265,19 +303,21 @@ func ruleCdylib(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
  *      现在识别为多行形态，如实跳过并转 guide（不猜、不破坏）。
  */
 func ruleTauriPin(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
-    let depIdx = sectionIndex(lines, "[dependencies]")
+    // 先统一所有 tauri 依赖表的 version（两处声明会打架，见 fixTauriTablesVersionOf）
+    let pinned = fixTauriTablesVersionOf(lines, out)
+    let depIdx = sectionIndex(pinned, "[dependencies]")
     if (depIdx < 0) {
         out.note = "无 [dependencies] 段——跳过"
-        return lines
+        return pinned
     }
-    let end = sectionEnd(lines, depIdx)
+    let end = sectionEnd(pinned, depIdx)
     var i = depIdx + 1
     while (i < end) {
-        let t = lines[i].trimAscii()
+        let t = pinned[i].trimAscii()
         if (t.startsWith("tauri ") || t.startsWith("tauri =")) {
             if (t.contains("\"=2.11.5\"")) {
                 out.note = "tauri 已钉 =2.11.5——跳过"
-                return lines
+                return pinned
             }
             // 多行 features：本行有 `[` 但没有 `]` → 不碰（机械改会留下续行变语法错误）
             let openBr = indexOfOr(t, "[")
@@ -285,7 +325,7 @@ func ruleTauriPin(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String>
                 out.tier = T_GUIDE
                 out.note = "tauri 的 features 是多行数组——机械合并会改坏结构，留人工（模板见 after）"
                 out.after = "tauri = { version = \"=2.11.5\", features = [原有 features… , \"custom-protocol\", \"protocol-asset\"] }"
-                return lines
+                return pinned
             }
             // 拆 features
             var feats = ""
@@ -321,19 +361,19 @@ func ruleTauriPin(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String>
             }
             // 保留原行里除 version / features 之外的键（default-features、optional、target…）
             let extra = otherKeysOf(t, ["version", "features"])
-            let indent = leadingIndentOf(lines[i])
+            let indent = leadingIndentOf(pinned[i])
             var newline = "${indent}tauri = { version = \"=2.11.5\", features = [${joined}]"
             if (extra != "") {
                 newline += ", ${extra}"
             }
             newline += " }"
             out.applied = true
-            out.before = lines[i]
+            out.before = pinned[i]
             out.after = "${indent}# 版本钉 =2.11.5：patch 按精确版本替换（^2.11 会绕过 patch，见 lingqu R2-PORT-002）\n${newline}"
             out.note = "tauri 钉 =2.11.5 + features 合并 custom-protocol/protocol-asset"
             // 行模型纪律：注释与代码各占一行元素，绝不往单个元素里塞 \n
             // （否则后续规则按行扫 "tauri" 时命中的是注释行，误判成非 Tauri 工程）
-            return spliceLines(lines, i, 1, [
+            return spliceLines(pinned, i, 1, [
                 "${indent}# 版本钉 =2.11.5：patch 按精确版本替换（^2.11 会绕过 patch，见 lingqu R2-PORT-002）",
                 newline
             ])
@@ -341,7 +381,7 @@ func ruleTauriPin(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String>
         i += 1
     }
     out.note = "[dependencies] 里没有 tauri——跳过（非 Tauri 工程？）"
-    return lines
+    return pinned
 }
 
 /**
@@ -536,48 +576,132 @@ func ruleOhosTargetDeps(lines: ArrayList<String>, out: RuleOutcome): ArrayList<S
 }
 
 /**
- * R2-PORT-006：追加 [patch.crates-io] 与 [patch."harmony-contrib..."] 段
- * （fork 替换：用 git URL + rev 固定，clone 即用、可复现）。
+ * OHOS fork 替换条目（tauri 家族 + wry + tao）。
+ *
+ * **刻意不含 `tauri-utils`**（0.39.207，note-gen 实测）：fork 的 `tauri` 自己就声明
+ * `tauri-utils` 走 git（解析出 2.9.3），而 crates.io 上较新的插件（如 `tauri-plugin-autostart 2.4.0`
+ * → `tauri-plugin 2.8.0`）要求 `tauri-utils ~2.11.0`。用 `[patch]` 把它统一到 fork ⇒
+ * 插件版本需求无解（`failed to select a version for tauri-utils … versions that meet ~2.11.0 are: 2.11.0`）；
+ * 放开 patch 后两个版本并存（fork 用它自己的 2.9.3，插件用 crates.io 2.11.0），解析与编译都通。
  */
-func rulePatchSection(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
-    let existing = sectionIndex(lines, "[patch")
-    if (existing >= 0) {
-        out.note = "已有 [patch 段——跳过（已迁移或人工已配）"
-        return lines
-    }
-    let block = [
-        "# === lingqu: R2-PORT-006 ===",
-        "# ---- OHOS fork 替换（yangyongzhen/tauri feat/open-harmony）----",
-        "# 用 [patch] 而非 path 依赖：避免 links=\"Tauri\" 冲突；rev 固定保证可复现。",
-        "# wry/tao 必须一并 patch（fork 的 workspace patch 不跨工程继承）。",
-        "[patch.crates-io]",
+func tauriForkEntries(): Array<String> {
+    return [
         "tauri = { git = \"${OHOS_TAURI_URL}\", rev = \"${OHOS_TAURI_REV}\" }",
         "tauri-build = { git = \"${OHOS_TAURI_URL}\", rev = \"${OHOS_TAURI_REV}\" }",
         "tauri-macros = { git = \"${OHOS_TAURI_URL}\", rev = \"${OHOS_TAURI_REV}\" }",
         "tauri-codegen = { git = \"${OHOS_TAURI_URL}\", rev = \"${OHOS_TAURI_REV}\" }",
-        "tauri-utils = { git = \"${OHOS_TAURI_URL}\", rev = \"${OHOS_TAURI_REV}\" }",
         "tauri-runtime = { git = \"${OHOS_TAURI_URL}\", rev = \"${OHOS_TAURI_REV}\" }",
         "tauri-runtime-wry = { git = \"${OHOS_TAURI_URL}\", rev = \"${OHOS_TAURI_REV}\" }",
         "wry = { git = \"${OHOS_WRY_URL}\", rev = \"${OHOS_WRY_REV}\" }",
-        "tao = { git = \"${OHOS_TAO_URL}\", rev = \"${OHOS_TAO_REV}\" }",
-        "",
-        "# openharmony-ability main 已重构（webview 拆为独立 crate），",
-        "# wry/tauri 的 OHOS 分支仍要求 0.3.0 webview feature → patch 到 295a276",
-        "[patch.\"${OHOS_ABILITY_UPSTREAM}\"]",
-        "openharmony-ability = { git = \"${OHOS_ABILITY_URL}\", rev = \"${OHOS_ABILITY_REV}\" }",
-        "openharmony-ability-derive = { git = \"${OHOS_ABILITY_URL}\", rev = \"${OHOS_ABILITY_REV}\" }"
+        "tao = { git = \"${OHOS_TAO_URL}\", rev = \"${OHOS_TAO_REV}\" }"
     ]
-    out.applied = true
-    out.before = ""
-    out.after = joinLines(block)
-    out.note = "追加 [patch.crates-io] + ability patch（fork 替换）"
-    if (lines.size > 0 && lines[lines.size - 1].trimAscii() != "") {
-        lines.add("")
+}
+
+/** 从依赖行取 crate 名（`tauri-build = { … }` → `tauri-build`）；纯函数，可单测 */
+public func crateNameOfDepLineOf(line: String): String {
+    let t = line.trimAscii()
+    var i: Int64 = 0
+    while (i < t.size) {
+        let c = t[i]
+        if (c == 32 || c == 61) { // 空格 / '='
+            break
+        }
+        i += 1
     }
-    for (l in block) {
-        lines.add(l)
+    return t[0..i]
+}
+
+/**
+ * 段 `[from, to)` 里是否定义了某个 crate（**整名**匹配：`tauri` 不匹配 `tauri-build`）。
+ * 纯函数，可单测——它是"patch 到底换没换"的判据核心。
+ */
+public func sectionDefinesCrateOf(lines: ArrayList<String>, from: Int64, to: Int64, name: String): Bool {
+    var i = from
+    while (i < to) {
+        let t = lines[i].trimAscii()
+        if (t.startsWith(name + " ") || t.startsWith(name + "=") || t.startsWith(name + ".")) {
+            return true
+        }
+        i += 1
     }
-    return lines
+    return false
+}
+
+/**
+ * R2-PORT-006：追加/补齐 [patch.crates-io] 与 [patch."harmony-contrib..."] 段
+ * （fork 替换：用 git URL + rev 固定，clone 即用、可复现）。
+ *
+ * 0.39.207 修（note-gen 实测）：旧判据「有 `[patch` 段就跳过」只查**存在**不查**内容**——
+ * 该工程的 patch 段只换了 clipboard（path 依赖），tauri 仍是 crates.io 版 ⇒ 官方 tauri 在
+ * `cfg(target_os = "linux")` 段拉 gtk / tray-icon ⇒ `glib-sys` build script 直接失败，
+ * 交叉编译连跑三次都停在同一条。现在**逐条**核对 9 个 fork 条目与 ability 段，缺哪条补哪条。
+ */
+func rulePatchSection(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
+    var result = lines
+    let fork = tauriForkEntries()
+    let cratesIdx = sectionIndex(result, "[patch.crates-io]")
+    if (cratesIdx >= 0) {
+        let end = sectionEnd(result, cratesIdx)
+        let missing = ArrayList<String>()
+        for (e in fork) {
+            if (!sectionDefinesCrateOf(result, cratesIdx + 1, end, crateNameOfDepLineOf(e))) {
+                missing.add(e)
+            }
+        }
+        if (missing.size > 0) {
+            var block = ArrayList<String>()
+            block.add("# === lingqu: R2-PORT-006（补 OHOS fork 替换）===")
+            for (m in missing) {
+                block.add(m)
+            }
+            result = insertLines(result, cratesIdx + 1, block.toArray())
+            out.applied = true
+            out.after = joinLines(block.toArray())
+            out.note = "[patch.crates-io] 缺 ${missing.size} 条 OHOS fork 替换，已补（原有 patch 保留）"
+        } else {
+            out.note = "[patch.crates-io] 已含 tauri/wry/tao 的 OHOS fork——跳过"
+        }
+    } else {
+        var block = ArrayList<String>()
+        block.add("# === lingqu: R2-PORT-006 ===")
+        block.add("# ---- OHOS fork 替换（yangyongzhen/tauri feat/open-harmony）----")
+        block.add("# 用 [patch] 而非 path 依赖：避免 links=\"Tauri\" 冲突；rev 固定保证可复现。")
+        block.add("# wry/tao 必须一并 patch（fork 的 workspace patch 不跨工程继承）。")
+        block.add("[patch.crates-io]")
+        for (e in fork) {
+            block.add(e)
+        }
+        out.applied = true
+        out.after = joinLines(block.toArray())
+        out.note = "追加 [patch.crates-io]（fork 替换）"
+        if (result.size > 0 && result[result.size - 1].trimAscii() != "") {
+            result.add("")
+        }
+        for (l in block) {
+            result.add(l)
+        }
+    }
+
+    // ability 段是另一张表（表头带上游 URL），同样按"存在与否"补
+    let abilityHeader = "[patch.\"${OHOS_ABILITY_UPSTREAM}\"]"
+    if (sectionIndex(result, abilityHeader) < 0) {
+        var ab = ArrayList<String>()
+        ab.add("")
+        ab.add("# openharmony-ability main 已重构（webview 拆为独立 crate），")
+        ab.add("# wry/tauri 的 OHOS 分支仍要求 0.3.0 webview feature → patch 到 ${OHOS_ABILITY_REV}")
+        ab.add(abilityHeader)
+        ab.add("openharmony-ability = { git = \"${OHOS_ABILITY_URL}\", rev = \"${OHOS_ABILITY_REV}\" }")
+        ab.add("openharmony-ability-derive = { git = \"${OHOS_ABILITY_URL}\", rev = \"${OHOS_ABILITY_REV}\" }")
+        for (l in ab) {
+            result.add(l)
+        }
+        out.applied = true
+        if (out.note.size > 0) {
+            out.note += "；"
+        }
+        out.note += "补 openharmony-ability patch 段"
+    }
+    return result
 }
 
 func joinLines(block: Array<String>): String {

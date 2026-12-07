@@ -554,3 +554,65 @@ public func archiveTargetOf(raw: String): String {
     }
     return ""
 }
+
+// ===== R-1 观测（0.39.206）：飞轮三件事各自有没有落到盘上 =====
+
+/**
+ * 纯函数：非空行数（`misses.jsonl` 这类 JSONL 台账的条数）。
+ *
+ * 不用 `split().size`：末尾换行会产生一条空行，数出来永远多 1。
+ */
+public func countNonEmptyLinesOf(text: String): Int64 {
+    var n: Int64 = 0
+    for (line in text.split("\n", -1)) {
+        if (line.trimAscii().size > 0) {
+            n += 1
+        }
+    }
+    return n
+}
+
+/**
+ * 纯函数：飞轮三件事的**读数**（界面与 ui_report 共用一句话）。
+ *
+ * 为什么单列：R-1 判据是"八步全过 + 写经验 / 记未命中 / 提 PR 三件事都发生"，
+ * 而 0.39.129 只把 `notes` 一件做成可断言 ⇒ 另外两件"没发生"在界面上完全看不见。
+ */
+public func flywheelEvidenceOf(notesBytes: Int64, missLines: Int64, prFiles: Int64): String {
+    let notesPart = if (notesBytes > 0) {
+        "${notesBytes} B"
+    } else {
+        "未落档"
+    }
+    return "经验 ${notesPart}｜未命中台账 ${missLines} 条｜PR 草稿 ${prFiles} 件"
+}
+
+/**
+ * 纯函数：还缺哪几件（三件齐了返回空串）。
+ *
+ * 与 `flywheelEvidenceOf` 分开：读数要一直显示，缺口提示只在"缺东西"时出现——
+ * 两种信息抢同一行时，总是信息量大的那份该留下（§4-151 判据③）。
+ */
+public func flywheelGapTextOf(notesBytes: Int64, missLines: Int64, prFiles: Int64): String {
+    let gaps = ArrayList<String>()
+    if (notesBytes <= 0) {
+        gaps.add("经验(notes)")
+    }
+    if (missLines <= 0) {
+        gaps.add("未命中(misses)")
+    }
+    if (prFiles <= 0) {
+        gaps.add("PR 草稿(pr)")
+    }
+    if (gaps.size == 0) {
+        return ""
+    }
+    var s = ""
+    for (i in 0..gaps.size) {
+        if (i > 0) {
+            s += "、"
+        }
+        s += gaps[i]
+    }
+    return "R-1 三件未全发生：缺 ${s}"
+}

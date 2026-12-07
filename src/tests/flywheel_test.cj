@@ -371,3 +371,33 @@ public func lessonsDigestParsesRealBookText(): Unit {
     @Assert(lessonsDigestCountOf(digest), 1)
     @Assert(digest.contains("改 B"), true)
 }
+
+// ===== R-1 三件事读数（0.39.206）=====
+
+@Test
+public func testCountNonEmptyLinesOf(): Unit {
+    // 末尾换行不能多算一条（JSONL 台账按行计数的经典偏差）
+    @Assert(countNonEmptyLinesOf("{\"sig\":\"a\"}\n{\"sig\":\"b\"}\n"), 2)
+    @Assert(countNonEmptyLinesOf("{\"sig\":\"a\"}\r\n\r\n"), 1)
+    @Assert(countNonEmptyLinesOf(""), 0)
+    @Assert(countNonEmptyLinesOf("\n\n  \n"), 0)
+}
+
+@Test
+public func testFlywheelEvidenceOf(): Unit {
+    @Assert(flywheelEvidenceOf(120, 3, 2), "经验 120 B｜未命中台账 3 条｜PR 草稿 2 件")
+    // 边界：三样全空时不能写成"0 B"（那是"量过但很小"，与"没落档"是两件事）
+    @Assert(flywheelEvidenceOf(0, 0, 0), "经验 未落档｜未命中台账 0 条｜PR 草稿 0 件")
+}
+
+@Test
+public func testFlywheelGapTextOf(): Unit {
+    // 主路径：三件齐了 → 不提示
+    @Assert(flywheelGapTextOf(10, 1, 1), "")
+    // 只缺一件时点名到件
+    @Assert(flywheelGapTextOf(10, 1, 0).contains("PR 草稿(pr)"), true)
+    @Assert(flywheelGapTextOf(10, 1, 0).contains("经验"), false)
+    // 三件全缺（0.39.120 EcoPaste 现场）
+    let all = flywheelGapTextOf(0, 0, 0)
+    @Assert(all.contains("经验(notes)") && all.contains("未命中(misses)") && all.contains("PR 草稿(pr)"), true)
+}

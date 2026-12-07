@@ -1,16 +1,25 @@
 package lingqu.deps
 
 import std.collection.*
+import std.env.*
 import std.fs.*
+import std.process.*
 import stdx.encoding.json.*
 import lingqu.scanner.*
 
 /*
  * t2h:deps —— Cargo 依赖树 OHOS 兼容性扫描（P3，路线图 T3-1～T3-4）
  *
- * 数据源：`src-tauri/Cargo.lock`（有则用，整树）+ `Cargo.toml` 的 [patch.*] 段
- * （判断 fork 替换是否已落）。**不跑 cargo 子进程**——单测只测纯函数（D-009），
- * 子进程版（cargo metadata）留给真实交叉编译场景。
+ * 数据源（0.39.205 起）：**目标图** `cargo tree --target aarch64-unknown-linux-ohos`
+ * 优先——它才是"这次真的会被编译"的集合；`src-tauri/Cargo.lock`（全平台合并视图）
+ * 只作兜底，并把"用的是哪张图"写进落档 `graph{source,note,...}`。
+ *
+ * 为什么换（R-2 压测结论）：lockfile 里既有被 cfg 门控在桌面段的依赖，也有被
+ * `R2-PORT-018/020/025` 移出 OHOS 的依赖 ⇒ 预测"不可用"而真实编译永不失败
+ * （juCang 的 12 条就这么来的）。口径不改，"预测 vs 编译"没法比。
+ *
+ * 分层：解析（`parseCargoTree` / `parseCargoLock`）是纯函数进单测（D-009）；
+ * `cargoTreeGraphOf` 跑子进程，单测不碰它（不造假绿）。
  *
  * 分档三值域（路线图 P3：可用 / 需 patch / 不可用）：
  *   可用   —— 直接编译可用，或"有条件可用"（evidence 写清条件）
@@ -122,6 +131,228 @@ public func parseCargoLock(text: String): ArrayList<DepItem> {
         items.add(DepItem(curName, curVersion))
     }
     return items
+}
+
+// ===== 目标图（0.39.205）=====
+
+/** 交叉编译目标；必须与 `t2h:build` 的默认 target 一致，否则比的是两张图 */
+public let DEP_TARGET_TRIPLE = "aarch64-unknown-linux-ohos"
+
+/** 落档 `graph.source` 的两种取值 */
+public let G_TARGET_GRAPH = "target-graph"
+public let G_CARGO_LOCK = "cargo-lock"
+
+/**
+ * 解析 `cargo tree --prefix none` 的文本（纯函数，可单测）。
+ *
+ * 行形态：`tauri v2.1.1 (/path)`、`serde v1.0.0`、`foo v0.1.0 (proc-macro)`。
+ * 只认前两个非空 token，且第二个必须形如 `v<数字>`——cargo 的提示行
+ * （`warning:` / `error:` / `note:` …）与段头因此天然被排除。
+ */
+public func parseCargoTree(text: String): ArrayList<DepItem> {
+    let items = ArrayList<DepItem>()
+    for (raw in text.split("\n", -1)) {
+        let line = raw.trimAscii()
+        if (line.size == 0) {
+            continue
+        }
+        let (name, verTok) = firstTwoTokensOf(line)
+        if (name.size == 0 || !isCargoVersionToken(verTok)) {
+            continue
+        }
+        items.add(DepItem(name, verTok[1..]))
+    }
+    return items
+}
+
+/** 取一行里前两个非空空白分隔 token（没有就给空串） */
+func firstTwoTokensOf(line: String): (String, String) {
+    var a = ""
+    var b = ""
+    for (raw in line.split(" ", -1)) {
+        let t = raw.trimAscii()
+        if (t.size == 0) {
+            continue
+        }
+        if (a.size == 0) {
+            a = t
+            continue
+        }
+        if (b.size == 0) {
+            b = t
+        }
+    }
+    return (a, b)
+}
+
+/** `v1.2.3` 形态才算版本 token（`(*)` / `(proc-macro)` 一律不算） */
+func isCargoVersionToken(t: String): Bool {
+    if (t.size < 2) {
+        return false
+    }
+    let bs = t.toArray()
+    if (bs[0] != 118) { // 'v'
+        return false
+    }
+    return bs[1] >= 48 && bs[1] <= 57
+}
+
+/** `src-tauri/Cargo.toml` 优先，退回工程根；都没有给空串 */
+public func depManifestOf(projectDir: String): String {
+    let nested = projectDir + "/src-tauri/Cargo.toml"
+    if (exists(Path(nested))) {
+        return nested
+    }
+    let flat = projectDir + "/Cargo.toml"
+    if (exists(Path(flat))) {
+        return flat
+    }
+    return ""
+}
+
+/** 从 Cargo.toml 取 `[package] name`（纯函数；没有给空串） */
+public func packageNameOfManifest(text: String): String {
+    var inPkg = false
+    for (raw in text.split("\n", -1)) {
+        let t = raw.trimAscii()
+        if (t.startsWith("[")) {
+            inPkg = (t == "[package]")
+            continue
+        }
+        if (!inPkg) {
+            continue
+        }
+        if (t.startsWith("name")) {
+            return quotedValue(t)
+        }
+    }
+    return ""
+}
+
+/** 读环境变量，空值按缺省处理（与主包 envOr 同义；子包内自备一份避免跨包依赖） */
+func envOrDep(name: String, fallback: String): String {
+    match (getVariable(name)) {
+        case Some(v) =>
+            if (v.size > 0) {
+                return v
+            }
+            return fallback
+        case None => return fallback
+    }
+}
+
+/** 取路径的父目录（`/` 与 `\` 都认；无分隔符给空串） */
+func depParentDirOf(p: String): String {
+    let bs = p.toArray()
+    var i = Int64(bs.size) - 1
+    while (i >= 0) {
+        if (bs[i] == 47 || bs[i] == 92) {
+            return p[0..i]
+        }
+        i -= 1
+    }
+    return ""
+}
+
+/** 目标图结果（子进程层：不参与单测，D-009） */
+public class CargoGraphResult {
+    public var items: ArrayList<DepItem> = ArrayList<DepItem>()
+    public var code: Int64 = -1
+    public var errorText: String = ""
+    public var manifest: String = ""
+    public var rootName: String = ""
+    public init() {}
+}
+
+/**
+ * 跑 `cargo tree --target <triple> --prefix none --edges normal,build --offline`。
+ *
+ * `--edges normal,build`：dev-dependencies 不参与 release 构建，别算进来。
+ * `--offline`：树解析不能等网络（会卡分钟级），拉不到的依赖直接失败回落 lockfile。
+ * 失败只回 `errorText`，由调用方决定是否回落——**不抛给上层**（D-013：原因要能落档）。
+ */
+public func cargoTreeGraphOf(manifest: String): CargoGraphResult {
+    let g = CargoGraphResult()
+    g.manifest = manifest
+    var bin = "cargo"
+    match (getVariable("LINGQU_CARGO")) {
+        case Some(v) =>
+            if (v.size > 0) {
+                bin = v
+            }
+        case None => ()
+    }
+    let argv = [
+        "tree", "--manifest-path", manifest, "--target", DEP_TARGET_TRIPLE,
+        "--prefix", "none", "--edges", "normal,build", "--offline"
+    ]
+    try {
+        let (code, out, err) = executeWithOutput(bin, argv, workingDirectory: Path(depParentDirOf(manifest)))
+        g.code = code
+        if (code == 0) {
+            g.items = parseCargoTree(bytesTextOrEmpty(out))
+            match (readTextOrNone(manifest)) {
+                case Some(t) => g.rootName = packageNameOfManifest(t)
+                case None => ()
+            }
+        } else {
+            g.errorText = tailTextOf(bytesTextOrEmpty(err), 400)
+        }
+    } catch (e: Exception) {
+        g.errorText = "${e}"
+    }
+    return g
+}
+
+/**
+ * 把 cargo tree 的失败原因翻成一句能照做的提示（纯函数，可单测）。
+ *
+ * 最常见的一类不是"依赖解析失败"，而是**样本钉了本机没装的工具链**：
+ * `rust-toolchain.toml` 写着 `1.88.0`，而本机只有 stable ⇒ rustup 现场联网同步
+ * （`info: syncing channel updates for 1.88.0-…`），离线/受限网络下直接失败。
+ * 这时回落 lockfile 是对的（不悄悄换编译器），但必须告诉人怎么补。
+ */
+public func cargoTreeFailHintOf(errText: String): String {
+    if (errText.contains("syncing channel updates") || errText.contains("rust-toolchain")) {
+        return "样本钉的 Rust 工具链本机未安装（rustup 正在联网同步）⇒ 先 rustup toolchain install <版本>，" +
+            "或临时设 RUSTUP_TOOLCHAIN 指向已装版再跑"
+    }
+    if (errText.contains("offline") || errText.contains("failed to select a version")) {
+        return "依赖未进本机 cargo 缓存且 --offline 生效 ⇒ 先联网 cargo fetch 一次再跑"
+    }
+    return ""
+}
+
+/** UTF-8 转文本，非法字节不抛（cargo 输出里带中文路径时不至于把整条链崩掉） */
+func bytesTextOrEmpty(bytes: Array<Byte>): String {
+    try {
+        return String.fromUtf8(bytes)
+    } catch (e: Exception) {
+        return ""
+    }
+}
+
+/** 取文本尾部 n 个字符（给落档留可读的报错尾巴） */
+func tailTextOf(text: String, n: Int64): String {
+    if (text.size <= n) {
+        return text
+    }
+    return text[text.size - n..]
+}
+
+/** 目标图里含根包自己（`我的应用 v0.1.0 (…)`），不是依赖，剔掉 */
+public func dropRootOf(items: ArrayList<DepItem>, rootName: String): ArrayList<DepItem> {
+    if (rootName.size == 0) {
+        return items
+    }
+    let out = ArrayList<DepItem>()
+    for (it in items) {
+        if (it.name == rootName) {
+            continue
+        }
+        out.add(it)
+    }
+    return out
 }
 
 /**
@@ -500,24 +731,68 @@ public func depsScanJson(projectDir: String): JsonObject {
     var items = ArrayList<DepItem>()
     var patched = HashSet<String>()
 
-    // Cargo.lock：src-tauri/ 优先，退回工程根
-    let lockA = projectDir + "/src-tauri/Cargo.lock"
-    let lockB = projectDir + "/Cargo.lock"
-    var lockText: Option<String> = None
-    if (exists(Path(lockA))) {
-        lockText = readTextOrNone(lockA)
-    } else if (exists(Path(lockB))) {
-        lockText = readTextOrNone(lockB)
+    // ---- 数据源 ①：目标图（0.39.205）----
+    // 口径：`cargo tree --target aarch64-unknown-linux-ohos` 才是"这次真的会被编译"的集合。
+    // Cargo.lock 是全平台合并视图：被 cfg 门控在桌面段的、被 R2-PORT-018/020/025 移出
+    // OHOS 的依赖都还在里面 ⇒ 那些"不可用"预言永远不会被编译验证（R-2 的假 FN 面）。
+    var graph = JsonObject()
+    graph.put("target", JsonString(DEP_TARGET_TRIPLE))
+    var graphSource = G_CARGO_LOCK
+    var graphNote = ""
+    let manifest = depManifestOf(projectDir)
+    graph.put("manifest", JsonString(manifest))
+    // 对照开关：`LINGQU_DEPS_SOURCE=lock` 强制走旧口径。存在的唯一理由是
+    // **在同一份样本上把"预测面"和"编译面"对比出来**（R-2 的口径实验），
+    // 默认不设 = 目标图优先。用了哪个源一定写进 graph.source/graph.note。
+    let forcedSource = envOrDep("LINGQU_DEPS_SOURCE", "")
+    if (forcedSource == "lock") {
+        graphNote = "LINGQU_DEPS_SOURCE=lock：按旧口径（Cargo.lock 全平台视图）扫描"
+    } else if (manifest.size > 0) {
+        let g = cargoTreeGraphOf(manifest)
+        graph.put("cargoCode", JsonInt(g.code))
+        graph.put("cargoError", JsonString(g.errorText))
+        if (g.items.size > 0) {
+            items = dedupeByNameVersion(dropRootOf(g.items, g.rootName))
+            graphSource = G_TARGET_GRAPH
+            graphNote = "cargo tree --target ${DEP_TARGET_TRIPLE}：${items.size} 个包"
+        } else if (g.errorText.size > 0) {
+            let hint = cargoTreeFailHintOf(g.errorText)
+            graphNote = "cargo tree 失败，回落 Cargo.lock：${g.errorText}" +
+                (if (hint.size > 0) { "；${hint}" } else { "" })
+        } else {
+            graphNote = "cargo tree 没解出任何包，回落 Cargo.lock"
+        }
     } else {
-        outError = "未找到 Cargo.lock（找过 ${lockA} 与 ${lockB}）——目标目录不是 Rust 工程？"
+        graphNote = "没找到 Cargo.toml（找过 src-tauri/Cargo.toml 与 Cargo.toml），回落 Cargo.lock"
     }
-    if (lockText.isSome()) {
-        items = parseCargoLock(lockText.getOrThrow())
-        // 只去掉「同名同版本」的重复块；**同名不同版本要保留**——Cargo.lock 里
-        // 同一个 crate 出现多个版本是常态（如 bitflags 1.x 与 2.x 并存），
-        // 以前按名字去重会让 depsTotal 小于真实包数，直接违反 P3 出口判据 3。
-        items = dedupeByNameVersion(items)
+
+    // ---- 数据源 ②：Cargo.lock 兜底 ----
+    if (items.size == 0) {
+        // Cargo.lock：src-tauri/ 优先，退回工程根
+        let lockA = projectDir + "/src-tauri/Cargo.lock"
+        let lockB = projectDir + "/Cargo.lock"
+        var lockText: Option<String> = None
+        if (exists(Path(lockA))) {
+            lockText = readTextOrNone(lockA)
+        } else if (exists(Path(lockB))) {
+            lockText = readTextOrNone(lockB)
+        } else {
+            outError = "未找到 Cargo.lock（找过 ${lockA} 与 ${lockB}）——目标目录不是 Rust 工程？" +
+                (if (graphNote.size > 0) { "；且 ${graphNote}" } else { "" })
+        }
+        if (lockText.isSome()) {
+            items = parseCargoLock(lockText.getOrThrow())
+            // 只去掉「同名同版本」的重复块；**同名不同版本要保留**——Cargo.lock 里
+            // 同一个 crate 出现多个版本是常态（如 bitflags 1.x 与 2.x 并存），
+            // 以前按名字去重会让 depsTotal 小于真实包数，直接违反 P3 出口判据 3。
+            items = dedupeByNameVersion(items)
+            graphSource = G_CARGO_LOCK
+        }
     }
+    graph.put("source", JsonString(graphSource))
+    graph.put("note", JsonString(graphNote))
+    graph.put("packageCount", JsonInt(Int64(items.size)))
+    root.put("graph", graph)
 
     // Cargo.toml 的 [patch.*]：src-tauri/ 优先，退回工程根
     let tomlA = projectDir + "/src-tauri/Cargo.toml"

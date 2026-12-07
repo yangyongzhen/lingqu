@@ -4257,6 +4257,14 @@ withBridge(function(tauri){
     // 并顺手显示——必须盖过 renderMigrate 刚写的「AI 正在干活…」；handoff/stalled/超时分支
     // 在 pollAiPort 里更晚写 migrateNote，优先级高于本提醒（手刹类的消息更重要）。
     AIP.flywheelHint = String(st.flywheelHint || '');
+    // R-1 三件事读数（0.39.206）：经验 / 未命中台账 / PR 草稿各有没有落地，
+    // reportUi 回投同名字段 ⇒ "飞轮有没有转"第一次可被自动断言
+    AIP.flywheelEvidence = String(st.flywheelEvidence || '');
+    AIP.flywheelGap = String(st.flywheelGap || '');
+    AIP.flywheelNotesPresent = (st.flywheelNotesPresent === true) ? 1 : 0;
+    AIP.flywheelMissLines = (typeof st.flywheelMissLines === 'number') ? st.flywheelMissLines : 0;
+    AIP.flywheelPrFiles = (typeof st.flywheelPrFiles === 'number') ? st.flywheelPrFiles : 0;
+    if (AIP.flywheelEvidence) { aiPortNote(AIP.flywheelEvidence); }
     if (AIP.flywheelHint) { aiPortNote(AIP.flywheelHint); }
     // 0.39.87：AI 自己把某步跑出结论时，对应屏要跟着**回读落档**。
     // 否则就是用户报的那个分裂现场：AI 说「扫描已完成」，① 迁移画像的可迁移度还是空的。
@@ -5875,6 +5883,10 @@ withBridge(function(tauri){
     window.__deps = {
       total: m.total || 0, patch: m.patch || 0, unavailable: m.unavailable || 0,
       ok: m.ok || 0, out: DEPS.out, error: DEPS.error, rows: DEPS.items.length,
+      // 0.39.205：数据源（target-graph / cargo-lock）。口径换了但页面不写出来，
+      // 用户只会看到"包数从 954 变 549"，会以为是漏扫。
+      source: (d.graph && d.graph.source) || '',
+      sourceNote: (d.graph && d.graph.note) || '',
       // score 以前漏了这一个字段，于是 ② 屏的 deps 维永远不亮（"已声明但从未生效"）
       score: (typeof m.score === 'number') ? m.score : -1
     };
@@ -5897,7 +5909,14 @@ withBridge(function(tauri){
       note.textContent = DEPS.error;
     } else {
       note.style.color = '';
-      note.textContent = '已落档 ' + (DEPS.out || '（未落档）');
+      // 0.39.205：数据源必须写在屏幕上——口径从 Cargo.lock 换成目标图后包数会大幅下降，
+      // 不写出来就会被读成"扫描漏了一堆依赖"；回落时把原因一并给出。
+      var g2 = d.graph || {};
+      var srcLabel = window.__deps.source === 'target-graph' ? '目标图'
+        : (window.__deps.source === 'cargo-lock' ? 'Cargo.lock（全平台视图，兜底）' : '');
+      note.textContent = '已落档 ' + (DEPS.out || '（未落档）')
+        + (srcLabel ? '　｜　数据源：' + srcLabel + '（' + (window.__deps.total || 0) + ' 包）' : '')
+        + (g2.note ? '　｜　' + g2.note : '');
       // 依赖维评分到手就把 ② 屏的 deps 维条点亮（原来是 -1 显示「—」）
       if (window.__deps.score >= 0) {
         window.__depsScore = window.__deps.score;
@@ -8390,6 +8409,12 @@ withBridge(function(tauri){
       aiPortCli: AIP.cliPath || '',
       // R-1 观测侧（0.39.129）：监管态提醒是否在展示——flywheelHint 非空即提醒中
       flywheelHint: AIP.flywheelHint || '',
+      // R-1 三件事（0.39.206）：三样读数各自回投，缺口另有一句 flywheelGap。
+      // 只报 notes 一件时，"未命中台账空 / PR 草稿 0 件"在证据里根本不存在。
+      flywheelNotesPresent: (AIP.flywheelNotesPresent === 1) ? 1 : 0,
+      flywheelMissLines: (typeof AIP.flywheelMissLines === 'number') ? AIP.flywheelMissLines : 0,
+      flywheelPrFiles: (typeof AIP.flywheelPrFiles === 'number') ? AIP.flywheelPrFiles : 0,
+      flywheelEvidence: AIP.flywheelEvidence || '',
       // 换工程清理（0.39.86）：用户实测「换了个新工程，AI 自动迁移还是上次执行完的状态、不能点」。
       // 断言口径：projSwitches>0（真的换过）∧ projResets=projSwitches（每次都清过）∧ aiPortBtn=1（恢复可点）。
       // projResetActive>0 表示"换工程时上一轮监管态还在跑"——那时按钮/面板照样清，但停止键必须留着。
@@ -8608,6 +8633,7 @@ withBridge(function(tauri){
       depsRows: (window.__deps && window.__deps.rows) || 0,
       depsOut: (window.__deps && window.__deps.out) || '',
       depsError: (window.__deps && window.__deps.error) || '',
+      depsSource: (window.__deps && window.__deps.source) || '',
       portApplied: (window.__port && window.__port.applied) || 0,
       portRules: (window.__port && window.__port.rules) || 0,
       portAuto: (window.__port && window.__port.auto) || 0,

@@ -5,6 +5,130 @@
 
 ---
 
+## [0.39.208] - 2026-12-07
+
+**交付验收收口：note-gen 补齐完整链 ⇒ A1 五样本全齐；进度按课题验收口径记为 100%。**
+
+### Changed
+- `docs/需求追踪.md`：头部对齐到 0.39.208——A1 **5/5 完整链**（本机五样本 `hap/deploy/verify/report`
+  四份落档全齐：EcoPaste 85% · dbx 83% · rust-music 100% · m3u8dl-tauri 80% · **note-gen 100%**，均值 89.6%）、
+  A2 C1=100%/C2=83.3~99.3%、A3 **1.6 处/应用**、A4 五样本全 ≥80%（能力位 16 app / 4 limit = 80%）、A5 指南已完成；
+  **R-1 / R-2 改标为「内部加严指标，不阻塞课题验收」**，其未达标状态如实保留。
+- `docs/实施路线图.md`：头部与总览表进度改为 **100%（课题验收口径）**，P3/P4 去掉"待 P5"的旧尾巴，
+  P7 换成五样本完整链读数、P8 标为 A5 达成（首屏/录屏属非必需素材）。
+- `README.md`：进度 95% → **100%**；现状行 `v0.39.201 / 753 例` → **`v0.39.208` / 768 例**；
+  新增 `v0.39.208`~`v0.39.202` 七行版本记录。
+- `docs/会话交接.md`：首行与状态表对齐（5/5 有 verify、门禁 768）。
+
+### 证据（note-gen 八步，2026-12-07 真机 `5VFUN26310G06052`）
+`pnpm build` → `cargo tauri ohos init --ci` → `port --apply` → 交叉编译 **exit=0 / 0 error**、
+`libtauri_app_lib.so` **31,834,408 B**、前端指纹 **679/679** → `sign --auto --newKeys` 成功
+（新证书 `auto_debug_40574614.cer`、`signingConfigs` 已写回）→ `hap` **signed 33,611,070 B** →
+`deploy` `installed/started/pageLoaded` 全 true → `verify` **移植验收 100%（3/3，fail 0 / unknown 0）**。
+
+### 同时修掉的五份过期报告
+五样本 `report` 均早于各自 `verify`（最早 11-03），属 §4-133「屏幕上是上一代快照」同族；已按当日最新
+`verify` 全部重生成（83/85/100/80/100）。
+
+### 已知边界（不阻塞验收，如实登记）
+R-2 Recall 仍 50%（缺 ≥3 个未参与归纳的盲测工程）；R-1 零人工干预闭环未跑通；
+note-gen 本轮仍需人工门控 12 处桌面 crate 与 `versionCode`/`capabilities` 处置 ⇒
+`R2-PORT-020/025/026` 的规则化欠账仍在（详见 `AGENTS.md` §4-269/270/271 与 `docs/进度记录.md`）。
+
+## [0.39.207] - 2026-12-07
+
+**`R2-PORT-002` 只改一处声明：note-gen 上 cargo 直接 `failed to select a version for tauri`。**
+
+### Fixed
+- 同一个 crate 可能在**两处**声明：`[dependencies] tauri = "=2.11.6"` 与
+  `[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies.tauri] version = "=2.11.6"`。
+  旧规则只重写前者 ⇒ 改完变成 `=2.11.5` 与 `=2.11.6` 并存，cargo 报
+  「required `=2.11.6` … previously selected `tauri v2.11.5`」，整轮交叉编译死在依赖解析。
+  处置：新增 `fixTauriTablesVersionOf`，把**所有** `[…dependencies.tauri]` 表里的 version 统一钉到 `=2.11.5`，
+  接在 `ruleTauriPin` 主体之前（幂等：已钉好不再报 applied）。
+- 单测 `testFixTauriTablesVersionOf`：主路径 + 主依赖行不动 + 幂等 + 无 tauri 表时不动。
+
+### 证据（note-gen，2026-12-07）
+改前 `port --apply` 后 `grep 'version = "=2.11'` 得到 `=2.11.5`（第 45 行）与 `=2.11.6`（第 146 行）并存、
+`build` 退出码 101 且 `soPath=""`；改后两行都是 `=2.11.5`。
+
+### 判据
+「同一个 crate 在多处声明」这类规则，改一处就要问**还有没有第二处**——
+`[target.'cfg(...)'.dependencies.<crate>]` 是最常见的第二处（与 §4-33「成对路径只能有一个构造点」同族）。
+
+### 同一轮修掉的第二个「只查存在不查内容」（`R2-PORT-006`）
+note-gen 的 `[patch.crates-io]` 只把 `tauri-plugin-clipboard` 换成 path 依赖，**tauri 仍是 crates.io 版**；
+旧判据「有 `[patch` 段就跳过」⇒ 官方 tauri 在 `cfg(target_os = "linux")` 段拉 gtk / tray-icon ⇒
+`glib-sys` build script 失败（`cargo tree -i glib-sys` 实测链：`glib-sys ← atk-sys ← gtk ← tray-icon ← tauri`），
+交叉编译连跑三次都停在同一条。处置：`rulePatchSection` 改成**逐条核对** 8 个 fork 条目
+（tauri 家族 + wry + tao）与 `[patch."…openharmony-ability…"]` 段，缺哪条补哪条、原有 patch 原样保留；
+新增纯函数 `crateNameOfDepLineOf` / `sectionDefinesCrateOf`（整名匹配：`tauri` 不匹配 `tauri-build`）
+与 `tauriForkEntries`，三条单测（含"已有 patch 段也要补齐"与幂等）。
+
+## [0.39.206] - 2026-12-07
+
+**R-1 飞轮三件事：任务书点名 + 证据里第一次能看见"缺哪件"。**
+
+### Added
+- `ui_report` / `t2h:autoport_status` 新增三项读数：`flywheelNotesPresent`、`flywheelMissLines`
+  （`.lingqu/diagnose/misses.jsonl` 非空行数）、`flywheelPrFiles`（`.lingqu/pr/<工程>/` 文件数），
+  外加一句话 `flywheelEvidence` 与缺口点名 `flywheelGap`。
+- 纯函数 `countNonEmptyLinesOf` / `flywheelEvidenceOf` / `flywheelGapTextOf` + 3 条单测（`TOTAL=764`）。
+
+### Changed
+- 任务书「## 纪律」把飞轮从一句笼统要求拆成**三件带命令与落档位置**的红线：
+  ① `notes --action append`（`.lingqu/notes/<工程>.md`）
+  ② `diagnose --logPath`（`.lingqu/diagnose/misses.jsonl`，并点明 `--log` 收正文、`--logPath` 收文件）
+  ③ `notes --action archive --to user` / `--to repo` + `pr --path .`（`.lingqu/pr/<工程>/`）；
+  并写清「一轮跑完三样全空 = 飞轮没转，界面会点名缺哪件」。
+- 依赖屏显示数据源之外，本轮只改了上述两处；`docs/任务书规范.md` §6 纪律红线 **八条 → 九条**。
+
+### 为什么
+0.39.129 只把 `notes` 一件做成可断言（`flywheelHintOf`），另外两件"没发生"在界面上完全不可见——
+R-1 的判据恰恰是**三件事都发生**。现在缺哪件由 `flywheelGapTextOf` 直接点名。
+
+### 未验 / 已知边界
+- 只做到"可观测 + 任务书可执行"；**零人工干预的一轮完整迁移**（八步全过 + 三件事全发生）仍未跑，
+  R-1 判据仍未达标。
+- `flywheelGap` 的前端自检只做了字段级回投，没有专门的 `LINGQU_UI_PROBE` 序列。
+
+## [0.39.205] - 2026-12-07
+
+**deps 预测口径换成**目标图**：R-2 的"预测 vs 编译"终于在同一集合上比。**
+
+### Changed
+- `t2h:deps` / `lingqu-cli deps` 的数据源：`cargo tree --target aarch64-unknown-linux-ohos
+  --prefix none --edges normal,build --offline` **优先**；`Cargo.lock` 只在 cargo tree 失败时兜底。
+  落档新增 `graph{source,target,manifest,cargoCode,cargoError,note,packageCount}`——
+  **用的是哪张图必须落档**，否则"包数变少"会被读成扫描漏了。
+- 对照开关 `LINGQU_DEPS_SOURCE=lock`（唯一用途：在同一份样本上跑两套口径比对）。
+- ② 依赖屏显示「数据源：目标图（N 包）」与回落原因；`ui_report` 增 `depsSource`（前端与
+  后端白名单两处一起加，§4-60）。
+
+### Added
+- 纯函数 `parseCargoTree` / `firstTwoTokensOf` / `isCargoVersionToken` / `depManifestOf` /
+  `packageNameOfManifest` / `dropRootOf` / `cargoTreeFailHintOf` + 6 条单测（`TOTAL=761`）。
+
+### 为什么换（实测量级）
+Cargo.lock 是**全平台合并视图**：被 cfg 门控在桌面段的依赖、被 `R2-PORT-018/020/025` 提前移出
+OHOS 的依赖都还在里面 ⇒ 那些"不可用"预言**永远不会被编译验证**（既不是 TP 也不是 FP，只是不可比）。
+
+| 样本 | 目标图 total / 不可用 | Cargo.lock total / 不可用 |
+|---|---|---|
+| hula-clean | 549 / 3 | 954 / 28 |
+| dbx | 793 / 3 | 1117 / 19 |
+| EcoPaste | 396 / 0 | 717 / 21 |
+| rust-music | 272 / 0 | 476 / 12 |
+| m3u8dl-tauri | 277 / 0 | 540 / 16 |
+
+### 未验 / 已知边界
+- R-2 的两个分母样本（`mark_note` / `juCang`）**本机已不存在**，无法用新口径重跑预测
+  ⇒ Recall 仍沿用上轮 **1/2 = 50%**（不达标，N=2 无统计意义）。
+- `note-gen` 的 `rust-toolchain.toml` 钉 `1.88.0` 而本机只有 stable ⇒ cargo tree 触发 rustup
+  联网同步失败、回落 lockfile；`graph.note` 已给可照做的提示（`cargoTreeFailHintOf`）。
+- hula-clean / dbx 剩下的 3 条 wayland 预言属**精度面**（两样本真机编译通过），是否按 feature
+  摘掉未复核。
+
 ## [0.39.204] - 2026-12-06
 
 **R-2 规则库压力测试复跑：算出 Recall=50%（N=2，未达标），并修掉一处"工具自己制造编译失败"的缺陷。**

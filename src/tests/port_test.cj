@@ -128,3 +128,95 @@ public func testQuotedValueHelpersEdge(): Unit {
     @Assert(leadingIndentOf("    indented"), "    ")
     @Assert(leadingIndentOf("no-indent"), "")
 }
+
+@Test
+public func testFixTauriTablesVersionOf(): Unit {
+    // 现场（note-gen 2026-12-07）：主依赖已钉 =2.11.5，target 专属表还写 =2.11.6
+    // ⇒ cargo 报 failed to select a version for `tauri`（两处声明打架）
+    let lines = ArrayList<String>()
+    lines.add("[dependencies]")
+    lines.add("tauri = { version = \"=2.11.5\", features = [\"custom-protocol\"] }")
+    lines.add("")
+    lines.add("[target.'cfg(not(any(target_os = \"android\", target_os = \"ios\")))'.dependencies.tauri]")
+    lines.add("version = \"=2.11.6\"")
+    lines.add("features = []")
+    let o = RuleOutcome("R2-PORT-002", false, "", "", "")
+    let fixed = fixTauriTablesVersionOf(lines, o)
+    @Assert(fixed.size, 6)
+    @Assert(fixed[4], "version = \"=2.11.5\"")
+    @Assert(fixed[1].contains("\"=2.11.5\""), true)  // 主依赖行不动
+    @Assert(o.applied, true)
+    // 幂等：已钉好再跑一次不应改（否则每轮 apply 都报 applied，回滚表会漂）
+    let o2 = RuleOutcome("R2-PORT-002", false, "", "", "")
+    let again = fixTauriTablesVersionOf(fixed, o2)
+    @Assert(o2.applied, false)
+    @Assert(again[4], "version = \"=2.11.5\"")
+    // 边界：没有 tauri 依赖表时不动任何行，也不报 applied
+    let plain = ArrayList<String>()
+    plain.add("[dependencies]")
+    plain.add("serde = { version = \"1\", features = [\"derive\"] }")
+    plain.add("version = \"0.1.0\"")
+    let o3 = RuleOutcome("R2-PORT-002", false, "", "", "")
+    let kept = fixTauriTablesVersionOf(plain, o3)
+    @Assert(o3.applied, false)
+    @Assert(kept[2], "version = \"0.1.0\"")
+}
+
+// ===== R2-PORT-006 判据修正（0.39.207，note-gen 实测）=====
+
+@Test
+public func testCrateNameOfDepLineOf(): Unit {
+    @Assert(crateNameOfDepLineOf("tauri = { git = \"x\" }"), "tauri")
+    @Assert(crateNameOfDepLineOf("tauri-build={ version = \"2\" }"), "tauri-build")
+    @Assert(crateNameOfDepLineOf("  wry = \"0.56\""), "wry")
+    @Assert(crateNameOfDepLineOf(""), "")
+}
+
+@Test
+public func testSectionDefinesCrateOf(): Unit {
+    let lines = ArrayList<String>()
+    lines.add("tauri = { git = \"fork\" }")
+    lines.add("tauri-plugin-clipboard = { path = \"vendor/x\" }")
+    // 整名匹配：tauri 命中，tauri-build 不能被 tauri 那一行蒙过去
+    @Assert(sectionDefinesCrateOf(lines, 0, lines.size, "tauri"), true)
+    @Assert(sectionDefinesCrateOf(lines, 0, lines.size, "tauri-build"), false)
+    @Assert(sectionDefinesCrateOf(lines, 0, lines.size, "wry"), false)
+}
+
+@Test
+public func testPatchRuleTopsUpExistingPatchSection(): Unit {
+    // 现场（note-gen）：[patch.crates-io] 只有 clipboard path，tauri 仍是 crates.io 版。
+    // 旧判据看到 "[patch" 就跳过 ⇒ 官方 tauri 拉 gtk ⇒ glib-sys build script 失败。
+    let text = """
+    [package]
+    name = "notegen"
+    version = "0.1.0"
+
+    [lib]
+    name = "tauri_app_lib"
+    crate-type = ["staticlib", "cdylib", "rlib"]
+
+    [dependencies]
+    tauri = { version = "=2.11.5", features = ["custom-protocol", "protocol-asset"] }
+
+    [patch.crates-io]
+    tauri-plugin-clipboard = { path = "vendor/tauri-plugin-clipboard" }
+    """
+    let res = applyCargoTomlRules(text)
+    // 原有 patch 必须留着
+    @Assert(res.afterText.contains("tauri-plugin-clipboard = { path = \"vendor/tauri-plugin-clipboard\" }"), true)
+    // fork 替换要补齐（抽查三条 + ability 段）
+    @Assert(res.afterText.contains("tauri = { git = \"https://github.com/yangyongzhen/tauri\""), true)
+    @Assert(res.afterText.contains("wry = { git = \"https://github.com/tauri-apps/wry\""), true)
+    @Assert(res.afterText.contains("tao = { git = \"https://github.com/tauri-apps/tao\""), true)
+    @Assert(res.afterText.contains("openharmony-ability = { git = \"https://github.com/yangyongzhen/openharmony-ability\""), true)
+    // 幂等：再跑一次不再"补"
+    let again = applyCargoTomlRules(res.afterText)
+    var patched: Int64 = 0
+    for (o in again.outcomes) {
+        if (o.id == "R2-PORT-006" && o.applied) {
+            patched += 1
+        }
+    }
+    @Assert(patched, 0)
+}

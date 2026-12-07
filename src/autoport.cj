@@ -589,9 +589,19 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     }
 
     d += "## 纪律（说错一句就露馅）\n"
-    d += "- **每撞一次坑，先落经验再重试**：失败后第一件事是 `lingqu-cli notes --action append --path . --rule <规则号或指纹号> --body-file <文件>`（或 `diagnose`），\n"
-    d += "  然后再动代码/重跑。跑完一轮 `.lingqu/notes/<工程>.md` 里没东西 = 这轮的坑白踩了（2026-11-19 实测：\n"
-    d += "  EcoPaste 连撞 4 次坑、notes 与 diagnose 目录全空，飞轮等于没转）。\n"
+    // 0.39.206（R-1）：三件事以前只笼统写"落经验（或 diagnose）"，实测 agent 只做到一半——
+    // 写经验有、未命中台账空、PR 草稿 0 件，界面上看不出缺了哪件（R-1 判据要求"三件事全发生"）。
+    // 现在逐条点名，并各给"落档在哪、怎么证明"。
+    d += "- **飞轮三件事，每件都要落到盘上（R-1 判据）**：\n"
+    d += "  ① **写经验**（撞坑/走通非显然路径时）：`lingqu-cli notes --action append --path . " +
+        "--rule <规则号或指纹号> --body-file <UTF-8 文件>` ⇒ 落 `.lingqu/notes/<工程>.md`；\n"
+    d += "  ② **记未命中**（`diagnose` 命中 0 条时，先记再补指纹）：`lingqu-cli diagnose --path . " +
+        "--logPath <日志文件>` ⇒ 落 `.lingqu/diagnose/misses.jsonl`（一条一行）；\n"
+    d += "     **参数别混**：`--log` 收日志**正文**，`--logPath` 收日志**文件**；传错只会「命中 0 条」而不报错；\n"
+    d += "  ③ **收口贡献**（一轮结束时）：默认 `lingqu-cli notes --action archive --to user` 并入本机经验本；\n"
+    d += "     想让公共仓也受益就 `--to repo` 再 `lingqu-cli pr --path .` ⇒ 落 `.lingqu/pr/<工程>/` 草稿；\n"
+    d += "  **一轮跑完 `.lingqu/notes/`、`.lingqu/diagnose/misses.jsonl`、`.lingqu/pr/` 三样全空 = 飞轮没转**（2026-11-19 实测：EcoPaste 连撞 4 次坑、三目录全空），界面上会点名缺哪件。\n"
+    d += "- **每撞一次坑，先落经验再重试**：失败后第一件事是上面 ① 或 ②，然后再动代码/重跑。\n"
     d += "- **`build` 长时间没输出先看是不是在下载依赖**：`rustc.exe` 一个都没起、cargo CPU 近 0、\n"
     d += "  `registry/cache` 不涨 ⇒ 是 crates.io（Fastly）卡了，**不是工具挂死**。先等 2~3 分钟，\n"
     d += "  仍不动就配国内镜像（`R2-PORT-008` 生成的 `.cargo/config.toml` 已默认带 rsproxy）\n"
