@@ -771,7 +771,7 @@ public func pluginRegsTargetsOf(srcDir: String, crates: ArrayList<String>): Arra
     return seen
 }
 
-/** 026 的产出（只报第一份文件；命令层按 `pluginRegsTargetsOf` 逐份写回） */
+/** 026 的产出（注册点 + 平台分支加宽两件事都算；命令层按两个目标清单逐份写回） */
 public func pluginRegsOutcome(srcDir: String, tomlText: String): RuleOutcome {
     let crates = unavailableCratesOf(tomlText)
     var o = RuleOutcome(PLUGIN_REGS_RULE_ID, false, "", "", "")
@@ -780,17 +780,54 @@ public func pluginRegsOutcome(srcDir: String, tomlText: String): RuleOutcome {
         o.note = "Cargo.toml 里没有'仅非鸿蒙声明'的 crate——不适用"
         return o
     }
-    let targets = pluginRegsTargetsOf(srcDir, crates)
-    if (targets.size == 0) {
-        o.note = "有 ${crates.size} 个仅非鸿蒙的 crate，但 src 里没有它们的注册点——不适用"
-        return o
+    var notes = ArrayList<String>()
+    var applied = false
+
+    // ① 注册点（`.plugin(…)` / `#[cfg(mobile)]` 块）
+    let regTargets = pluginRegsTargetsOf(srcDir, crates)
+    if (regTargets.size == 0) {
+        notes.add("注册点：src 里没有这些 crate 的 .plugin(…) 注册点")
+    } else {
+        let path = regTargets[0]
+        let fix = gateUnavailablePluginRegsOf(readFixTextOf(path), crates)
+        notes.add("注册点：${path}：${fix.note}（共 ${regTargets.size} 份文件）")
+        if (fix.changed) {
+            o.before = readFixTextOf(path)
+            o.after = fix.text
+            applied = true
+        }
     }
-    let path = targets[0]
-    let fix = gateUnavailablePluginRegsOf(readFixTextOf(path), crates)
-    o.note = "${path}：${fix.note}（共 ${targets.size} 份文件含这类注册点）"
-    o.applied = fix.changed
-    o.before = if (fix.changed) { readFixTextOf(path) } else { "" }
-    o.after = if (fix.changed) { fix.text } else { "" }
+
+    // ② 平台分支加宽（0.39.209）：`not(any(android, ios))` / `any(android, ios)` 成对加 ohos
+    let usage = desktopCrateUsageFilesOf(srcDir, crates)
+    var widened: Int64 = 0
+    var blocked: Int64 = 0
+    for (p in usage) {
+        let f = widenMobileCfgPairsOf(readFixTextOf(p))
+        if (f.changed) {
+            widened += 1
+        } else if (f.note.contains("需人工")) {
+            blocked += 1
+        }
+    }
+    if (usage.size == 0) {
+        notes.add("平台分支：没有引用这些 crate 的 .rs")
+    } else {
+        notes.add("平台分支：${widened} 份可加宽" + (if (blocked > 0) { "，${blocked} 份只有桌面分支需人工" } else { "" }))
+    }
+    if (widened > 0) {
+        applied = true
+    }
+
+    var note = ""
+    for (i in 0..notes.size) {
+        if (i > 0) {
+            note += "；"
+        }
+        note += notes[i]
+    }
+    o.note = note
+    o.applied = applied
     return o
 }
 
@@ -805,4 +842,301 @@ public func reapplyPluginRegsOf(path: String, crates: ArrayList<String>): String
         return ""
     }
     return f.text
+}
+
+// ===== R2-PORT-026 扩展（0.39.209）：桌面 crate 的**平台分支**自动加宽 =====
+
+/**
+ * 纯函数：把一行 `#[cfg(any(…))]` 补成 `any(…, target_env = "ohos")`。
+ *
+ * 与 `addOhosToNotAnyOf` 分工：那个处理 `not(any(…))`（桌面分支），这个处理裸 `any(…)`
+ * （移动分支）。括号必须**配对**扫描——cfg 里常嵌套 `all(any(…), …)`。
+ */
+public func addOhosToAnyOf(line: String): String {
+    if (line.contains("target_env")) {
+        return line
+    }
+    let key = "any("
+    var idx: Int64 = -1
+    match (line.indexOf(key)) {
+        case Some(v) => idx = v
+        case None => ()
+    }
+    // 跳过 `not(any(`：那是桌面分支，交给 addOhosToNotAnyOf
+    while (idx >= 0 && idx >= 4 && line[idx - 4..idx] == "not(") {
+        let restStart = idx + Int64(key.size)
+        var next: Int64 = -1
+        match (line[restStart..].indexOf(key)) {
+            case Some(v) => next = restStart + v
+            case None => ()
+        }
+        idx = next
+    }
+    if (idx < 0) {
+        return line
+    }
+    let bs = line.toArray()
+    var depth: Int64 = 0
+    var close: Int64 = -1
+    var i = idx + Int64(key.size) - 1
+    while (i < Int64(bs.size)) {
+        if (bs[i] == 40) {
+            depth += 1
+        } else if (bs[i] == 41) {
+            depth -= 1
+            if (depth == 0) {
+                close = i
+                break
+            }
+        }
+        i += 1
+    }
+    if (close < 0) {
+        return line
+    }
+    return line[0..close] + ", target_env = \"ohos\"" + line[close..]
+}
+
+/**
+ * 纯函数（0.39.209，note-gen 实测那 12 处）：把 Rust 源码里**成对**的 android/ios 平台分支
+ * 一起加宽到 ohos：`#[cfg(not(any(… android … ios …)))]` 与 `#[cfg(any(… android … ios …))]`。
+ *
+ * 为什么必须成对：只加宽桌面分支而不加宽移动分支，OHOS 上会出现"函数整个不存在"的 E0425/E0433。
+ * 所以**没有对应移动分支时不动**，如实报"需人工"。
+ * 幂等：已含 `target_env` 的行不重复处理。
+ */
+public func widenMobileCfgPairsOf(text: String): RustFix {
+    let fix = RustFix()
+    fix.text = text
+    if (!text.contains("#[cfg(")) {
+        fix.note = "没有 #[cfg(...)]——不适用"
+        return fix
+    }
+    let lines = fixLinesOf(text)
+    var deskPending: Int64 = 0
+    var mobPending: Int64 = 0
+    var mobDone: Int64 = 0
+    var deskDone: Int64 = 0
+    for (l in lines) {
+        let t = l.trimAscii()
+        if (!t.startsWith("#[cfg(") || !t.contains("android") || !t.contains("ios")) {
+            continue
+        }
+        let isDesk = t.contains("not(any(")
+        if (t.contains("target_env")) {
+            if (isDesk) {
+                deskDone += 1
+            } else {
+                mobDone += 1
+            }
+            continue
+        }
+        if (isDesk) {
+            deskPending += 1
+        } else if (t.startsWith("#[cfg(any(")) {
+            mobPending += 1
+        }
+    }
+    if (deskPending == 0) {
+        fix.note = "没有待加宽的桌面分支（已加宽或不存在）——跳过"
+        return fix
+    }
+    if (mobPending == 0 && mobDone == 0) {
+        fix.note = "只有桌面分支、没有对应的移动分支 ⇒ 加宽后 OHOS 会缺定义，需人工处理"
+        return fix
+    }
+    let out = ArrayList<String>()
+    var desk: Int64 = 0
+    var mob: Int64 = 0
+    for (l in lines) {
+        let t = l.trimAscii()
+        if (t.startsWith("#[cfg(") && t.contains("android") && t.contains("ios") && !t.contains("target_env")) {
+            if (t.contains("not(any(")) {
+                let w = addOhosToNotAnyOf(l)
+                if (w != l) {
+                    out.add(w)
+                    desk += 1
+                    continue
+                }
+            } else if (t.startsWith("#[cfg(any(")) {
+                let w = addOhosToAnyOf(l)
+                if (w != l) {
+                    out.add(w)
+                    mob += 1
+                    continue
+                }
+            }
+        }
+        out.add(l)
+    }
+    if (desk + mob == 0) {
+        fix.note = "平台分支形状不符（未能安全改写）——需人工"
+        return fix
+    }
+    fix.changed = true
+    fix.text = joinLines(out.toArray())
+    fix.note = "平台分支加宽到 ohos：桌面分支 ${desk} 处、移动分支 ${mob} 处"
+    return fix
+}
+
+/** 收集 `srcDir` 下引用了"鸿蒙编不进来的 crate"的 .rs（`use x::` 或 `x::` 形态） */
+public func desktopCrateUsageFilesOf(srcDir: String, crates: ArrayList<String>): ArrayList<String> {
+    let hits = ArrayList<String>()
+    if (!exists(Path(srcDir)) || crates.size == 0) {
+        return hits
+    }
+    let files = ArrayList<String>()
+    collectRsInto(srcDir, files, 0)
+    for (f in files) {
+        var text = ""
+        try {
+            text = String.fromUtf8(File.readFrom(f))
+        } catch (e: Exception) {
+            continue
+        }
+        for (c in crates) {
+            if (text.contains("${crateModuleOf(c)}::")) {
+                hits.add(f)
+                break
+            }
+        }
+    }
+    return hits
+}
+
+/** 026 扩展的写回版本（按当前内容重算） */
+public func reapplyMobileCfgWidenOf(path: String): String {
+    let before = readFixTextOf(path)
+    if (before.size == 0 || path.size == 0) {
+        return ""
+    }
+    let f = widenMobileCfgPairsOf(before)
+    if (!f.changed) {
+        return ""
+    }
+    return f.text
+}
+
+// ===== R2-PORT-025 扩展（0.39.209）：capabilities 权限随插件一起门控 =====
+
+/**
+ * 纯函数：这份 capability 是否声明了 `platforms`（没有 = 对所有平台生效，含鸿蒙）。
+ *
+ * 为什么必须看它：`R2-PORT-025` 把 `tauri-plugin-dialog` 移出鸿蒙依赖后，
+ * `capabilities/default.json` 里那句 `dialog:default` 仍会要求一个"鸿蒙上根本没编译进来"的插件，
+ * tauri-build 直接失败：`Permission dialog:default not found`（note-gen 2026-12-07 实测）。
+ */
+public func capabilityHasPlatformsOf(text: String): Bool {
+    return text.contains("\"platforms\"")
+}
+
+/** 纯函数：有 platforms 且**不含** openHarmony ⇒ 这份 capability 不作用于鸿蒙（可安全承载桌面权限） */
+public func capabilityPlatformsExcludeOhosOf(text: String): Bool {
+    if (!capabilityHasPlatformsOf(text)) {
+        return false
+    }
+    return !text.contains("openHarmony")
+}
+
+/**
+ * 纯函数：从 capability JSON 里摘掉某插件前缀的权限条目（**只认单行字符串形态**）。
+ *
+ * 返回 `(新文本, 被摘下的条目)`；条目保持带引号形态，便于原样搬到桌面 capability。
+ * 摘掉后若变成"数组最后一个元素仍带逗号"，把那个逗号也去掉——JSON 不允许尾逗号。
+ */
+public func stripPluginPermsOf(text: String, plugin: String): (String, ArrayList<String>) {
+    let prefix = "\"${plugin}:"
+    let kept = ArrayList<String>()
+    let moved = ArrayList<String>()
+    for (l in text.replace("\r\n", "\n").split("\n", -1)) {
+        let t = l.trimAscii()
+        if (t.startsWith(prefix)) {
+            var entry = t
+            if (entry.endsWith(",")) {
+                entry = entry[0..Int64(entry.size) - 1]
+            }
+            if (entry.endsWith("\"")) {
+                moved.add(entry)
+                continue
+            }
+        }
+        kept.add(l)
+    }
+    if (moved.size == 0) {
+        return (text, moved)
+    }
+    // 尾逗号修正：找 `]` 行，把上一条非空行末尾的逗号去掉
+    for (i in 1..kept.size) {
+        let t = kept[i].trimAscii()
+        if (!t.startsWith("]")) {
+            continue
+        }
+        var j = i - 1
+        while (j >= 0 && kept[j].trimAscii().size == 0) {
+            j -= 1
+        }
+        if (j >= 0 && kept[j].trimAscii().endsWith(",")) {
+            // 只去掉末尾那个逗号，保留缩进（整行 trim 会把格式改得很乱）
+            let raw = kept[j]
+            let t2 = raw.trimAscii()
+            kept[j] = fixIndentTextOf(raw) + t2[0..Int64(t2.size) - 1]
+        }
+    }
+    return (joinLines(kept.toArray()), moved)
+}
+
+/**
+ * 纯函数：把权限条目追加进 capability 的 `permissions` 数组（插在 `"permissions": [` 之后）。
+ * 找不到这个键就原样返回（调用方据此判定"形状不符、别乱写"）。
+ */
+public func appendPermsToCapabilityOf(text: String, perms: ArrayList<String>): String {
+    if (perms.size == 0) {
+        return text
+    }
+    let lines = fixLinesOf(text)
+    var at: Int64 = -1
+    var indent = "    "
+    for (i in 0..lines.size) {
+        let t = lines[i].trimAscii()
+        if (t.startsWith("\"permissions\"") && t.contains("[")) {
+            at = i
+            indent = fixIndentTextOf(lines[i]) + "  "
+            break
+        }
+    }
+    if (at < 0) {
+        return text
+    }
+    let out = ArrayList<String>()
+    for (i in 0..lines.size) {
+        out.add(lines[i])
+        if (i == at) {
+            for (p in perms) {
+                out.add("${indent}${p},")
+            }
+        }
+    }
+    return joinLines(out.toArray())
+}
+
+/** 收集 `src-tauri/capabilities` 下的全部 json（目录是扁平的，不递归） */
+public func capabilityJsonFilesOf(srcTauriDir: String): ArrayList<String> {
+    let out = ArrayList<String>()
+    let dir = "${srcTauriDir}/capabilities"
+    if (!exists(Path(dir))) {
+        return out
+    }
+    var entries: Array<FileInfo> = []
+    try {
+        entries = Directory.readFrom(dir)
+    } catch (e: Exception) {
+        return out
+    }
+    for (f in entries) {
+        if (f.isDirectory() || !f.name.endsWith(".json")) {
+            continue
+        }
+        out.add("${dir}/${f.name}")
+    }
+    return out
 }

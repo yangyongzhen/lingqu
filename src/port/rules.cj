@@ -63,13 +63,13 @@ public func portRules(): ArrayList<PortRule> {
     out.add(PortRule("R2-PORT-017", "桥两侧检测（Rust call_arkts ↔ ArkTS 分发器），只报不写", true))
     out.add(PortRule("R2-PORT-018", "音频族（cpal/alsa/rodio/mic-recorder）依赖移出 OHOS ⇒ not(target_env=\"ohos\") 段", false))
     out.add(PortRule("R2-PORT-019", "not-ohos 段作用域检查：段内不许混进普通依赖（只报不写）", true))
-    out.add(PortRule("R2-PORT-020", "桌面专属依赖段（not(any(android,ios))）收窄掉 OHOS", false))
+    out.add(PortRule("R2-PORT-020", "桌面/linux 专属依赖段收窄掉 OHOS（not(any(android,ios)) 补 target_env；cfg(target_os=\"linux\") / cfg(unix) 整体包 all(…, not(ohos))）", false))
     out.add(PortRule("R2-PORT-021", "注掉 EntryAbility 里 super 之前的 getUIContext()（鸿蒙黑屏且不崩）", false))
     out.add(PortRule("R2-PORT-022", "tauri_plugin_http 只在非鸿蒙注册（鸿蒙 init 返回 EPERM ⇒ 启动 exit(1)）", false))
     out.add(PortRule("R2-PORT-023", "日志文件目标按平台分流：鸿蒙写沙箱（LogDir 不可写 ⇒ init EPERM）", false))
     out.add(PortRule("R2-PORT-024", "配置加载并入内嵌 yaml 分支（鸿蒙不支持 resource_dir）", false))
-    out.add(PortRule("R2-PORT-025", "tauri-plugin-dialog 移出 OHOS 依赖段（rfd ⇒ GTK 族，glib-sys 必炸）", false))
-    out.add(PortRule("R2-PORT-026", "门控\"仅非鸿蒙声明\"的 crate 注册点（mic-recorder / safe-area-insets / hula / barcode-scanner）", false))
+    out.add(PortRule("R2-PORT-025", "tauri-plugin-dialog 移出 OHOS 依赖段 + 同步门控 capabilities 里它的权限（否则 tauri-build 报 Permission dialog:default not found）", false))
+    out.add(PortRule("R2-PORT-026", "门控\"仅非鸿蒙声明\"的 crate：注册点 + 平台分支成对加宽到 ohos（not(any(android,ios)) 与 any(android,ios) 一起改）", false))
     out.add(PortRule("R2-PORT-027", "桌面专属能力 crate（rfd/clipboard-rs/keyring/notify-rust/global-hotkey…）提示套 ArkTS 桥模板（只报不写）", true))
     return out
 }

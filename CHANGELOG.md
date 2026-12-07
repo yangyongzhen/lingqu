@@ -5,6 +5,35 @@
 
 ---
 
+## [0.39.209] - 2026-12-07
+
+**三条规则化欠账清掉：`R2-PORT-020` 认 linux/unix 段、`R2-PORT-026` 平台分支成对加宽、`R2-PORT-025` 同步门控 capabilities。**
+
+### Added / Changed
+- **R2-PORT-020 扩展**：新增 `isLinuxOnlyTargetSectionOf` / `narrowLinuxTargetSectionOf`。
+  鸿蒙的 `target_os` 也是 `linux` ⇒ `[target.'cfg(target_os = "linux")'.dependencies]` 与
+  `cfg(unix)` 段照样命中（note-gen 的 `keyring → zbus → nix 0.29` 就是这么进图、nix 在 OHOS 上 E0308）。
+  现在把这类段整体包 `all(…, not(target_env = "ohos"))`；只认这两种形态，混合平台段留给人工。
+- **R2-PORT-026 扩展**：新增 `addOhosToAnyOf` / `widenMobileCfgPairsOf` / `desktopCrateUsageFilesOf` /
+  `reapplyMobileCfgWidenOf`。对被移出鸿蒙的桌面 crate（`font_kit`/`portable_pty`/`keyring`/`machine_uid`/`trash`），
+  把 `#[cfg(not(any(android, ios)))]` 与 `#[cfg(any(android, ios))]` **成对**加宽到 ohos；
+  只有桌面分支、没有移动分支时**不改**（否则 OHOS 缺定义），如实报"需人工"——note-gen 那 12 处原本靠手改。
+  命令层按 `desktopCrateUsageFilesOf` 逐份写回（沿用 `.lingqu/port/<工程>/modules` 备份与回滚清单）。
+- **R2-PORT-025 扩展**：新增 `capabilityHasPlatformsOf` / `capabilityPlatformsExcludeOhosOf` /
+  `stripPluginPermsOf`（含 JSON 尾逗号修正）/ `appendPermsToCapabilityOf` / `capabilityJsonFilesOf`，
+  命令层 `capabilityDialogGateOf` 把**无 `platforms`** 的 capability 里的 `dialog:*` 搬到桌面专属
+  capability；工程没有桌面专属 capability 时**不改**并报需人工（不让桌面静默丢权限）。
+
+### Fixed（本轮两次自造编译错，都属于"注释/输入形态"）
+- 新注释里写 `capabilities/*.json` 触发**块注释嵌套**（§4-211 同款）⇒ `unterminated block comment`；
+- `narrowLinuxTargetSectionOf` 对**带缩进的原始行**又判了一次 `startsWith("[target")` ⇒ 整条 020
+  误报"跳过"（note-gen 端到端用例当场红）。现改为 `trimAscii()` 后判定、写回时保留原缩进。
+
+### 证据
+`cjpm build` 零警告；`cjpm test` **TOTAL=779**（新增 11 条：020 四条含缩进回归、026 三条、025 四条）。
+`lingqu-cli port` 在最小 fixture 上实测：`[target.'cfg(target_os = "linux")'.dependencies]` →
+`[target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]`（幂等）。
+
 ## [0.39.208] - 2026-12-07
 
 **交付验收收口：note-gen 补齐完整链 ⇒ A1 五样本全齐；进度按课题验收口径记为 100%。**

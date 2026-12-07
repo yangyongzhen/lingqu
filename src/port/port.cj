@@ -1239,23 +1239,35 @@ func ruleDesktopOnlyTargetOffOhos(lines: ArrayList<String>, out: RuleOutcome): A
         if (!t.startsWith("[target") || !t.contains("dependencies")) {
             continue
         }
-        if (!t.contains("not(any(") || !t.contains("android") || !t.contains("ios")) {
-            continue
+        // 形状 A（0.39.187）：`not(any(…android…ios…))` 把 OHOS 也圈了进来 ⇒ 在 not(any(...)) 里补 target_env
+        if (t.contains("not(any(") && t.contains("android") && t.contains("ios") && !t.contains("target_env")) {
+            let fixed = addOhosToNotAnyOf(lines[i])
+            if (fixed == lines[i]) {
+                continue
+            }
+            out.applied = true
+            out.before = lines[i]
+            out.after = fixed
+            out.note = "桌面专属依赖段（not(any(android, ios))）把 OHOS 也圈了进来 → 段头补 `target_env = \"ohos\"`；" +
+                "该段里的 screenshots / autostart / single-instance / updater 在鸿蒙上不编译，" +
+                "调用点需 cfg 门控或登记平台限制（screenshots→libwayshot→nix 0.26 在 OHOS 上必炸）"
+            return spliceLines(lines, i, 1, [fixed])
         }
-        if (t.contains("target_env")) {
-            continue
+        // 形状 B（0.39.209，note-gen 实测）：linux / unix 专属段——**鸿蒙的 target_os 也是 linux**，
+        // 于是 `keyring → zbus → nix 0.29` 这类桌面后端照样进目标图。整体包一层 all(…, not(ohos))。
+        if (isLinuxOnlyTargetSectionOf(t)) {
+            let fixed = narrowLinuxTargetSectionOf(lines[i])
+            if (fixed == lines[i]) {
+                continue
+            }
+            out.applied = true
+            out.before = lines[i]
+            out.after = fixed
+            out.note = "linux/unix 专属依赖段在鸿蒙上同样命中（target_os 也是 linux）→ 段头包 " +
+                "`all(…, not(target_env = \"ohos\"))`；该段里的 keyring/secret-service 会经 zbus 拉进 nix，" +
+                "而 nix 在 OHOS 上编不过（note-gen 实测：nix 0.29 E0308）"
+            return spliceLines(lines, i, 1, [fixed])
         }
-        let fixed = addOhosToNotAnyOf(lines[i])
-        if (fixed == lines[i]) {
-            continue
-        }
-        out.applied = true
-        out.before = lines[i]
-        out.after = fixed
-        out.note = "桌面专属依赖段（not(any(android, ios))）把 OHOS 也圈了进来 → 段头补 `target_env = \"ohos\"`；" +
-            "该段里的 screenshots / autostart / single-instance / updater 在鸿蒙上不编译，" +
-            "调用点需 cfg 门控或登记平台限制（screenshots→libwayshot→nix 0.26 在 OHOS 上必炸）"
-        return spliceLines(lines, i, 1, [fixed])
     }
     out.note = "没有需要收窄的桌面专属依赖段——跳过"
     return lines
@@ -1305,6 +1317,91 @@ public func addOhosToNotAnyOf(line: String): String {
         "\"ohos\""
     }
     return head + ", target_env = " + lit + line[close..]
+}
+
+/**
+ * 纯函数：段头是否是「linux / unix 专属依赖段」（0.39.209，note-gen 实测的那一族）。
+ *
+ * 为什么必须单独认：鸿蒙的 **`target_os` 也是 `linux`**，所以
+ * `[target.'cfg(target_os = "linux")'.dependencies]` 在鸿蒙上**照样命中**——
+ * note-gen 就是这么把 `keyring → zbus → nix 0.29` 拉进目标图的（nix 在 OHOS 上编不过）。
+ *
+ * 判据刻意收窄：只认 `target_os = "linux"` 与 `cfg(unix)` 两种写法，且**段头里出现
+ * android/ios/windows/macos 一律不碰**（那些段自有别的分支）；已含 `target_env` 的视为处理过。
+ */
+public func isLinuxOnlyTargetSectionOf(header: String): Bool {
+    // 必须容忍缩进：调用方可能传原始行（带空格），也可能传 trim 过的段头
+    let h = header.trimAscii().replace("\\\"", "\"")
+    if (!h.startsWith("[target") || !h.contains("dependencies")) {
+        return false
+    }
+    if (h.contains("target_env")) {
+        return false
+    }
+    if (!h.contains("cfg(")) {
+        return false
+    }
+    if (h.contains("android") || h.contains("ios") || h.contains("windows") || h.contains("macos")) {
+        return false
+    }
+    if (h.contains("target_os = \"linux\"")) {
+        return true
+    }
+    // `cfg(unix)` 单独一节（`not(unix)` 在鸿蒙上本来就不成立，不必动）
+    if (h.contains("cfg(unix)")) {
+        return true
+    }
+    return false
+}
+
+/**
+ * 纯函数：把 linux / unix 专属依赖段整体包一层 `all(<原条件>, not(target_env = "ohos"))`。
+ *
+ * 不直接把 `not(target_env = "ohos")` 塞进 `any(...)` 里——那语义是错的
+ * （`any(linux, not(ohos))` 在鸿蒙上因 linux=true 照样成立）。
+ * 引号风格跟段头一致（转义形态见 `addOhosToNotAnyOf` 的注释）。
+ */
+public func narrowLinuxTargetSectionOf(header: String): String {
+    let core = header.trimAscii()
+    if (!isLinuxOnlyTargetSectionOf(core)) {
+        return header
+    }
+    let indent = leadingIndentOf(header)
+    let key = "cfg("
+    var start: Int64 = -1
+    match (core.indexOf(key)) {
+        case Some(v) => start = v
+        case None => ()
+    }
+    if (start < 0) {
+        return header
+    }
+    let bs = core.toArray()
+    var depth: Int64 = 0
+    var close: Int64 = -1
+    var i = start + Int64(key.size) - 1
+    while (i < Int64(bs.size)) {
+        if (bs[i] == 40) {
+            depth += 1
+        } else if (bs[i] == 41) {
+            depth -= 1
+            if (depth == 0) {
+                close = i
+                break
+            }
+        }
+        i += 1
+    }
+    if (close < 0) {
+        return header
+    }
+    let expr = core[start + Int64(key.size)..close]
+    let lit = if (core.contains("\\\"")) {
+        "\\\"ohos\\\""
+    } else {
+        "\"ohos\""
+    }
+    return indent + core[0..start] + key + "all(" + expr + ", not(target_env = " + lit + "))" + core[close..]
 }
 
 // ===== 规则执行器（T4-1 的"跑"半边）=====/** 对 Cargo.toml 文本按序执行六条规则；幂等——改过的文件再跑 applied 全 false */

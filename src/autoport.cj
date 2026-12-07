@@ -778,7 +778,13 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "target_os = \\\"ios\\\")))\".dependencies]`、`cfg(target_os = \"linux\")` **三种常见写法全都命中鸿蒙** ——"
     d += "GTK（对话框）、ALSA（录音/放音）、Wayland（截屏）、autostart/updater 会被一起拉进来。"
     d += "**一次性按族排除**（目标段 + `#[cfg(all(desktop, not(target_env = \"ohos\")))]`），"
-    d += "别一个 crate 一个 crate 地修（那样每轮只前进一关）。\n\n"
+    d += "别一个 crate 一个 crate 地修（那样每轮只前进一关）。\n"
+    d += "- **其中机械部分规则已经会做，先跑 `lingqu-cli port --path . --apply` 再手改**："
+    d += "`R2-PORT-020` 收窄 `not(any(android,ios))` 与 `cfg(target_os=\"linux\")` / `cfg(unix)` 段头；"
+    d += "`R2-PORT-025` 把 dialog 移出鸿蒙并**同步门控 `capabilities` 里它的权限**"
+    d += "（不同步会报 `Permission dialog:default not found`）；"
+    d += "`R2-PORT-026` 门控注册点，并把桌面 crate 的 `not(any(android,ios))` 与 `any(android,ios)` **成对**加宽到 ohos。"
+    d += "规则报「需人工」的才动手（例：只有桌面分支没有移动分支、或工程没有桌面专属 capability）。\n\n"
 
     // 0.39.165（用户当场质问，2026-12-01）：闸门报「.so 里没有内嵌前端资源」，而
     // 「pnpm build → touch tauri.conf.json → 重编」这条顺序**只写在 AGENTS §4-195**（我们自己的

@@ -220,3 +220,74 @@ public func testPatchRuleTopsUpExistingPatchSection(): Unit {
     }
     @Assert(patched, 0)
 }
+
+// ===== R2-PORT-020 扩展：linux / unix 专属段收窄（0.39.209，note-gen 实测）=====
+
+@Test
+public func testIsLinuxOnlyTargetSectionOf(): Unit {
+    // 主路径：linux 段 / unix 段都要认（鸿蒙 target_os 也是 linux）
+    @Assert(isLinuxOnlyTargetSectionOf("[target.'cfg(target_os = \"linux\")'.dependencies]"), true)
+    @Assert(isLinuxOnlyTargetSectionOf("[target.'cfg(unix)'.dependencies]"), true)
+    // 转义引号形态（TOML 里用双引号包 cfg 时）
+    @Assert(isLinuxOnlyTargetSectionOf("[target.\"cfg(target_os = \\\"linux\\\")\".dependencies]"), true)
+    // 已处理过 / 就是 ohos 段 / 其它平台段 / 非 target 段：一律不碰
+    @Assert(isLinuxOnlyTargetSectionOf("[target.'cfg(all(target_os = \"linux\", not(target_env = \"ohos\")))'.dependencies]"), false)
+    @Assert(isLinuxOnlyTargetSectionOf("[target.'cfg(target_env = \"ohos\")'.dependencies]"), false)
+    @Assert(isLinuxOnlyTargetSectionOf("[target.'cfg(target_os = \"windows\")'.dependencies]"), false)
+    @Assert(isLinuxOnlyTargetSectionOf("[dependencies]"), false)
+    @Assert(isLinuxOnlyTargetSectionOf(""), false)
+    // 混合平台（linux + macos）不算「linux 专属」——留给人工，别乱包
+    @Assert(isLinuxOnlyTargetSectionOf("[target.'cfg(any(target_os = \"linux\", target_os = \"macos\"))'.dependencies]"), false)
+}
+
+@Test
+public func testNarrowLinuxTargetSectionOf(): Unit {
+    @Assert(narrowLinuxTargetSectionOf("[target.'cfg(target_os = \"linux\")'.dependencies]"),
+        "[target.'cfg(all(target_os = \"linux\", not(target_env = \"ohos\")))'.dependencies]")
+    @Assert(narrowLinuxTargetSectionOf("[target.'cfg(unix)'.dependencies]"),
+        "[target.'cfg(all(unix, not(target_env = \"ohos\")))'.dependencies]")
+    // 转义形态必须产出转义形态（否则 TOML 串会提前截断）
+    @Assert(narrowLinuxTargetSectionOf("[target.\"cfg(target_os = \\\"linux\\\")\".dependencies]"),
+        "[target.\"cfg(all(target_os = \\\"linux\\\", not(target_env = \\\"ohos\\\")))\".dependencies]")
+    // 幂等：包过一次就不该再包
+    let once = narrowLinuxTargetSectionOf("[target.'cfg(target_os = \"linux\")'.dependencies]")
+    @Assert(narrowLinuxTargetSectionOf(once), once)
+    // 非 linux 段原样返回
+    @Assert(narrowLinuxTargetSectionOf("[target.'cfg(target_os = \"windows\")'.dependencies]"),
+        "[target.'cfg(target_os = \"windows\")'.dependencies]")
+}
+
+@Test
+public func testApplyRulesNarrowsLinuxSection(): Unit {
+    // 端到端（文本级）：linux 专属段被收窄，且其它段不动
+    let text = """
+    [package]
+    name = "demo"
+    version = "0.1.0"
+
+    [dependencies]
+    serde = "1"
+
+    [target.'cfg(target_os = "linux")'.dependencies]
+    keyring = { version = "3", features = ["async-secret-service"] }
+    """
+    let res = applyCargoTomlRules(text)
+    @Assert(res.afterText.contains("[target.'cfg(all(target_os = \"linux\", not(target_env = \"ohos\")))'.dependencies]"), true)
+    @Assert(res.afterText.contains("keyring = { version = \"3\""), true)
+    // 幂等：再跑一次不应再改段头
+    let again = applyCargoTomlRules(res.afterText)
+    @Assert(again.afterText.contains("cfg(all(target_os = \"linux\", not(target_env = \"ohos\")))"), true)
+    @Assert(again.afterText.contains("all(all("), false)
+}
+
+@Test
+public func testNarrowLinuxTargetSectionOfIndented(): Unit {
+    // 真实 .toml 里段头常带缩进；曾因在收窄函数里对**原始行**再判一次 startsWith("[target")
+    // 而直接返回原样 ⇒ 整条 020 规则误报"跳过"（note-gen 端到端用例就是这么红的）
+    @Assert(narrowLinuxTargetSectionOf("    [target.'cfg(target_os = \"linux\")'.dependencies]"),
+        "    [target.'cfg(all(target_os = \"linux\", not(target_env = \"ohos\")))'.dependencies]")
+    @Assert(isLinuxOnlyTargetSectionOf("    [target.'cfg(unix)'.dependencies]"), true)
+    // 幂等：缩进形态第二次也不该再包
+    let once = narrowLinuxTargetSectionOf("    [target.'cfg(target_os = \"linux\")'.dependencies]")
+    @Assert(narrowLinuxTargetSectionOf(once), once)
+}

@@ -1896,6 +1896,13 @@ public class PortCommand <: CommandHandler {
                                 wroteAny = true
                             }
                         }
+                        // 0.39.209：桌面 crate 的**平台分支**成对加宽（note-gen 那 12 处原本靠手改）
+                        for (p in desktopCrateUsageFilesOf("${srcTauriDir}/src", crates)) {
+                            if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p,
+                                reapplyMobileCfgWidenOf(p))) {
+                                wroteAny = true
+                            }
+                        }
                     }
                     if (o.id == "R2-PORT-014" && o.applied) {
                         let jsPath = "${frontend}/lingqu-dialog.js"
@@ -1923,6 +1930,21 @@ public class PortCommand <: CommandHandler {
                             newText = o.after + old
                         }
                         File.writeTo(p, newText.toArray())
+                        wroteAny = true
+                    }
+                }
+                // R2-PORT-025 扩展（0.39.209）：dialog 已移出鸿蒙依赖，但 capabilities 仍可能申请它的权限
+                // ⇒ tauri-build 报 `Permission dialog:default not found`。把无 platforms 的 capability 里的
+                // dialog:* 条目搬到桌面专属 capability（含备份与回滚清单）。
+                if (unavailableCratesOf(result.afterText).contains("tauri-plugin-dialog")) {
+                    let capNote = capabilityDialogGateOf(srcTauriDir, backupPath)
+                    if (capNote.size > 0) {
+                        for (o in result.outcomes) {
+                            if (o.id == "R2-PORT-025") {
+                                o.note = if (o.note.size > 0) { o.note + "；" + capNote } else { capNote }
+                                o.applied = true
+                            }
+                        }
                         wroteAny = true
                     }
                 }
@@ -2034,8 +2056,75 @@ func writeDiscoveredRsRuleOf(srcDir: String, backupPath: String, filePath: Strin
     return true
 }
 
-public func backupFile(src: String, dst: String): Unit {
-    if (exists(Path(src)) && !exists(Path(dst))) {
+/**
+ * R2-PORT-025 扩展（0.39.209）：capabilities 权限随插件一起门控。
+ *
+ * 现场（note-gen 2026-12-07）：`R2-PORT-025` 已把 `tauri-plugin-dialog` 移出鸿蒙依赖，
+ * 但 `capabilities/default.json`（**没有 `platforms`**，对所有平台生效）仍写着 `"dialog:default"`
+ * ⇒ tauri-build 失败 `Permission dialog:default not found`（源码全绿，只有鸿蒙目标编不过）。
+ *
+ * 判据与处置：**桌面专属 capability** = 有 `platforms` 且不含 `openHarmony`。
+ * 有它就把 dialog 条目搬过去（桌面行为不变、鸿蒙不再申请）；没有就**不改**——
+ * 宁可报"需人工"，也不让桌面悄悄丢掉 dialog 权限（那是静默改行为）。
+ */
+func capabilityDialogGateOf(srcTauriDir: String, backupPath: String): String {
+    let files = capabilityJsonFilesOf(srcTauriDir)
+    if (files.size == 0) {
+        return ""
+    }
+    var deskFile = ""
+    for (p in files) {
+        if (capabilityPlatformsExcludeOhosOf(readTextOrEmpty(p))) {
+            deskFile = p
+            break
+        }
+    }
+    let movedAll = ArrayList<String>()
+    var noDesk: Int64 = 0
+    for (p in files) {
+        let t = readTextOrEmpty(p)
+        if (capabilityHasPlatformsOf(t)) {
+            continue
+        }
+        let (stripped, moved) = stripPluginPermsOf(t, "dialog")
+        if (moved.size == 0) {
+            continue
+        }
+        if (deskFile.size == 0) {
+            noDesk += 1
+            continue
+        }
+        if (writeDiscoveredRsRuleOf(srcTauriDir, backupPath, p, stripped)) {
+            for (m in moved) {
+                if (!movedAll.contains(m)) {
+                    movedAll.add(m)
+                }
+            }
+        }
+    }
+    var notes = ArrayList<String>()
+    if (movedAll.size > 0) {
+        let before = readTextOrEmpty(deskFile)
+        let after = appendPermsToCapabilityOf(before, movedAll)
+        if (after != before && writeDiscoveredRsRuleOf(srcTauriDir, backupPath, deskFile, after)) {
+            notes.add("capabilities：dialog 权限 ${movedAll.size} 条移到桌面专属 capability（${deskFile}）")
+        }
+    }
+    if (noDesk > 0) {
+        notes.add("capabilities：${noDesk} 份文件申请了 dialog 权限，但工程没有桌面专属 capability ⇒ " +
+            "未改动，需人工把这 ${noDesk} 份里的 dialog:* 迁到带 platforms 的文件（否则鸿蒙目标编译会报 Permission … not found）")
+    }
+    var note = ""
+    for (i in 0..notes.size) {
+        if (i > 0) {
+            note += "；"
+        }
+        note += notes[i]
+    }
+    return note
+}
+
+public func backupFile(src: String, dst: String): Unit {    if (exists(Path(src)) && !exists(Path(dst))) {
         File.writeTo(dst, File.readFrom(src))
     }
 }

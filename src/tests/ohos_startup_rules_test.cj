@@ -236,3 +236,132 @@ public func testGateUnavailableNoCratesSkipped(): Unit {
     @Expect(!fix.changed)
     @Expect(fix.note.contains("不适用"))
 }
+
+// ===== R2-PORT-026 扩展：平台分支成对加宽（0.39.209）=====
+
+@Test
+public func testAddOhosToAnyOf(): Unit {
+    // 移动分支：裸 any(...) 里补 target_env
+    @Assert(addOhosToAnyOf("    #[cfg(any(target_os = \"android\", target_os = \"ios\"))]"),
+        "    #[cfg(any(target_os = \"android\", target_os = \"ios\", target_env = \"ohos\"))]")
+    // 幂等
+    let once = addOhosToAnyOf("    #[cfg(any(target_os = \"android\", target_os = \"ios\"))]")
+    @Assert(addOhosToAnyOf(once), once)
+    // not(any(...)) 交给 addOhosToNotAnyOf，这里必须原样返回（否则会插错位置）
+    let desk = "    #[cfg(not(any(target_os = \"android\", target_os = \"ios\")))]"
+    @Assert(addOhosToAnyOf(desk), desk)
+}
+
+@Test
+public func testWidenMobileCfgPairsOf(): Unit {
+    // 主路径：成对的分支一起加宽（只加宽一半会让 OHOS 缺定义）
+    let src = """
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn device_id() -> String { machine_uid::get().unwrap_or_default() }
+
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    fn device_id() -> String { get_or_create_device_id() }
+    """
+    let fix = widenMobileCfgPairsOf(src)
+    @Assert(fix.changed, true)
+    @Assert(fix.text.contains("#[cfg(not(any(target_os = \"android\", target_os = \"ios\", target_env = \"ohos\")))]"), true)
+    @Assert(fix.text.contains("#[cfg(any(target_os = \"android\", target_os = \"ios\", target_env = \"ohos\"))]"), true)
+    // 幂等
+    let again = widenMobileCfgPairsOf(fix.text)
+    @Assert(again.changed, false)
+}
+
+@Test
+public func testWidenMobileCfgPairsNeedsHuman(): Unit {
+    // 只有桌面分支、没有移动分支 ⇒ 不改成"缺定义"的形态，如实报需人工
+    let src = """
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn only_desktop() { trash::delete("x"); }
+    """
+    let fix = widenMobileCfgPairsOf(src)
+    @Assert(fix.changed, false)
+    @Assert(fix.note.contains("需人工"), true)
+    // 没有 cfg：不适用
+    let plain = widenMobileCfgPairsOf("fn f() {}")
+    @Assert(plain.changed, false)
+}
+
+// ===== R2-PORT-025 扩展：capabilities 权限随插件门控（0.39.209）=====
+
+@Test
+public func testCapabilityPlatformsJudgement(): Unit {
+    @Assert(capabilityHasPlatformsOf("{\"platforms\": [\"macOS\"]}"), true)
+    @Assert(capabilityHasPlatformsOf("{\"permissions\": [\"dialog:default\"]}"), false)
+    // 有 platforms 且不含 openHarmony ⇒ 不作用于鸿蒙，可承载桌面权限
+    @Assert(capabilityPlatformsExcludeOhosOf("{\"platforms\": [\"macOS\", \"windows\", \"linux\"]}"), true)
+    @Assert(capabilityPlatformsExcludeOhosOf("{\"platforms\": [\"openHarmony\"]}"), false)
+    // 没 platforms = 对所有平台生效（含鸿蒙）⇒ 不能承载
+    @Assert(capabilityPlatformsExcludeOhosOf("{\"permissions\": []}"), false)
+}
+
+@Test
+public func testStripPluginPermsOf(): Unit {
+    let cap = """
+    {
+      "identifier": "default",
+      "permissions": [
+        "store:default",
+        "dialog:default",
+        "notification:default"
+      ]
+    }
+    """
+    let (stripped, moved) = stripPluginPermsOf(cap, "dialog")
+    @Assert(moved.size, 1)
+    @Assert(moved[0], "\"dialog:default\"")
+    @Assert(stripped.contains("dialog:default"), false)
+    @Assert(stripped.contains("store:default"), true)
+    @Assert(stripped.contains("notification:default"), true)
+    // 没有该插件条目时原样返回（幂等）
+    let (same, none) = stripPluginPermsOf(stripped, "dialog")
+    @Assert(none.size, 0)
+    @Assert(same, stripped)
+}
+
+@Test
+public func testStripPluginPermsRemovesTrailingComma(): Unit {
+    // 摘掉最后一个元素后不能留下尾逗号（JSON 不允许），否则桌面侧直接解析失败
+    let cap = """
+    {
+      "permissions": [
+        "store:default",
+        "dialog:default"
+      ]
+    }
+    """
+    let (stripped, moved) = stripPluginPermsOf(cap, "dialog")
+    @Assert(moved.size, 1)
+    @Assert(stripped.contains("\"store:default\",\n"), false)
+    @Assert(stripped.contains("\"store:default\"\n"), true)
+}
+
+@Test
+public func testAppendPermsToCapabilityOf(): Unit {
+    let desk = """
+    {
+      "identifier": "desk",
+      "platforms": ["macOS", "windows", "linux"],
+      "permissions": [
+        "global-shortcut:default"
+      ]
+    }
+    """
+    let perms = ArrayList<String>()
+    perms.add("\"dialog:default\"")
+    let out = appendPermsToCapabilityOf(desk, perms)
+    @Assert(out.contains("\"dialog:default\","), true)
+    // 追加位置在 permissions 数组内、原条目仍在
+    @Assert(out.contains("\"global-shortcut:default\""), true)
+    let pi = out.indexOf("permissions")
+    let di = out.indexOf("dialog:default")
+    let gi = out.indexOf("global-shortcut:default")
+    @Assert(pi.isSome() && di.isSome() && gi.isSome(), true)
+    @Assert(di.getOrThrow() > pi.getOrThrow(), true)
+    // 找不到 permissions 键 ⇒ 原样返回（调用方据此判定形状不符）
+    @Assert(appendPermsToCapabilityOf("{\"identifier\": \"x\"}", perms), "{\"identifier\": \"x\"}")
+}
