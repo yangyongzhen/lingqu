@@ -1013,7 +1013,7 @@ func ruleAudioFamilyOffOhos(lines: ArrayList<String>, out: RuleOutcome): ArrayLi
     for (i in 0..lines.size) {
         let t = lines[i].trimAscii()
         if (t.startsWith("[")) {
-            inNotOhos = t.contains("not(target_env") && t.contains("ohos") && t.contains("dependencies")
+            inNotOhos = sectionExcludesOhosOf(t)
         }
         var hit = false
         if (!inNotOhos && !t.startsWith("#")) {
@@ -1036,10 +1036,11 @@ func ruleAudioFamilyOffOhos(lines: ArrayList<String>, out: RuleOutcome): ArrayLi
     }
     out.applied = true
     out.before = joinLines(moved.toArray())
-    // 已有 not-ohos 段：插到段标题之后
+    // 已有 not-ohos 段：插到段标题之后（**必须是覆盖所有桌面的段**——插进 linux-only 段会让
+    // Windows/macOS 桌面丢掉这些插件，0.39.211 note-gen 实测）
     for (i in 0..kept.size) {
         let t = kept[i].trimAscii()
-        if (t.startsWith("[target") && t.contains("not(target_env") && t.contains("ohos") && t.contains("dependencies")) {
+        if (sectionCoversAllDesktopsOf(t)) {
             var block = ArrayList<String>()
             block.add(kept[i])
             for (m in moved) {
@@ -1071,6 +1072,50 @@ func ruleAudioFamilyOffOhos(lines: ArrayList<String>, out: RuleOutcome): ArrayLi
 }
 
 /**
+ * 纯函数：这个依赖段是否**已经排除鸿蒙**（0.39.211）。
+ *
+ * 两种合法写法都要认：`cfg(not(target_env = "ohos"))` 与
+ * `cfg(not(any(…, target_env = "ohos")))`。旧实现只认前者 ⇒ 025 在第二趟
+ * `port --apply` 时会把已经搬进 `not(any(…ohos…))` 段的插件当成"还在通用段"再搬一次
+ * （`idempotent=false`，note-gen 干净源实测）。
+ */
+public func sectionExcludesOhosOf(header: String): Bool {
+    let h = header.replace("\\\"", "\"")
+    if (!h.startsWith("[target") || !h.contains("dependencies")) {
+        return false
+    }
+    return h.contains("not(target_env = \"ohos\")") || (h.contains("not(any(") && h.contains("ohos"))
+}
+
+/**
+ * 纯函数：这个依赖段是否"覆盖除鸿蒙外的所有桌面"（0.39.211，note-gen 实测）。
+ *
+ * 为什么必须判：025 把 dialog / single-instance 移出鸿蒙时，如果插进
+ * `[target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]`，
+ * **Windows / macOS 桌面上这两个插件就不存在了**——那等于把桌面功能改坏（比编译不过更糟，
+ * 因为它是静默的）。
+ *
+ * 只接受两种形态：`cfg(not(target_env = "ohos"))` 或 `cfg(not(any(…android…ios…ohos…)))`；
+ * 段头里带单一平台（`target_os = "linux" / "windows" / "macos"`）的一律不算。
+ */
+public func sectionCoversAllDesktopsOf(header: String): Bool {
+    let h = header.replace("\\\"", "\"")
+    if (!h.startsWith("[target") || !h.contains("dependencies")) {
+        return false
+    }
+    let excludesOhos = h.contains("not(target_env = \"ohos\")") ||
+        (h.contains("not(any(") && h.contains("ohos"))
+    if (!excludesOhos) {
+        return false
+    }
+    if (h.contains("target_os = \"linux\"") || h.contains("target_os = \"windows\"") ||
+        h.contains("target_os = \"macos\"")) {
+        return false
+    }
+    return true
+}
+
+/**
  * R2-PORT-025（2026-12-06 干净 HuLa 端到端实测）：`tauri-plugin-dialog` 移出 OHOS。
  *
  * 现场：干净工程跑完 `port --apply` 后交叉编译仍炸在
@@ -1082,16 +1127,22 @@ func ruleAudioFamilyOffOhos(lines: ArrayList<String>, out: RuleOutcome): ArrayLi
  * 处置：把 `tauri-plugin-dialog` 挪进 `[target.'cfg(not(target_env = "ohos"))'.dependencies]`；
  * 注册侧的 cfg 门控由 R2-PORT-022 一并做（同一条插件链里）。
  * 幂等：已在该段里的行不再挪动。
+ *
+ * 0.39.211 扩展：清单加上 **`tauri-plugin-single-instance`**。现场（note-gen 干净源）：
+ * `deep-link` 插件本身已声明在 not-ohos 段里，但通用段里的
+ * `tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }` 会**把 deep-link 特性
+ * 再拉回目标图** ⇒ `tauri-plugin-deep-link` 编不过：`E0609: no field appimage on type tauri::Env`
+ * （fork 的 `Env` 没有该字段）。单实例在鸿蒙上没有意义（系统本来就单实例）⇒ 随族移出。
  */
 func ruleDialogOffOhos(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
-    let names = ["tauri-plugin-dialog"]
+    let names = ["tauri-plugin-dialog", "tauri-plugin-single-instance"]
     var moved = ArrayList<String>()
     var kept = ArrayList<String>()
     var inNotOhos = false
     for (i in 0..lines.size) {
         let t = lines[i].trimAscii()
         if (t.startsWith("[")) {
-            inNotOhos = t.contains("not(target_env") && t.contains("ohos") && t.contains("dependencies")
+            inNotOhos = sectionExcludesOhosOf(t)
         }
         var hit = false
         if (!inNotOhos && !t.startsWith("#")) {
@@ -1114,9 +1165,10 @@ func ruleDialogOffOhos(lines: ArrayList<String>, out: RuleOutcome): ArrayList<St
     }
     out.applied = true
     out.before = joinLines(moved.toArray())
+    // 只插进"除鸿蒙外所有平台"的段；linux-only 段会让 Windows/macOS 桌面丢插件（0.39.211 note-gen 实测）
     for (i in 0..kept.size) {
         let t = kept[i].trimAscii()
-        if (t.startsWith("[target") && t.contains("not(target_env") && t.contains("ohos") && t.contains("dependencies")) {
+        if (sectionCoversAllDesktopsOf(t)) {
             var block = ArrayList<String>()
             block.add(kept[i])
             for (m in moved) {
@@ -1423,6 +1475,163 @@ public func narrowLinuxTargetSectionOf(header: String): String {
 }
 
 // ===== 规则执行器（T4-1 的"跑"半边）=====/** 对 Cargo.toml 文本按序执行六条规则；幂等——改过的文件再跑 applied 全 false */
+// ===== R2-PORT-028（0.39.211）：reqwest 的 TLS 后端族 =====
+
+/**
+ * 纯函数：把依赖行里的 reqwest 特性 `"default-tls"` 换成 `"rustls-tls"`。
+ *
+ * `default-tls` = `native-tls`，交叉编译（目标平台没有 OpenSSL 开发包）时必报
+ * `Could not find directory of OpenSSL installation`。
+ */
+public func swapDefaultTlsOf(line: String): String {
+    if (!line.contains("\"default-tls\"")) {
+        return line
+    }
+    return line.replace("\"default-tls\"", "\"rustls-tls\"")
+}
+
+/** 从 `text` 里找最后一个 `ch` 的下标（没有返回 -1） */
+func lastIndexOfOf(text: String, ch: String): Int64 {
+    let bs = text.toArray()
+    let pat = ch.toArray()
+    if (pat.size == 0 || bs.size < pat.size) {
+        return -1
+    }
+    var i = Int64(bs.size) - Int64(pat.size)
+    while (i >= 0) {
+        var j: Int64 = 0
+        var hit = true
+        while (j < Int64(pat.size)) {
+            if (bs[i + j] != pat[j]) {
+                hit = false
+                break
+            }
+            j += 1
+        }
+        if (hit) {
+            return i
+        }
+        i -= 1
+    }
+    return -1
+}
+
+/**
+ * 纯函数：把「default 特性会开 `reqwest/default`（⇒ native-tls ⇒ openssl-sys）」的依赖改到 rustls 后端。
+ *
+ * 现场（note-gen 迁移前 `ef932ee`，2026-12-07）：`reqwest_dav 0.2.1` 的
+ * `[features] default = ["reqwest/default"]`，而工程写的是 `reqwest_dav = "=0.2.1"`（带默认特性）
+ * ⇒ 目标图里 `native-tls ← hyper-tls ← reqwest ← reqwest_dav` ⇒ `openssl-sys` 直接失败。
+ * 它**自己就有 `rustls-tls` 特性** ⇒ 换后端即可，**不要摘掉依赖**（WebDAV 还得用；摘了是丢能力）。
+ *
+ * 只处理两种可机械改写的形态（字符串版本 / 单行内联表）；多行 features 与认不出的形状原样返回，
+ * 由调用方报"需人工"。
+ */
+public func rewriteTlsFamilyDepOf(line: String, name: String): String {
+    let t = line.trimAscii()
+    if (!(t.startsWith(name + " ") || t.startsWith(name + "="))) {
+        return line
+    }
+    let swapped = swapDefaultTlsOf(line)
+    let tt = swapped.trimAscii()
+    if (tt.contains("default-features") && tt.contains("\"rustls-tls\"")) {
+        return swapped
+    }
+    let indent = leadingIndentOf(line)
+    // 形态 A：`name = "=0.2.1"`
+    if (!tt.contains("{")) {
+        let eq = indexOfOr(tt, "=")
+        if (eq < 0) {
+            return swapped
+        }
+        let ver = tt[eq + 1..].trimAscii()
+        if (!ver.startsWith("\"")) {
+            return swapped
+        }
+        return indent + name + " = { version = " + ver + ", default-features = false, features = [\"rustls-tls\"] }"
+    }
+    // 形态 B：单行内联表
+    let lb = indexOfOr(tt, "{")
+    let rb = lastIndexOfOf(tt, "}")
+    if (lb < 0 || rb < 0 || rb <= lb) {
+        return swapped
+    }
+    var body = tt[lb + 1..rb].trimAscii()
+    if (body.contains("features")) {
+        let fb = indexOfOr(body, "[")
+        if (fb < 0) {
+            return swapped
+        }
+        let fe = indexOfOr(body[fb..], "]")
+        if (fe < 0) {
+            // 多行 features：机械合并会改坏结构，留人工
+            return swapped
+        }
+        let abs = fb + fe
+        let inner = body[fb + 1..abs].trimAscii()
+        var ni = inner
+        if (ni.size > 0) {
+            ni += ", "
+        }
+        ni += "\"rustls-tls\""
+        body = body[0..fb + 1] + ni + body[abs..]
+    } else {
+        if (body.size > 0) {
+            body += ", "
+        }
+        body += "features = [\"rustls-tls\"]"
+    }
+    if (body.contains("default-features = true")) {
+        body = body.replace("default-features = true", "default-features = false")
+    } else if (body.contains("default-features=true")) {
+        body = body.replace("default-features=true", "default-features=false")
+    } else if (!body.contains("default-features")) {
+        body = "default-features = false, " + body
+    }
+    return indent + name + " = { " + body + " }"
+}
+
+/**
+ * R2-PORT-028：reqwest 的 TLS 后端族（当前证据清单只有 `reqwest_dav`）。
+ *
+ * 判据：这些 crate 的 `default` 特性会开 `reqwest/default`（⇒ native-tls ⇒ openssl-sys），
+ * 交叉编译必失败；它们都自带 `rustls-tls`，换后端即可，**不摘依赖**。
+ */
+func ruleTlsFamily(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
+    let names = ["reqwest_dav"]
+    let result = ArrayList<String>()
+    let befores = ArrayList<String>()
+    let afters = ArrayList<String>()
+    var fixed: Int64 = 0
+    for (i in 0..lines.size) {
+        var changed = false
+        for (n in names) {
+            let w = rewriteTlsFamilyDepOf(lines[i], n)
+            if (w != lines[i]) {
+                befores.add(lines[i])
+                afters.add(w)
+                result.add(w)
+                changed = true
+                fixed += 1
+                break
+            }
+        }
+        if (!changed) {
+            result.add(lines[i])
+        }
+    }
+    if (fixed == 0) {
+        out.note = "没有需要换 TLS 后端的依赖（reqwest_dav 未声明或已换 rustls）——跳过"
+        return lines
+    }
+    out.applied = true
+    out.before = joinLines(befores.toArray())
+    out.after = joinLines(afters.toArray())
+    out.note = "reqwest 的 TLS 后端换成 rustls（${fixed} 处）：`default-tls`/`native-tls` 会拉 openssl-sys，" +
+        "交叉编译必报 Could not find directory of OpenSSL；功能不丢（WebDAV 仍走 https）"
+    return result
+}
+
 public func applyCargoTomlRules(text: String): PortResult {
     var lines = ArrayList<String>()
     for (l in text.split("\n", -1)) {
@@ -1489,6 +1698,11 @@ public func applyCargoTomlRules(text: String): PortResult {
     var o27 = RuleOutcome("R2-PORT-027", false, "", "", "")
     ruleDesktopCrateBridgeHint(text, o27)
     res.outcomes.add(o27)
+
+    // 028 reqwest 的 TLS 后端族（0.39.211）：reqwest_dav 的 default 会开 reqwest/default ⇒ openssl-sys
+    var o28 = RuleOutcome("R2-PORT-028", false, "", "", "")
+    lines = ruleTlsFamily(lines, o28)
+    res.outcomes.add(o28)
 
     // 拼回全文（保留原换行风格：统一 \n；以换行结尾的输入末尾也补回换行）
     var sb = ""

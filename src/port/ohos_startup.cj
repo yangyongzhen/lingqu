@@ -587,13 +587,24 @@ func addUniqueOf(list: ArrayList<String>, v: String): Unit {
     }
 }
 
-/** 段头对 OHOS 是否生效（依赖段才算；target 段要看 cfg 有没有排除 ohos） */
-func sectionActiveForOhos(header: String): Bool {
+/**
+ * 段头对 OHOS 是否生效（依赖段才算；target 段要看 cfg 有没有排除 ohos）。
+ *
+ * 0.39.211 修（note-gen 实测）：**判断顺序不能反**。`cfg(not(any(target_os = "android",
+ * target_os = "ios", target_env = "ohos")))` 里也含 `target_env = "ohos"` 这个子串，
+ * 旧实现先查子串就把它判成"对鸿蒙生效" ⇒ `unavailableCratesOf` 看不到"鸿蒙不编的 crate"，
+ * 于是 026 拿不到清单、025 的 capabilities 门控也被跳过（tauri-build 随后报
+ * `Permission dialog:default not found`）。现在先认两种"排除鸿蒙"的写法。
+ */
+public func sectionActiveForOhos(header: String): Bool {
     let h = header.replace("\\\"", "\"")
     if (!h.startsWith("[target")) {
         return h.contains("dependencies")
     }
     if (h.contains("not(target_env = \"ohos\")")) {
+        return false
+    }
+    if (h.contains("not(any(") && h.contains("ohos")) {
         return false
     }
     if (h.contains("target_env = \"ohos\"")) {

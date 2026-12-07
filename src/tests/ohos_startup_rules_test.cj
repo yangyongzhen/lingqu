@@ -365,3 +365,18 @@ public func testAppendPermsToCapabilityOf(): Unit {
     // 找不到 permissions 键 ⇒ 原样返回（调用方据此判定形状不符）
     @Assert(appendPermsToCapabilityOf("{\"identifier\": \"x\"}", perms), "{\"identifier\": \"x\"}")
 }
+
+// ===== sectionActiveForOhos：not(any(…ohos…)) 不许被误判成"对鸿蒙生效"（0.39.211）=====
+
+@Test
+public func testSectionActiveForOhos(): Unit {
+    // 关键回归：not(any(…target_env = "ohos"…)) 里含 target_env 子串，但整段是排除鸿蒙
+    @Assert(sectionActiveForOhos("[target.'cfg(not(any(target_os = \"android\", target_os = \"ios\", target_env = \"ohos\")))'.dependencies]"), false)
+    @Assert(sectionActiveForOhos("[target.'cfg(not(target_env = \"ohos\"))'.dependencies]"), false)
+    // linux-only（020 收窄后）也排除鸿蒙
+    @Assert(sectionActiveForOhos("[target.'cfg(all(target_os = \"linux\", not(target_env = \"ohos\")))'.dependencies]"), false)
+    // ohos 专属段 / 普通依赖段 / 其它移动端段
+    @Assert(sectionActiveForOhos("[target.'cfg(target_env = \"ohos\")'.dependencies]"), true)
+    @Assert(sectionActiveForOhos("[dependencies]"), true)
+    @Assert(sectionActiveForOhos("[target.'cfg(target_os = \"android\")'.dependencies]"), false)
+}

@@ -324,3 +324,76 @@ public func testApplyRulesNarrowsAllDesktopSectionsInOnePass(): Unit {
     }
     @Assert(applied020, 0)
 }
+
+// ===== R2-PORT-028：reqwest 的 TLS 后端族（0.39.211，note-gen 实测）=====
+
+@Test
+public func testSwapDefaultTlsOf(): Unit {
+    @Assert(swapDefaultTlsOf("reqwest = { features = [\"json\", \"default-tls\"] }"),
+        "reqwest = { features = [\"json\", \"rustls-tls\"] }")
+    // 没有 default-tls 就不动
+    let plain = "reqwest = { features = [\"rustls-tls\"] }"
+    @Assert(swapDefaultTlsOf(plain), plain)
+}
+
+@Test
+public func testRewriteTlsFamilyDepOf(): Unit {
+    // 形态 A：字符串版本 ⇒ 内联表 + rustls
+    @Assert(rewriteTlsFamilyDepOf("reqwest_dav = \"=0.2.1\"", "reqwest_dav"),
+        "reqwest_dav = { version = \"=0.2.1\", default-features = false, features = [\"rustls-tls\"] }")
+    // 形态 B：已有 features ⇒ 合并（不丢原有项）
+    let withFeat = "    reqwest_dav = { version = \"=0.2.1\", features = [\"stream\"] }"
+    let fixed = rewriteTlsFamilyDepOf(withFeat, "reqwest_dav")
+    @Assert(fixed.contains("\"stream\""), true)
+    @Assert(fixed.contains("\"rustls-tls\""), true)
+    @Assert(fixed.contains("default-features = false"), true)
+    @Assert(fixed.startsWith("    reqwest_dav"), true)  // 缩进保留
+    // 幂等
+    let again = rewriteTlsFamilyDepOf(fixed, "reqwest_dav")
+    @Assert(again, fixed)
+    // 多行 features / 其它 crate / 注释：一律不动
+    let multi = "reqwest_dav = { version = \"=0.2.1\", features = ["
+    @Assert(rewriteTlsFamilyDepOf(multi, "reqwest_dav"), multi)
+    let other = "reqwest = \"0.12\""
+    @Assert(rewriteTlsFamilyDepOf(other, "reqwest_dav"), other)
+    let commented = "# reqwest_dav = \"=0.2.1\""
+    @Assert(rewriteTlsFamilyDepOf(commented, "reqwest_dav"), commented)
+}
+
+@Test
+public func testApplyRulesTlsFamily(): Unit {
+    let text = """
+    [package]
+    name = "demo"
+    version = "0.1.0"
+
+    [dependencies]
+    serde = "1"
+    reqwest_dav = "=0.2.1"
+    """
+    let res = applyCargoTomlRules(text)
+    @Assert(res.afterText.contains("reqwest_dav = { version = \"=0.2.1\", default-features = false, features = [\"rustls-tls\"] }"), true)
+    // 一趟之后幂等（028 不再 applied）
+    let again = applyCargoTomlRules(res.afterText)
+    var applied028: Int64 = 0
+    for (o in again.outcomes) {
+        if (o.id == "R2-PORT-028" && o.applied) {
+            applied028 += 1
+        }
+    }
+    @Assert(applied028, 0)
+}
+
+// ===== 025 插入位置判据：只许插进"除鸿蒙外所有平台"的段（0.39.211）=====
+
+@Test
+public func testSectionCoversAllDesktopsOf(): Unit {
+    // 可承载：不限定平台的 not-ohos 段、not(any(android, ios, ohos)) 段
+    @Assert(sectionCoversAllDesktopsOf("[target.'cfg(not(target_env = \"ohos\"))'.dependencies]"), true)
+    @Assert(sectionCoversAllDesktopsOf("[target.'cfg(not(any(target_os = \"android\", target_os = \"ios\", target_env = \"ohos\")))'.dependencies]"), true)
+    // 不可承载：linux-only（插进去会让 Windows/macOS 桌面丢掉插件）、ohos 段、普通段
+    @Assert(sectionCoversAllDesktopsOf("[target.'cfg(all(target_os = \"linux\", not(target_env = \"ohos\")))'.dependencies]"), false)
+    @Assert(sectionCoversAllDesktopsOf("[target.'cfg(target_os = \"windows\")'.dependencies]"), false)
+    @Assert(sectionCoversAllDesktopsOf("[target.'cfg(target_env = \"ohos\")'.dependencies]"), false)
+    @Assert(sectionCoversAllDesktopsOf("[dependencies]"), false)
+}

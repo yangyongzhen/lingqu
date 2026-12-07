@@ -5,6 +5,53 @@
 
 ---
 
+## [0.39.211] - 2026-12-07
+
+**新增 `R2-PORT-028`（TLS 族）：`reqwest_dav` 换 rustls 后端 ⇒ openssl-sys 出图。**
+
+### Added
+- `R2-PORT-028`：把「`default` 特性会开 `reqwest/default`」的依赖改到 rustls 后端。
+  当前证据清单只有 `reqwest_dav`：它的 `[features] default = ["reqwest/default"]`，
+  而工程写 `reqwest_dav = "=0.2.1"`（带默认）⇒ `reqwest/default → hyper-tls → native-tls → openssl-sys`
+  ⇒ 交叉编译报 `Could not find directory of OpenSSL installation`。
+  **换后端、不摘依赖**（它自带 `rustls-tls`，WebDAV 仍走 https——摘掉是丢能力）。
+- 纯函数 `swapDefaultTlsOf` / `rewriteTlsFamilyDepOf`（+ `lastIndexOfOf`）：支持字符串版本与**单行内联表**两种形态、
+  features 合并、`default-features = true` 翻成 false、缩进保留、幂等；多行 `features` 原样返回留人工。
+- 单测三条：`testSwapDefaultTlsOf` / `testRewriteTlsFamilyDepOf`（含幂等与"不该动的形状"）/ `testApplyRulesTlsFamily`。
+
+### 取证（推翻了上一轮的猜测）
+上一轮记的"`tauri-plugin-http` 默认特性拉 openssl"**不成立**：该插件 2.3.0 的 `reqwest` 本来就是
+`default-features = false`，它的 `default` 只开 `rustls-tls/http2/charset/cookies/macos-system-configuration`。
+真正开 `reqwest/default` 的是 `reqwest_dav` 的 `default` 特性——判据是
+`cargo tree -e features -i native-tls`（能看到 `reqwest_dav feature "default"`），只看 `-i openssl-sys` 会误判。
+
+### 一致性
+`README.md` 与 `docs/AI自进化飞轮.md` 的规则条数/编号范围同步为 **28 条 / `R2-PORT-001…028`**
+（`testFacadeDocsStateSameRangeAndCount` 会读真实文档断言，漏改即红）。
+
+### Fixed（干净样本复验时抓到的四处，都已修 + 单测）
+1. **`R2-PORT-025` 清单加上 `tauri-plugin-single-instance`**：`deep-link` 插件本身已在 not-ohos 段，
+   但通用段里 `tauri-plugin-single-instance = { features = ["deep-link"] }` **把 deep-link 特性重新拉回**
+   鸿蒙目标图 ⇒ `E0609: no field appimage on type tauri::Env`。单实例在鸿蒙上无意义，随族移出。
+2. **移出类规则的插入落点**（018/025）：原来挑"第一个含 `not(target_env` + `ohos` 的依赖段"，
+   而工程里那个段可能是 `cfg(all(target_os = "linux", not(target_env = "ohos")))`（020 从 keyring 段收窄出来的）
+   ⇒ 插件只对 linux 生效，**Windows/macOS 桌面静默丢功能**。新增 `sectionCoversAllDesktopsOf`
+   （只认 `not(target_env = "ohos")` 与 `not(any(…android…ios…ohos…))`），018/025 共用。
+3. **幂等判据**（018/025 的 `inNotOhos`）：只认 `not(target_env`，认不出自己写出的
+   `not(any(…ohos…))` ⇒ 第二趟 `port --apply` 重复搬（`idempotent=false`）。新增 `sectionExcludesOhosOf`，
+   018/025 共用；实测同一份干净样本连跑两次 `Cargo.toml` **逐字节一致**。
+4. **`sectionActiveForOhos` 的子串误判**：`not(any(… target_env = "ohos" …))` 里也含
+   `target_env = "ohos"` 子串，旧实现先查子串就判成"对鸿蒙生效" ⇒ `unavailableCratesOf` 拿不到
+   "鸿蒙不编的 crate" ⇒ **026 无清单可门控、025 的 capabilities 门控被跳过**（tauri-build 随后报
+   `Permission dialog:default not found`）。现在先认两种"排除鸿蒙"写法再看目标段。
+
+### 已验证 / 未验证（会话结束时）
+- 已验证：028 在干净样本命中 2 处、`native-tls` 与 `openssl-sys` 出图；020/025/026/028 单次运行
+  全部命中且重复运行逐字节一致；单测 **TOTAL=785**。
+- **未验证**：修完 `sectionActiveForOhos` 后**没有重跑 `cargo check`**——预期能力门控会生效、
+  `dialog:default` 不再报缺失，但这是推断；下一次会话第一件事应是干净样本重跑 `cargo check`（见
+  `docs/会话交接.md`）。
+
 ## [0.39.210] - 2026-12-07
 
 **020 改为一趟改完所有命中段头（真实干净样本暴露的"要跑两次"）。**
