@@ -291,3 +291,36 @@ public func testNarrowLinuxTargetSectionOfIndented(): Unit {
     let once = narrowLinuxTargetSectionOf("    [target.'cfg(target_os = \"linux\")'.dependencies]")
     @Assert(narrowLinuxTargetSectionOf(once), once)
 }
+
+@Test
+public func testApplyRulesNarrowsAllDesktopSectionsInOnePass(): Unit {
+    // 同一份 Cargo.toml 里既有 not(any(android,ios)) 段、又有 cfg(target_os="linux") 段
+    // ⇒ 必须一趟全改。原实现在第一处命中就 return，linux 段要等第二次 port --apply
+    //（note-gen 干净源实测：run1 只改前一处、run2 才轮到 linux 段 ⇒ "一次过"不成立）
+    let text = """
+    [package]
+    name = "demo"
+    version = "0.1.0"
+
+    [dependencies]
+    serde = "1"
+
+    [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+    screenshots = "0.8"
+
+    [target.'cfg(target_os = "linux")'.dependencies]
+    keyring = "3"
+    """
+    let res = applyCargoTomlRules(text)
+    @Assert(res.afterText.contains("not(any(target_os = \"android\", target_os = \"ios\", target_env = \"ohos\"))"), true)
+    @Assert(res.afterText.contains("[target.'cfg(all(target_os = \"linux\", not(target_env = \"ohos\")))'.dependencies]"), true)
+    // 一趟改完后应幂等（再跑没有 applied 的 020）
+    let again = applyCargoTomlRules(res.afterText)
+    var applied020: Int64 = 0
+    for (o in again.outcomes) {
+        if (o.id == "R2-PORT-020" && o.applied) {
+            applied020 += 1
+        }
+    }
+    @Assert(applied020, 0)
+}

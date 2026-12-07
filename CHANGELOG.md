@@ -5,6 +5,29 @@
 
 ---
 
+## [0.39.210] - 2026-12-07
+
+**020 改为一趟改完所有命中段头（真实干净样本暴露的"要跑两次"）。**
+
+### Fixed
+- `ruleDesktopOnlyTargetOffOhos` 原实现命中第一处就 `return` ⇒ 同一份 `Cargo.toml` 里既有
+  `not(any(android, ios))` 段、又有 `cfg(target_os = "linux")` 段时，后者要等**第二次**
+  `port --apply`（note-gen 迁移前源码 `git archive` 实测：run1 `applied=16` 但 linux 段没动，
+  run2 才轮到它）。现在一趟收窄全部命中段头，`idempotent=true`。
+- 新增单测 `testApplyRulesNarrowsAllDesktopSectionsInOnePass`（两处段头一趟改完 + 二次幂等）。
+
+### 真实干净样本复验（note-gen 迁移前 HEAD `ef932ee`，`git archive` 导出，2026-12-07）
+- `port --apply` **单次**结果：`R2-PORT-020` 收窄 **2 处 `not(any)` + 1 处 `cfg(target_os="linux")`**；
+  `R2-PORT-025` 把 dialog 移出并**把 1 条 `dialog:*` 权限搬进桌面 capability**；
+  `R2-PORT-026` 加宽 **7 份文件**（1 份只有桌面分支 ⇒ 如实报需人工）；`idempotent=true`。
+- 依赖图：`cargo tree --target aarch64-unknown-linux-ohos -i glib-sys` → **nothing to print**（GTK 链彻底出图）。
+- **"一次过"仍未成立，两族未规则化**（`cargo check --target aarch64-unknown-linux-ohos` 停在 `openssl-sys v0.9.109`）：
+  ① **reqwest 默认 TLS**：`reqwest_dav v0.2.1` 与 `tauri-plugin-http v2.3.0` 都开了 reqwest 默认特性
+     ⇒ `native-tls → openssl-sys`（写在直接依赖上的 `default-features=false` 压不住别人给的默认特性）；
+  ② **`zbus → nix 0.30.1`**：`tauri-plugin-notification` / `tauri-plugin-opener` / `tauri-plugin-single-instance`
+     仍在通用 `[dependencies]` 段，linux 目标下把 zbus 拉进来。
+  两族正是 0.39.207 在 note-gen 上**手工**修的，下一步各出一条规则（TLS 族 + 桌面插件 zbus 族）。
+
 ## [0.39.209] - 2026-12-07
 
 **三条规则化欠账清掉：`R2-PORT-020` 认 linux/unix 段、`R2-PORT-026` 平台分支成对加宽、`R2-PORT-025` 同步门控 capabilities。**

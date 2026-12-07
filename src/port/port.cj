@@ -1234,43 +1234,61 @@ func ruleCargoSectionScopeCheck(lines: ArrayList<String>, out: RuleOutcome): Arr
  * 或把该能力登记成平台限制。
  */
 func ruleDesktopOnlyTargetOffOhos(lines: ArrayList<String>, out: RuleOutcome): ArrayList<String> {
+    // 0.39.210：**一趟改完所有命中段头**。原实现在第一处命中就 return ⇒ 同一份 Cargo.toml 里
+    // 既有 `not(any(android,ios))` 段又有 `cfg(target_os = "linux")` 段时，linux 段要等第二次
+    // `port --apply` 才被处理（note-gen 干净源实测：run1 只改前一处、run2 才轮到 linux 段）。
+    let result = ArrayList<String>()
+    let befores = ArrayList<String>()
+    let afters = ArrayList<String>()
+    var deskFixed: Int64 = 0
+    var linuxFixed: Int64 = 0
     for (i in 0..lines.size) {
         let t = lines[i].trimAscii()
         if (!t.startsWith("[target") || !t.contains("dependencies")) {
+            result.add(lines[i])
             continue
         }
-        // 形状 A（0.39.187）：`not(any(…android…ios…))` 把 OHOS 也圈了进来 ⇒ 在 not(any(...)) 里补 target_env
+        // 形状 A：`not(any(…android…ios…))` 把 OHOS 也圈了进来
         if (t.contains("not(any(") && t.contains("android") && t.contains("ios") && !t.contains("target_env")) {
             let fixed = addOhosToNotAnyOf(lines[i])
-            if (fixed == lines[i]) {
+            if (fixed != lines[i]) {
+                result.add(fixed)
+                befores.add(lines[i])
+                afters.add(fixed)
+                deskFixed += 1
                 continue
             }
-            out.applied = true
-            out.before = lines[i]
-            out.after = fixed
-            out.note = "桌面专属依赖段（not(any(android, ios))）把 OHOS 也圈了进来 → 段头补 `target_env = \"ohos\"`；" +
-                "该段里的 screenshots / autostart / single-instance / updater 在鸿蒙上不编译，" +
-                "调用点需 cfg 门控或登记平台限制（screenshots→libwayshot→nix 0.26 在 OHOS 上必炸）"
-            return spliceLines(lines, i, 1, [fixed])
         }
-        // 形状 B（0.39.209，note-gen 实测）：linux / unix 专属段——**鸿蒙的 target_os 也是 linux**，
-        // 于是 `keyring → zbus → nix 0.29` 这类桌面后端照样进目标图。整体包一层 all(…, not(ohos))。
+        // 形状 B：linux / unix 专属段（鸿蒙 target_os 也是 linux）
         if (isLinuxOnlyTargetSectionOf(t)) {
             let fixed = narrowLinuxTargetSectionOf(lines[i])
-            if (fixed == lines[i]) {
+            if (fixed != lines[i]) {
+                result.add(fixed)
+                befores.add(lines[i])
+                afters.add(fixed)
+                linuxFixed += 1
                 continue
             }
-            out.applied = true
-            out.before = lines[i]
-            out.after = fixed
-            out.note = "linux/unix 专属依赖段在鸿蒙上同样命中（target_os 也是 linux）→ 段头包 " +
-                "`all(…, not(target_env = \"ohos\"))`；该段里的 keyring/secret-service 会经 zbus 拉进 nix，" +
-                "而 nix 在 OHOS 上编不过（note-gen 实测：nix 0.29 E0308）"
-            return spliceLines(lines, i, 1, [fixed])
         }
+        result.add(lines[i])
     }
-    out.note = "没有需要收窄的桌面专属依赖段——跳过"
-    return lines
+    if (deskFixed + linuxFixed == 0) {
+        out.note = "没有需要收窄的桌面专属依赖段——跳过"
+        return lines
+    }
+    out.applied = true
+    out.before = joinLines(befores.toArray())
+    out.after = joinLines(afters.toArray())
+    var note = "段头收窄：not(any(android,ios)) ${deskFixed} 处、linux/unix 专属段 ${linuxFixed} 处"
+    if (deskFixed > 0) {
+        note += "（桌面段里的 screenshots / autostart / single-instance / updater 在鸿蒙上不编译，" +
+            "调用点需 cfg 门控或登记平台限制）"
+    }
+    if (linuxFixed > 0) {
+        note += "（linux 段里的 keyring/secret-service 会经 zbus 拉进 nix，而 nix 在 OHOS 上编不过）"
+    }
+    out.note = note
+    return result
 }
 
 /**
