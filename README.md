@@ -63,12 +63,14 @@
 | **为什么是仓颉** | 外壳（`cj-tauri`）、迁移引擎、AI 引擎（`cjh`）同栈；一个业务包 `src/` 编出桌面与鸿蒙两端产物，没有 Node/Python 运行时依赖 |
 | **特色** | **AI 自动进化飞轮**：经验与未命中错误由 agent 自己落盘，攒够次数后由人裁决进指纹 / 规则 / 技能库，下一轮自动吃上（见 [专章](#-ai-自动进化飞轮本项目的特色)，设计细节见 [`docs/AI自进化飞轮.md`](docs/AI自进化飞轮.md)） |
 | **特色** | **HAP 包自签名机制（纯仓颉实现，全程摆脱 DevEco Studio）**：本地签名链（纯仓颉 AES-128-GCM 解密口令 + 调用 hap-sign-tool）与 AGC 云生成双路线，`sign --auto` 一条命令 → `signed=true` + 真机装机启动——**迁移的最后一公里不依赖任何重型 IDE，一键到真机跑起来** |
-| **现状** | **v0.39.212**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **792 例单测** · **28 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
+| **现状** | **v0.39.214**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **800 例单测** · **28 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
 
 ---
 
 ## 版本现状（新在上，逐版一行）
 
+- **v0.39.214**：一件（**修「总卡在签名」的死循环**——`sign --auto` 起完登录**只等 2 秒**就返回，CLI 进程退出 ⇒ 回调端口关闭 ⇒ 用户授权后的回调打空 ⇒ token 永远存不下来 ⇒ 每次都停在签名；现在 `startLoginForAuto` **等到底**（默认 180s，`LINGQU_SIGN_LOGIN_WAIT` 覆盖）并返回 Bool，新增 `autoSignWithLogin` 在**同一进程**里重读令牌接着签；`SignLoginState.browserErr` 让"已自动打开浏览器"这句话变成真的；`loginWaitVerdictOf` 三档区分 ok/failed/timeout。实测：等待期间 `127.0.0.1:28078 LISTENING`，登录完成后流程推进到 ⑤证书/⑥profile 下载。单测 800）
+- **v0.39.213**：两件（**会话接续要说清「这是哪一代」**——`TaskBoard` 增 `sessionAt`/`sessionProject`，纯函数 `sessionResumeNoteOf` 给出"已接续 X 的会话（上次 21:30）"/"会话属于上一个工程 X"，前端统一走 `showSessionNote`，`ui_report` 增三字段；**`hap` 失败原因指路**——`firstError` 改为「带错误码优先」，`hapSignHint` 补 `11014003`（口令解不开 .p12 ⇒ `sign --auto --newKeys`），新增指纹 FP-032。单测 798）
 - **v0.39.212**：三条（**搬权限不许把窗口作用域搬窄**——`capabilityDialogGateOf` 原来按目录顺序取第一份"桌面专属" capability，note-gen 里拿到的是 `desktop-screenshot-*` 那份，于是 `default.json`（作用域 `main/screenshot/pdf-print-*/editor-*`）的 `dialog:default` 搬过去后**主窗口/编辑窗在桌面上失去 dialog 权限**；现按 `capabilityScopeCoversOf` 判覆盖，覆盖不上就新建同作用域文件；**回滚路径同族缺陷** `moduleManifestTargetOf`（`.rs` 相对 `src/`、capability 相对 `src-tauri/`）；**CRLF 被整份改写** `preserveNewlinesOf`。单测 792）
 - **v0.39.211**：两件（**`R2-PORT-028` TLS 族**——`reqwest_dav` 的 `default = ["reqwest/default"]` 拉 `native-tls → openssl-sys`，**换 rustls 后端、不摘依赖**；**复验抓到四处规则缺陷**——025 清单加 `tauri-plugin-single-instance`（`deep-link` 特性把插件拉回鸿蒙图 ⇒ `E0609 appimage`）、移出类规则的插入落点（`sectionCoversAllDesktopsOf`，否则 Windows/macOS 桌面静默丢插件）、幂等判据（`sectionExcludesOhosOf` 认自己写出的 `not(any(…ohos…))`）、`sectionActiveForOhos` 的子串误判。单测 785）
 - **v0.39.210**：一件（**`R2-PORT-020` 一趟改完所有命中段头**——原实现命中第一处就 `return`，两类段头并存时 linux 段要等第二次 `port --apply`；干净样本实测单次收窄 2 处 `not(any)` + 1 处 `cfg(target_os="linux")`，`idempotent=true`。单测 784）
