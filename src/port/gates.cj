@@ -286,6 +286,18 @@ public func hapSignHint(logText: String): String {
             "build-profile.json5 的 signingConfigs 指向的 .p12/.cer/.p7b 已被删除或换机器丢了；" +
             "先跑「签名体检」看材料是否齐全，缺就重新自动签名一次"
     }
+    // 11014003 / `keystore password was incorrect`（0.39.212，rust-music-3 一键迁移实测）：
+    // 材料文件**齐全、包名也对**，但 build-profile 里那段 hvigor 加密口令解不开这把 .p12——
+    // 材料和口令密文不是在同一台机器/同一套 workKey 下生成的（DevEco 拷来的材料最常见）。
+    // 与"材料缺失/证书不配套"长得像，处置却是自己重建一套口令。
+    if (logText.contains("11014003") || logText.contains("keystore password") ||
+        logText.contains("Init keystore failed")) {
+        return "HAP 闸：签名材料的**口令不对**（hvigor 11014003 Init keystore failed / " +
+            "keystore password was incorrect）——材料文件齐全、包名也对，但 build-profile.json5 里那段" +
+            "hvigor 加密口令解不开这个 .p12（通常是材料从 DevEco 拷来、或本机 material/ 重建过 ⇒ " +
+            "密文与本机 workKey 不配套）。别去猜口令、也别重装依赖：" +
+            "`lingqu-cli sign --auto --newKeys --path .` 重建一套自己掌口令的材料（旧材料改名留底），再重跑装配"
+    }
     // 00308018 / dev-eco-studio-script（0.39.51，juCang 实测）：与签名、代码都无关——
     // hvigorfile 里的 tauri 钩子要读 dev server 的 addr 文件，非 dev 场景必 panic。
     if (logText.contains("dev-eco-studio-script") || logText.contains("server-addr") ||

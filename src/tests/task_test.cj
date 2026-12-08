@@ -211,3 +211,46 @@ public func testTaskBoardJsonRoundTrip(): Unit {
     @Assert(text.contains("\"next\""), true)
     @Assert(text.contains("lingqu/tasks/v1"), true)
 }
+
+// ===== 0.39.213：会话接续要说清"这是哪一代" =====
+//
+// 用户实测发问：「我启动后聊天窗口里还有内容，上次 cjh 的会话还保持了？这合理吗？」
+// 结论：合理（断点续迁），但界面必须标明来源，否则分不清是本工程的刚才那次、还是别的工程的。
+
+@Test
+public func testShortTimeOf(): Unit {
+    @Assert(shortTimeOf("2026-12-08T21:30:48.1234567+08:00"), "21:30")
+    @Assert(shortTimeOf(""), "")
+    // 没有 T 的形态：给前 16 字（宁可给全，也别给空 —— 否则提示里"上次 "后面空白）
+    @Assert(shortTimeOf("2026-12-08 21:30"), "2026-12-08 21:30")
+}
+
+@Test
+public func testSameProjectPathOf(): Unit {
+    // 后端回投反斜杠、界面里存正斜杠是常态（§4-95 同族）
+    // ⚠ 这里的反斜杠必须写成 `\\`（0.39.213 第一次用 heredoc 写测试，`\\` 被 shell 吞成 `\t`/`\r`，
+    //   于是夹具成了 TAB/回车，断言红得莫名其妙——红的是夹具不是被测函数）
+    @Assert(sameProjectPathOf("E:\\test\\rust\\rust-music-3", "E:/test/rust/rust-music-3"), true)
+    @Assert(sameProjectPathOf("E:/test/rust/x/", "E:/test/rust/x"), true)
+    @Assert(sameProjectPathOf("E:/a", "E:/b"), false)
+    // 空串一律算"不同"：不确认的东西不许被当成"一样"（§4-160）
+    @Assert(sameProjectPathOf("", ""), false)
+}
+
+@Test
+public func testSessionResumeNoteOf(): Unit {
+    let same = sessionResumeNoteOf("rust-music-3", "2026-12-08T21:30:48.1+08:00", true)
+    @Assert(same.contains("已接续"), true)
+    @Assert(same.contains("rust-music-3"), true)
+    @Assert(same.contains("21:30"), true)
+    let other = sessionResumeNoteOf("dbx", "2026-12-08T09:05:00+08:00", false)
+    @Assert(other.contains("上一个工程"), true)
+    @Assert(other.contains("dbx"), true)
+    // 换工程那种必须给出"怎么办"，否则只是又一句现状描述
+    @Assert(other.contains("新建会话"), true)
+    // 缺字段也要是完整句子，不许出现"已接续  的会话（）"这种半截话
+    let bare = sessionResumeNoteOf("", "", true)
+    @Assert(bare.contains("已接续"), true)
+    @Assert(bare.contains("上一轮工程"), true)
+    @Assert(bare.contains("（）"), false)
+}

@@ -5,7 +5,63 @@
 
 ---
 
-## [0.39.212] - 2026-12-08
+## [0.39.213] - 2026-12-08
+
+**会话接续要说清"这是哪一代"（用户实测发问：重启后聊天还有内容，合理吗）。**
+
+用户问：「为何我启动后，聊天窗口里还有内容啊？上次 cjh 的会话还保持了？这合理吗？」
+
+**结论是合理**——断点续迁本来就要连 agent 会话一起续（`tasks.json` 记 `sessionId`，页面连上发
+`resume_session`，cjh 再推 `history_messages` 由 `renderHistory` 重建气泡）。一键迁移是小时级任务，
+一轮实测能烧到 2.35M tokens，重启就丢上下文等于每轮从头烧。
+
+**但界面上看不出"这是哪一代"**：只有一句「↻ 已按会话历史重建对话（N 条）」，读者分不清是刚才那次、
+昨天的、还是**别的工程**的（§4-94 / §4-133：显示旧内容必须标"哪一代"）。而且换工程时
+`resetProjectRunState` **不碰聊天也不换会话**（全文唯一 `chatBox().innerHTML=''` 在 `renderHistory` 内）
+⇒ 切到另一个工程后右栏仍是上一个工程的对话与 agent 上下文。
+
+### Added
+- `TaskBoard` 增 `sessionAt` / `sessionProject`（落档 `tasks.json` 一起持久化），`t2h:resume` 的
+  `session` 动作在记 `sessionId` 时**同时记时刻与归属工程**，回包增 `sessionAt` / `sessionProject`。
+- 纯函数 `sessionResumeNoteOf(sessionProject, sessionAt, sameProject)`：同一个工程给
+  「已接续 `<工程>` 的会话（上次 21:30）」；换了工程给「当前 AI 会话属于上一个工程 `<工程>`…要干净
+  上下文就点 AI 面板右上的「＋ 新建会话」」。配套 `shortTimeOf`（ISO→`HH:MM`）、
+  `projectPathKeyOf` / `sameProjectPathOf`（`\`→`/`、去尾分隔符、小写；空串一律算"不同"）。
+- 前端：`renderResume` 带上会话四字段；`rememberSession` 把归属工程/时刻收进内存；
+  `loadResumeBoard` 接续会话时插一条「↻ …」提示；换工程时若内存里的会话属于别的工程，插入
+  「↺ 当前 AI 会话属于上一个工程 …」并 `reportUi('session-other-project')`。
+- `ui_report` 增 `sessionNote` / `sessionProject` / `sessionAt`（**前端与后端白名单两处一起加**，§4-60）。
+
+### 行为边界（刻意不动）
+换工程**不清**聊天、不自动 `new_session`——那会丢掉上一个工程 agent 的上下文（用户选的是"只加提示"）。
+想开新会话仍点 AI 面板右上的 **＋**（`aiNew`）。同一工程重启后照旧接续。
+
+### Fixed（一次自己制造的假红，归因要记准）
+`testSameProjectPathOf` 第一次跑就红：`sameProjectPathOf("E:\test\rust\x", "E:/test/rust/x")` 判 false。
+查下来**不是**被测函数的问题，也不是 `replace`/`toAsciiLower` 的语义问题——测试是用 heredoc 追加的，
+`"E:\\test…"` 里的 `\\` 被 shell 吞成单个 `\`，字面量变成 `\t`/`\r` 转义（TAB 与回车），**夹具本身就错了**。
+修法：改成 `"E:\\test\\…"`（真反斜杠）。教训与 §4-24 互补：**先确认夹具，再怀疑 API**；
+用 heredoc 往仓里写带反斜杠的测试是不可靠的，改用编辑器精确替换。
+（`projectPathKeyOf` 仍保留逐字节归一实现——不是因为它更"正确"，而是它不依赖 `replace` 是否全量替换、
+非 ASCII 是否受影响这些额外语义，一眼可验。）
+
+### 同轮：`hap` 失败原因要能指路（rust-music-3 一键迁移实测）
+用户跑一键迁移，`hap` 落档只写 `firstError = > hvigor ERROR: Failed :entry:default@SignHap...`，
+闸门也只说「assembleHap 没成功」——看着像签名材料乱了，**真因在第 39 行**：
+`ERROR: 11014003 Init keystore failed / keystore password was incorrect`。
+
+- **`firstError` 改为「带错误码的优先」**（`pickFirstErrorOf` + `hvigorErrorCodeOf`）：hvigor 的输出顺序是
+  「哪个 task 失败」在前、「为什么」在后，取第一条就等于取到最不指路的那条。
+- **`hapSignHint` 补 `11014003` / `keystore password` 分支**：说清"材料齐全、包名也对，但口令解不开这个
+  `.p12`"⇒ `lingqu-cli sign --auto --newKeys --path .`，并明写"别猜口令、别重装依赖"。
+- 指纹 **FP-032**（marker `11014003`）；文档条数/范围同步为 30 条 / `FP-001…FP-032`。
+- 单测 `testHapSignHintKeystorePassword` / `testPickFirstErrorPrefersCodedLine` / `testHvigorErrorCodeOf`。
+
+### 单测
+`testShortTimeOf` / `testSameProjectPathOf` / `testSessionResumeNoteOf`（含"缺字段也要是完整句子"、
+"空串不许被判成同一工程"）。总数 **795 → 798**。
+
+
 
 **修 `R2-PORT-025` 搬权限时把窗口作用域搬窄（note-gen 干净源复验抓到）+ 两处同族路径/行尾缺陷。**
 

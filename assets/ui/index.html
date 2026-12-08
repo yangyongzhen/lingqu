@@ -3454,8 +3454,18 @@ withBridge(function(tauri){
       '<div class="bubble">' + html + '</div></div></div>')).querySelector('.bubble');
   }
 
-  // 0.39.91：判定"这条工具报错在说‘要人登录’"。工具输出中英文混着用（`sign --login`、
-  // `token 可能已失效，重跑 sign --login`、`拉团队列表失败`、`登录`），只认其中一种就漏。
+  // 0.39.213：会话提示（"接续了哪一代"/"会话属于上一个工程"）的**唯一渲染入口**。
+  // 文本由后端 `sessionResumeNoteOf` 算好，这里只负责显示——三处调用（接续、换工程、探针）共用，
+  // 避免各写一份导致措辞漂移，也让 `ui_report.sessionNote` 只有一个赋值点。
+  function showSessionNote(text, tag) {
+    var t = String(text || '');
+    if (!t) { return false; }
+    CJ.sessionNote = t;
+    addMsg('ai', '<div class="small muted">' + (tag === 'switch' ? '↺ ' : '↻ ') + esc(t) + '</div>');
+    reportUi('session-note');
+    return true;
+  }
+
   function loginHintOf(text) {
     var t = String(text == null ? '' : text).toLowerCase();
     if (!t) { return false; }
@@ -7123,6 +7133,11 @@ withBridge(function(tauri){
       percent: (typeof r.percent === 'number') ? r.percent : -1,
       hint: String(r.hint || ''),
       sessionId: String(r.sessionId || ''),
+      // 0.39.213：会话接续要说清"这是哪一代"（工程 + 时间）。文本由后端算好（单源、可单测）
+      sessionAt: String(r.sessionAt || ''),
+      sessionProject: String(r.sessionProject || ''),
+      sessionNoteSame: String(r.sessionNoteSame || ''),
+      sessionNoteOther: String(r.sessionNoteOther || ''),
       project: String(r.project || ''),
       path: String(r.path || ''),
       rows: (r.steps && r.steps.length) ? r.steps : []
@@ -7191,7 +7206,13 @@ withBridge(function(tauri){
       // 断点板里记着 cjh 会话 id 且当前是新会话 → 接着上次那个会话（"含 agent 会话"的一半）
       if (RESUME.sessionId && !CJ.session && CJ.up) {
         CJ.session = RESUME.sessionId;
+        CJ.sessionProject = String(RESUME.sessionProject || '');
+        CJ.sessionAt = String(RESUME.sessionAt || '');
         wsSend({ type: 'resume_session', session_id: RESUME.sessionId });
+        // 0.39.213：明确告诉用户"这是接续上次的会话"——旧内容静默出现，用户第一反应就是"这合理吗"
+        if (RESUME.sessionNoteSame) {
+          showSessionNote(RESUME.sessionNoteSame, 'resume');
+        }
       }
       reportUi('resume-status');
       return r;
@@ -7240,7 +7261,12 @@ withBridge(function(tauri){
     // 同步进断点板的内存态：ui_report 的 resumeSession 才有值可断言（否则要等下一次刷新才看到）
     RESUME.sessionId = String(sid);
     invoke('t2h:resume', { action: 'session', sessionId: String(sid), path: resumePathValue() })
-      .then(function(){ reportUi('resume-session'); })
+      .then(function(r){
+        // 0.39.213：把"这个会话属于哪个工程、什么时候记的"收进内存——换工程时界面要能说清来源
+        if (r && r.sessionProject) { CJ.sessionProject = String(r.sessionProject); }
+        if (r && r.sessionAt) { CJ.sessionAt = String(r.sessionAt); }
+        reportUi('resume-session');
+      })
       .catch(function(){});
   }
 
@@ -7889,6 +7915,15 @@ withBridge(function(tauri){
       window.__switchNote.text = String($('migrateNote').textContent);
     }
 
+    // 0.39.213：右栏聊天可能还挂着**上一个工程**的会话。换工程不清会话是有意的（清了等于丢
+    // agent 上下文，§4-134 说的"不清"与这里说的"要讲清"是两件事），但必须说明这段对话不属于
+    // 当前工程——否则就是拿别人的东西冒充现状。措辞与后端 `sessionResumeNoteOf(..., false)` 一致。
+    if (CJ.session && CJ.sessionProject && CJ.sessionProject !== (basenameOf(next) || '')) {
+      showSessionNote('当前 AI 会话属于上一个工程 ' + CJ.sessionProject +
+        '；要干净上下文就点 AI 面板右上的「＋ 新建会话」', 'switch');
+      reportUi('session-other-project');
+    }
+
     // ① ② ④ 三屏同属"上一次在这个工程上跑出来的"，必须一起清。
     //    0.39.96 用户实测：「新选了个还没开始的项目，点开迁移画像页就已经有数据，可状态是未开始」——
     //    这三个屏的数据在 SCAN/DEPS/PORT_DECISIONS 与 window.__scan* 里，**不在** PANEL_RESET_IDS
@@ -8469,6 +8504,10 @@ withBridge(function(tauri){
       // 断线恢复（0.39.33）：收到 history_messages 后按历史重建了几条
       historyIn: (typeof CJ.historyIn === 'number') ? CJ.historyIn : 0,
       historyShown: (typeof CJ.historyShown === 'number') ? CJ.historyShown : 0,
+      // 0.39.213：会话接续说清"哪一代"——这轮提示语是什么、会话属于哪个工程/什么时候记的
+      sessionNote: String(CJ.sessionNote || ''),
+      sessionProject: String(CJ.sessionProject || ''),
+      sessionAt: String(CJ.sessionAt || ''),
       currentProject: (typeof PROJECT !== 'undefined') ? String(PROJECT.path || '') : '',
       // 启动带回上次工程（0.39.44）：saved＝记着的当前工程 / recent＝最近列表兜底 / none＝真没有
       projRestored: (typeof window !== 'undefined' && window.__projRestore) ? String(window.__projRestore.source || '') : '',
@@ -9379,6 +9418,25 @@ withBridge(function(tauri){
           reportUi('history-after-status');
         });
       }, 5400);
+      return;
+    }
+    // 会话接续提示自检（LINGQU_UI_PROBE=sessionnote，0.39.213）：
+    // 走**真实渲染入口** `showSessionNote`（接续与换工程共用同一个函数），断言气泡真的出现、
+    // `CJ.sessionNote` 有值。配合落盘：`ui-report.json` 的 `sessionNote` 必须非空
+    // （后端白名单两处一起加，§4-60；只改前端会被静默丢弃）。
+    if (mode === 'sessionnote') {
+      var noteProbe = '已接续 probe-project 的会话（上次 21:30）';
+      setTimeout(function(){
+        showSessionNote(noteProbe, 'resume');
+        reportUi('sessionnote-shown');
+      }, 1500);
+      setTimeout(function(){
+        var box = chatBox();
+        var txt = box ? String(box.textContent || '') : '';
+        var ok = (txt.indexOf('已接续 probe-project 的会话') >= 0) && (String(CJ.sessionNote || '') === noteProbe);
+        window.__sessionNoteProbe = { ok: ok, note: String(CJ.sessionNote || '') };
+        reportUi(ok ? 'sessionnote-ok' : 'sessionnote-miss');
+      }, 2600);
       return;
     }
     // 聊天窗宽度拖动自检（LINGQU_UI_PROBE=resize，0.39.39）：

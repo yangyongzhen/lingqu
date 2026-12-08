@@ -301,6 +301,17 @@ public func fingerprintLibrary(): ArrayList<Fingerprint> {
         "前端调用会变成 `command not found`；③ 判据：该错误消失且 `invoke_handler` 里命令名仍在",
         "", PK_GUIDE))
 
+    // FP-032（0.39.212，rust-music-3 一键迁移实测）：材料齐全、包名也对，但**口令解不开 .p12**。
+    // 与 FP-023（证书不配套）长得像，处置不同：这里要的是"自己重建一套口令"。
+    lib.add(Fingerprint("FP-032", "11014003",
+        "签名材料文件齐全、包名也对，但 `build-profile.json5` 里那段 hvigor 加密口令解不开这个 `.p12`——" +
+        "hvigor 报 `ERROR: 11014003 Init keystore failed / keystore password was incorrect`。" +
+        "常见成因：材料是从 DevEco（`~/.ohos/config/…`）拷来的、或本机 `material/` 重建过 ⇒ 口令密文与本机 workKey 不配套",
+        "① **别猜口令、别重装依赖**（这条与编译/ArkTS 无关）；② 重建一套自己掌口令的材料：" +
+        "`lingqu-cli sign --auto --newKeys --path .`（旧材料改名留底，随后重下证书并写回 signingConfigs）；" +
+        "③ 判据：重跑 `lingqu-cli hap --path .` 出现 `signed=true`，且 `sign` 落档 `ok=true / canInstallDevice=true`",
+        "", PK_GUIDE))
+
     return lib
 }
 

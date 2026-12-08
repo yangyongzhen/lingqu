@@ -125,9 +125,61 @@ public func hapHasSo(entries: HapEntries, soName: String): Bool {
     }
 }
 
+/**
+ * 纯函数：取行内的鸿蒙/hvigor 错误码（`ERROR: 11014003 …`、`00303074`、`9568322` 这类 6 位以上数字）。
+ * 取不到返回空串。
+ */
+public func hvigorErrorCodeOf(line: String): String {
+    let bytes = line.toArray()
+    let n = Int64(bytes.size)
+    var i: Int64 = 0
+    while (i < n) {
+        if (bytes[i] >= 48 && bytes[i] <= 57) {
+            var j = i
+            while (j < n && bytes[j] >= 48 && bytes[j] <= 57) {
+                j += 1
+            }
+            if (j - i >= 6) {
+                return line[i..j]
+            }
+            i = j
+        } else {
+            i += 1
+        }
+    }
+    return ""
+}
+
+/**
+ * 纯函数：从候选错误行里挑**最能指路**的那条——**带错误码的优先**，都没有才取第一条。
+ *
+ * 为什么必须这样（0.39.212，rust-music-3 一键迁移实测）：hvigor 输出顺序是
+ * `> hvigor ERROR: Failed :entry:default@SignHap...` 在前、真正的原因
+ * `ERROR: 11014003 Init keystore failed / keystore password was incorrect` 在后。
+ * 取第一条 ⇒ 落档 `firstError` 只有"某个 task 失败"，人（和 agent）还得自己扒日志；
+ * 而 11014003 一句话就指明"口令不对、要 --newKeys"。
+ */
+public func pickFirstErrorOf(candidates: ArrayList<String>): String {
+    var firstAny = ""
+    for (l in candidates) {
+        let t = l.trimAscii()
+        if (t.size == 0) {
+            continue
+        }
+        if (firstAny == "") {
+            firstAny = t
+        }
+        if (hvigorErrorCodeOf(t) != "") {
+            return t
+        }
+    }
+    return firstAny
+}
+
 /** 解析 hvigor 的 stdout/stderr：成功标志 + 错误行 + 产物名 */
 public func parseHvigorOutput(text: String): HvigorResult {
     let r = HvigorResult()
+    let errs = ArrayList<String>()
     for (raw in text.split("\n", -1)) {
         let line = stripAnsi(raw).trimAscii()
         if (line.size == 0) {
@@ -139,9 +191,7 @@ public func parseHvigorOutput(text: String): HvigorResult {
         let isErr = line.startsWith("ERROR") || line.contains("ArkTS Compiler Error") || line.contains("> hvigor ERROR")
         if (isErr) {
             r.errorCount += 1
-            if (r.firstError == "") {
-                r.firstError = line
-            }
+            errs.add(line)
         }
         if (line.contains(".hap")) {
             let name = hapNameIn(line)
@@ -154,6 +204,8 @@ public func parseHvigorOutput(text: String): HvigorResult {
     if (text.contains("BUILD FAILED")) {
         r.built = false
     }
+    // 带错误码的那行更能指路（见 pickFirstErrorOf 的注释）
+    r.firstError = pickFirstErrorOf(errs)
     return r
 }
 

@@ -169,6 +169,10 @@ public class TaskBoard {
     public var updatedAt: String = ""
     /** cjh 会话 id：断点续迁要能"连 agent 会话一起续"（页面重连后 resume_session） */
     public var sessionId: String = ""
+    /** 记这个会话 id 的时刻（ISO 串）；界面要能说"上次 21:30"（0.39.213） */
+    public var sessionAt: String = ""
+    /** 这个会话是**哪个工程**的（工程名）；换工程后界面要能说清"会话属于上一个工程" */
+    public var sessionProject: String = ""
     public var steps: ArrayList<TaskStep> = ArrayList<TaskStep>()
 
     public init() {}
@@ -196,6 +200,8 @@ public class TaskBoard {
         o.put("path", JsonString(this.path))
         o.put("updatedAt", JsonString(this.updatedAt))
         o.put("sessionId", JsonString(this.sessionId))
+        o.put("sessionAt", JsonString(this.sessionAt))
+        o.put("sessionProject", JsonString(this.sessionProject))
         o.put("next", JsonString(firstUnfinished(this)))
         let p = taskProgress(this)
         o.put("done", JsonInt(p.done))
@@ -255,6 +261,8 @@ public func parseTaskBoardValue(root: JsonValue): TaskBoard {
             board.path = jsonStrField(root, "path")
             board.updatedAt = jsonStrField(root, "updatedAt")
             board.sessionId = jsonStrField(root, "sessionId")
+            board.sessionAt = jsonStrField(root, "sessionAt")
+            board.sessionProject = jsonStrField(root, "sessionProject")
             match (root.asObject().get("steps")) {
                 case Some(v) =>
                     match (v.kind()) {
@@ -405,4 +413,87 @@ public func redoFromStep(board: TaskBoard, id: String): Bool {
         }
     }
     return true
+}
+
+// ===== 0.39.213：会话接续要说清"这是哪一代" =====
+//
+// 背景（用户实测发问：「我启动后聊天窗口里还有内容，上次 cjh 的会话还保持了？这合理吗？」）：
+// 结论是**合理**——断点续迁要连 agent 会话一起续（`tasks.json` 记 `sessionId`，页面连上发
+// `resume_session`）。但界面只写了「↻ 已按会话历史重建对话（N 条）」，读者分不清这是
+// 刚才那次、昨天的、还是**别的工程**的（§4-94 / §4-133：显示旧内容必须标"哪一代"）。
+// 这里把这句话做成纯函数，页面只负责显示，判据在仓颉侧单测（D-009）。
+
+/** 纯函数：从 ISO 时间串里取 `HH:MM`（`2026-12-08T21:30:48.1+08:00` → `21:30`）；认不出就给前 16 字 */
+public func shortTimeOf(iso: String): String {
+    let t = iso.trimAscii()
+    if (t.size == 0) {
+        return ""
+    }
+    match (t.indexOf("T")) {
+        case Some(i) =>
+            if (Int64(t.size) >= i + 6) {
+                return t[i + 1..i + 6]
+            }
+        case None => ()
+    }
+    if (Int64(t.size) > 16) {
+        return t[0..16]
+    }
+    return t
+}
+
+/**
+ * 纯函数：工程路径的归一化 key（`\`→`/`、去尾分隔符、小写）。
+ *
+ * 为什么不直接比字符串：后端回投 `E:\test\x`、界面里存的是 `E:/test/x`，同一个工程会被判成两个（§4-95 同族）。
+ */
+public func projectPathKeyOf(p: String): String {
+    var s = p.trimAscii()
+    // 先去尾分隔符（`\` 与 `/` 都认）
+    while (s.size > 1 && (s.endsWith("/") || s.endsWith("\\"))) {
+        s = s[0..Int64(s.size) - 1]
+    }
+    // 再逐字节归一：`\`→`/`、A-Z→a-z。
+    // 为什么按字节做而不是 `replace("\\","/")` + `toAsciiLower()`：两者本身没问题（仓里 `export_feed.cj`
+    // 与 `cjh_settings.cj` 都在用），这里按字节写只是为了**不依赖它们的更多语义**（是否全量替换、
+    // 非 ASCII 是否受影响），一眼能验。注意：0.39.213 那次断言红**不是**它们的错——
+    // 是测试里的 `\\` 被 heredoc 吞成 `\t`/`\r`，夹具错了（§4-24 的反面教训：先确认夹具再怀疑 API）。
+    let out = ArrayList<Byte>()
+    for (b in s.toArray()) {
+        var v = b
+        if (b == 92) {
+            v = 47
+        }
+        out.add(if (v >= 65 && v <= 90) { UInt8(Int64(v) + 32) } else { v })
+    }
+    return String.fromUtf8(out.toArray())
+}
+
+/** 纯函数：两个工程路径是否同一个（空串一律算"不同"，避免"都不知道"被判成"一样"） */
+public func sameProjectPathOf(a: String, b: String): Bool {
+    let ka = projectPathKeyOf(a)
+    let kb = projectPathKeyOf(b)
+    if (ka.size == 0 || kb.size == 0) {
+        return false
+    }
+    return ka == kb
+}
+
+/**
+ * 纯函数：会话接续提示语（**空串 = 没有会话，界面别显示**）。
+ *
+ * - 同一个工程：`已接续 <工程> 的会话（上次 21:30）`
+ * - 换了工程：`当前 AI 会话属于上一个工程 <工程>（上次 21:30）；要干净上下文就点 AI 面板右上的「＋ 新建会话」`
+ *
+ * 注意：换工程时**不清会话**是有意的（同一轮迁移跨小时，清了等于丢上下文）；
+ * 但必须说清"这对话不是当前工程的"（§4-134：换了上下文还拿别人的东西冒充现状，是另一种谎报）。
+ */
+public func sessionResumeNoteOf(sessionProject: String, sessionAt: String, sameProject: Bool): String {
+    let proj = if (sessionProject.size > 0) { sessionProject } else { "上一轮工程" }
+    let when = shortTimeOf(sessionAt)
+    let stamp = if (when.size > 0) { "（上次 ${when}）" } else { "" }
+    if (sameProject) {
+        return "已接续 ${proj} 的会话${stamp}"
+    }
+    return "当前 AI 会话属于上一个工程 ${proj}${stamp}；要干净上下文就点 AI 面板右上的「＋ 新建会话」"
 }

@@ -3051,6 +3051,10 @@ public class UiReportCommand <: CommandHandler {
         // 断线恢复（0.39.33）：收到 history_messages 后按历史重建了几条
         o.put("historyIn", JsonInt(argInt(args, "historyIn", 0)))
         o.put("historyShown", JsonInt(argInt(args, "historyShown", 0)))
+        // 0.39.213：会话接续说清"哪一代"（提示语 + 归属工程 + 记录时刻）
+        o.put("sessionNote", JsonString(argStr(args, "sessionNote", "")))
+        o.put("sessionProject", JsonString(argStr(args, "sessionProject", "")))
+        o.put("sessionAt", JsonString(argStr(args, "sessionAt", "")))
         o.put("batchA4", JsonBool(argBool(args, "batchA4", false)))
         o.put("batchA1", JsonBool(argBool(args, "batchA1", false)))
         o.put("batchHtml", JsonString(argStr(args, "batchHtml", "")))
@@ -5315,6 +5319,21 @@ public class ResumeCommand <: CommandHandler {    public init() {}
 
         // 板子跟着工程走：有 path 用它，没给就沿用板子里记的工程路径（"接着上次继续"）
         let writePath = if (path.size > 0) { path } else { board.path }
+        // 0.39.213：记会话 id 的同时记"什么时候、哪个工程"——否则界面无法说清这是哪一代的会话
+        // （用户实测发问"重启后聊天还有内容，合理吗"⇒ 合理，但必须标明来源）
+        if (action == "session") {
+            if (board.sessionId.size > 0) {
+                board.sessionAt = DateTime.now().toString()
+                board.sessionProject = if (board.project.size > 0) {
+                    board.project
+                } else {
+                    projectNameOf(writePath)
+                }
+            } else {
+                board.sessionAt = ""
+                board.sessionProject = ""
+            }
+        }
         var outError = ""
         if (err == "") {
             outError = saveTaskBoard(board, writePath)
@@ -5341,6 +5360,12 @@ public class ResumeCommand <: CommandHandler {    public init() {}
         res.put("percent", JsonInt(p.percent))
         res.put("hint", JsonString(resumeHint(board)))
         res.put("sessionId", JsonString(board.sessionId))
+        // 0.39.213：会话接续要说清"哪一代"。两种提示语都在后端算好（文本单源、可单测），
+        // 页面只按"当前会话是不是本工程的"挑一条显示（别在前端再拼一遍，§4-166 同族）。
+        res.put("sessionAt", JsonString(board.sessionAt))
+        res.put("sessionProject", JsonString(board.sessionProject))
+        res.put("sessionNoteSame", JsonString(sessionResumeNoteOf(board.sessionProject, board.sessionAt, true)))
+        res.put("sessionNoteOther", JsonString(sessionResumeNoteOf(board.sessionProject, board.sessionAt, false)))
         res.put("summary", JsonString(taskBoardSummary(board)))
         res.put("steps", arr)
         // 报告落档（0.39.64，用户实测"AI 跑完 8/8、报告也自动生成了，但左栏「报告」徽标仍是未开始"）：

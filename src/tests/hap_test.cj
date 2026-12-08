@@ -250,6 +250,57 @@ public func testHapSignHintMissingMaterial(): Unit {
     @Assert(both.contains("00303074"), true)
 }
 
+// 0.39.212（rust-music-3 一键迁移实测）：材料齐全、包名也对，但口令解不开 .p12。
+// 现场 hvigor 原文：`> hvigor ERROR: Failed :entry:default@SignHap...` 在前，
+// `ERROR: 11014003 Init keystore failed / keystore password was incorrect` 在后。
+@Test
+public func testHapSignHintKeystorePassword(): Unit {
+    let log = """
+    > hvigor ERROR: Failed :entry:default@SignHap...
+    > hvigor ERROR: Tools execution failed.
+    12-08 20:53:46.524  ERROR -
+    ERROR: 11014003 Init keystore failed
+    Error Message: keystore password was incorrect
+    > hvigor ERROR: BUILD FAILED in 4 s 458 ms
+    """
+    let hint = hapSignHint(log)
+    @Assert(hint.contains("11014003"), true)
+    // 必须点明"别猜口令 / 别重装依赖"，并给可照做的命令
+    @Assert(hint.contains("newKeys"), true)
+    @Assert(hint.contains("口令"), true)
+    // 同族但不同成因的两条不许互相抢：只有 11111002 时不能报成口令问题
+    @Assert(hapSignHint("hvigor ERROR: 11111002 Signature material verification failed").contains("11014003"), false)
+}
+
+// 0.39.212：firstError 必须挑**带错误码**的那条（否则落档里只剩"某个 task 失败"）
+@Test
+public func testPickFirstErrorPrefersCodedLine(): Unit {
+    let errs = ArrayList<String>()
+    errs.add("> hvigor ERROR: Failed :entry:default@SignHap...")
+    errs.add("> hvigor ERROR: Tools execution failed.")
+    errs.add("ERROR: 11014003 Init keystore failed")
+    @Expect(pickFirstErrorOf(errs), "ERROR: 11014003 Init keystore failed")
+    // 都没有错误码 ⇒ 退回第一条（不许返回空）
+    let plain = ArrayList<String>()
+    plain.add("> hvigor ERROR: Failed :entry:default@CompileArkTS")
+    plain.add("Error Message: something broke")
+    @Expect(pickFirstErrorOf(plain), "> hvigor ERROR: Failed :entry:default@CompileArkTS")
+    // 空清单 ⇒ 空串
+    let none = ArrayList<String>()
+    @Expect(pickFirstErrorOf(none), "")
+}
+
+@Test
+public func testHvigorErrorCodeOf(): Unit {
+    @Expect(hvigorErrorCodeOf("ERROR: 11014003 Init keystore failed"), "11014003")
+    @Expect(hvigorErrorCodeOf("> hvigor ERROR: 00303074 Configuration Error"), "00303074")
+    @Expect(hvigorErrorCodeOf("error: could not compile note-gen due to 8 previous errors"), "")
+    // 太短的数字不算错误码（避免把行号/毫秒当码）
+    @Expect(hvigorErrorCodeOf("hvigor BUILD FAILED in 4 s 458 ms"), "")
+    // 出错行里同时有多个数字时取**第一个** 6 位以上
+    @Expect(hvigorErrorCodeOf("12-08 20:53:46.524 ERROR: 11014003 Init keystore failed"), "11014003")
+}
+
 /*
  * 0.39.51：命令行输出解码必须**永不抛异常**。
  *
