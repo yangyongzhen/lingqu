@@ -4451,7 +4451,9 @@ public class SignCommand <: CommandHandler {
             // 什么时候要它：材料是从别处拷来的 / `material/` 重建过 —— 旧 .p12 的口令无人知道，
             // 密文解不开就没法用本机 workKey 重加密，hvigor 必然报 00303242。
             inp.forceNewKeys = argBool(args, "newKeys", false) || envOr("LINGQU_SIGN_NEWKEYS", "") == "1"
-            let result = autoSign(inp, token)
+            // 0.39.214：走"带登录"的编排——需要授权时**等到底**（进程活着，回调端口才有效），
+            // 成功后在同一个进程里接着签完。原来这里调 autoSign，登录起完 2 秒就随进程退出而死。
+            let result = autoSignWithLogin(inp, token)
             res4 = result.toJson()
             res4.put("bundleName", JsonString(bundle))
             res4.put("udid", JsonString(udid))

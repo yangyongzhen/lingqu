@@ -342,3 +342,42 @@ public func testUsableCertAndStaleSelection(): Unit {
     allLive.add(live)
     @Assert(staleCertsOf(allLive).size, 0)
 }
+// ============================================================
+// 0.39.214：等授权回调的裁决（"总卡在签名"就是死在这一层）
+// ============================================================
+//
+// 现场（用户实测）：「为啥总卡在签名啊？也没见弹出来浏览器啊」。
+// 真因：`sign --auto` 起登录后只等 2 秒取 URL 就返回，进程退出 ⇒ 回调端口关闭 ⇒
+// 用户在浏览器授权后回调打空 ⇒ token 永远存不下来 ⇒ 下次还是"token 失效"。
+// 这三档判定必须分清：把"超时"写成"失败"会诱导人去改签名方案。
+
+@Test
+public func testLoginWaitVerdictOf(): Unit {
+    // 完成且无错误 = ok
+    @Expect(loginWaitVerdictOf(true, false, "", 1000, 180000), "ok")
+    // 完成但报错 = failed
+    @Expect(loginWaitVerdictOf(true, false, "回调 code 不匹配", 1000, 180000), "failed")
+    // 还没完成、线程在跑 = 继续等（空串）
+    @Expect(loginWaitVerdictOf(false, true, "", 1000, 180000), "")
+    // 到点 = timeout（**不是** failed）
+    @Expect(loginWaitVerdictOf(false, true, "", 180000, 180000), "timeout")
+    // 线程没了（running=false 且没 done）= failed，不能当超时继续等
+    @Expect(loginWaitVerdictOf(false, false, "", 1000, 180000), "failed")
+    // limitMs=0 表示"不等"，但仍在跑也不许立刻判 timeout 之外的东西
+    @Expect(loginWaitVerdictOf(false, true, "", 0, 0), "")
+}
+
+@Test
+public func testLoginWaitSecsOf(): Unit {
+    // 缺省 180 秒（够人在浏览器点完）
+    @Expect(loginWaitSecsOf(""), 180)
+    @Expect(loginWaitSecsOf("   "), 180)
+    // 显式覆盖
+    @Expect(loginWaitSecsOf("300"), 300)
+    @Expect(loginWaitSecsOf("0"), 0)
+    // 非法值回落默认（别把 "abc" 当成 0 秒，那等于立刻放弃）
+    @Expect(loginWaitSecsOf("abc"), 180)
+    @Expect(loginWaitSecsOf("12a"), 180)
+    // 上限夹取：再长就该由人自己判断
+    @Expect(loginWaitSecsOf("99999"), 7200)
+}

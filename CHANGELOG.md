@@ -5,7 +5,42 @@
 
 ---
 
-## [0.39.213] - 2026-12-08
+## [0.39.214] - 2026-12-08
+
+**修「总卡在签名」的死循环：`sign --auto` 起完登录就退出，回调端口随之关闭。**
+
+用户实测两连问：「为啥总卡在签名啊？也没见弹出来浏览器啊」。
+
+### 根因（两件事是同一个设计缺陷的两面）
+`sign --auto` 遇到 token 失效 → `startLoginForAuto` → `startSignLogin(true)` **spawn 后台线程**
+跑 `agcLogin(300s)`（起本机回调服务、开浏览器、等回调）。但 `startLoginForAuto` **只等 2 秒取 URL**
+就返回，`autoSign` 随即失败返回，**CLI 进程退出** ⇒ 那个回调服务与登录线程一起被杀 ⇒
+用户在浏览器里授权后的回调打到**已关闭的端口** ⇒ token 永远存不下来 ⇒ 下次还是"token 失效"。
+**这就是"总卡在签名"：不是材料反复坏，是登录永远没法完成。**
+
+浏览器那半是**文案写死**：`openUrlInBrowser` 失败只 `println` 到 stdout，
+而 `out.error` 无论开没开都写「**已自动打开** AGC 授权页」；另外 `publishSignLoginUrl` 只写
+**CLI 自己进程**的内存，界面侧 `signLoginState` 恒 `idle`、`signLoginUrl` 恒空。
+
+### Fixed
+- **进程活着等结果**（`startLoginForAuto` 改为返回 Bool）：拿到 URL 后继续等授权回调，
+  有界（默认 **180 秒**，`LINGQU_SIGN_LOGIN_WAIT` 覆盖，非法值回落默认、上限 7200）。
+- **登录成功就在同一进程里签完**：新增 `autoSignWithLogin`（命令层用它），重读令牌再完整跑一遍
+  `autoSign`；`autoSign` 本身保持"不碰网络、不起服务"（单测 `testAutoSignFailsFastWithoutToken` 依赖这点）。
+- **浏览器结果如实回报**：`SignLoginState.browserErr` + `signLoginStatusJson.browserErr`，
+  `out.error` 只有真开成功才说"已自动打开"，否则写"打不开浏览器（原因），请手动打开：<url>"。
+- 三档裁决分清楚（`loginWaitVerdictOf`）：`ok` / `failed` / `timeout`；**超时不许写成失败**
+  （那会诱导人去改签名方案，而其实只是人还没在浏览器点完）。超时文案点明"回调端口会随命令结束关闭"，
+  并给出两条能成的路：界面「华为账号登录」（进程常驻）或后台跑 `sign --login`。
+
+### 单测
+`testLoginWaitVerdictOf`（三档 + "线程没了算 failed" + limit=0）、`testLoginWaitSecsOf`（缺省/覆盖/非法回落/上限夹取）。
+
+### 未验
+真机上的"人在浏览器点完 → 同进程签完"这一整条需要一次真实授权（AGC 账号操作），本轮只验到
+纯函数判定与构建门禁；`sign --auto` 的实测见下一轮。
+
+
 
 **会话接续要说清"这是哪一代"（用户实测发问：重启后聊天还有内容，合理吗）。**
 

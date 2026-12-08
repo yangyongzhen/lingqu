@@ -48,10 +48,41 @@ public class SignLoginState {
     public var error: String = ""
     public var userName: String = ""
     public var startedAt: Int64 = 0
+    /**
+     * 打开浏览器的**真实结果**（空 = 打开成功）。
+     *
+     * 0.39.214（用户实测「也没见弹出来浏览器啊」）：`sign --auto` 的文案原来**写死**成
+     * "已自动打开 AGC 授权页"，而 `rundll32` 失败只 `println` 到 stdout ⇒ 落档里"开了"与"没开"
+     * 长得一模一样。现在把结果收进状态，再由调用方如实写进 `out.error`。
+     */
+    public var browserErr: String = ""
 }
 
 let gSignLoginLock = Mutex()
 var gSignLoginState = SignLoginState()
+
+/** 登录状态快照（同包内直接用，避开 JSON 往返；界面仍走 `signLoginStatusJson`） */
+public func signLoginSnapshot(): SignLoginState {
+    let s = SignLoginState()
+    synchronized(gSignLoginLock) {
+        s.running = gSignLoginState.running
+        s.done = gSignLoginState.done
+        s.url = gSignLoginState.url
+        s.port = gSignLoginState.port
+        s.error = gSignLoginState.error
+        s.userName = gSignLoginState.userName
+        s.startedAt = gSignLoginState.startedAt
+        s.browserErr = gSignLoginState.browserErr
+    }
+    return s
+}
+
+/** 记录"打开浏览器"的真实结果（空串 = 成功） */
+func publishSignBrowserErr(msg: String): Unit {
+    synchronized(gSignLoginLock) {
+        gSignLoginState.browserErr = msg
+    }
+}
 
 /** 登录页地址一算出来就公布（在 `agcLogin` 里回调），界面据此上屏可点链接 */
 func publishSignLoginUrl(url: String, port: Int64): Unit {
@@ -129,6 +160,7 @@ public func signLoginStatusJson(): JsonObject {
         o.put("error", JsonString(gSignLoginState.error))
         o.put("userName", JsonString(gSignLoginState.userName))
         o.put("startedAt", JsonInt(gSignLoginState.startedAt))
+        o.put("browserErr", JsonString(gSignLoginState.browserErr))
     }
     return o
 }
@@ -497,6 +529,7 @@ public func agcLogin(timeoutSec: Int64, openBrowser: Bool): AgcLoginOutcome {
     println("──────────────────────────────────────────────")
     if (openBrowser) {
         let msg = openUrlInBrowser(url)
+        publishSignBrowserErr(msg)
         if (msg != "") {
             println("  ${msg}（可手动复制上面的链接到浏览器）")
         }

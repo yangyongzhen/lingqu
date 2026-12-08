@@ -499,6 +499,15 @@ public func agcCertDelete(accessToken: String, uid: String, teamId: String,
  * 顺序照 flutter：先 `objects/url/reapply`（body 是 `{"sourceUrls":"<单字符串>"}`），
  * 拿到 `urlsInfo[0].newUrl`，校验 SSRF 护栏与 sha256 后再落盘。
  */
+/**
+ * 最近一次下载失败的原因（curl 的退出码/报错 + 内置客户端的 status）——**证据别丢**。
+ *
+ * 0.39.214 现场：⑥ 只报「curl 与内置客户端都没拿到内容」，而两边的输出都被丢掉
+ * （`let (code, _, _)`）⇒ 分不清是"URL 过期"、"curl 不在 PATH"还是"内置客户端 403"。
+ * 与 §4-57 同族：**失败必须把第一条失败贴出来**，否则下一个人只能重跑一遍。
+ */
+var gLastDownloadErr = ""
+
 public func agcDownloadObject(accessToken: String, uid: String, teamId: String, sourceUrl: String,
     destPath: String): (String, String) {
     if (sourceUrl == "") {
@@ -526,7 +535,8 @@ public func agcDownloadObject(accessToken: String, uid: String, teamId: String, 
     // 所以这里优先走系统 curl（Win10+ / Linux 都自带），拿不到再退回内置客户端。
     let bytes = downloadRawBytes(newUrl)
     if (bytes.size == 0) {
-        return ("", "下载失败：curl 与内置客户端都没拿到内容（URL 可能已过期，签名链有效期很短）")
+        let why = if (gLastDownloadErr.size > 0) { "（${gLastDownloadErr}）" } else { "" }
+        return ("", "下载失败：curl 与内置客户端都没拿到内容${why}（URL 可能已过期，签名链有效期很短）")
     }
     if (bytes.size == 0) {
         return ("", "下载到 0 字节（AGC 对象可能已过期）")
@@ -624,6 +634,7 @@ public func digitsOnlyValue(s: String): Int64 {
  * 签名就对不上 → 403。curl 是"把 URL 当字节"的，最稳。Win10 1803+ 与主流 Linux 都自带。
  * 返回值：拿到的字节（失败返回空）。
  */
+
 public func downloadRawBytes(url: String): Array<Byte> {
     let tmp = "${agcTempDir()}/lingqu-dl-${toHexLower(randomBytes(4))}.bin"
     // `-sS` 静默但报错、`-L` 跟随跳转、`-f` HTTP 错误码当失败、`--max-time` 防挂死
@@ -637,13 +648,18 @@ public func downloadRawBytes(url: String): Array<Byte> {
     args.add(tmp)
     args.add(url)
     try {
-        let (code, _, _) = executeWithOutput("curl", args.toArray())
+        let (code, _, errOut) = executeWithOutput("curl", args.toArray())
         if (code != 0) {
             // curl 不可用或下载失败：退回内置客户端（可能仍失败，但至少留证据）
             let r = agcHttp("GET", url, ArrayList<String>(), "", 60000)
             if (r.error == "" && r.status == 200) {
                 return r.body.toArray()
             }
+            var e = lenientUtf8(errOut).trimAscii()
+            if (Int64(e.size) > 180) {
+                e = e[0..180]
+            }
+            gLastDownloadErr = "curl exit=${code}「${e}」；内置客户端 status=${r.status} ${r.error}"
             return []
         }
         if (!exists(Path(tmp))) {

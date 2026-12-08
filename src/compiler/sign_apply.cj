@@ -126,7 +126,7 @@ public class AutoSignInput {
  * （轨迹里只有它复述这句话），界面那边也没入口（`signLoginState=idle`），于是它继续绕圈。
  * 判据（D-015：把器官递到手上）：**自动签名自己把登录起起来**并把链接交出去，别指望 agent 再跑一条命令。
  */
-func startLoginForAuto(out: AutoSignOutcome): Unit {
+func startLoginForAuto(out: AutoSignOutcome): Bool {
     out.needLogin = true
     try {
         startSignLogin(true)
@@ -134,26 +134,168 @@ func startLoginForAuto(out: AutoSignOutcome): Unit {
         out.add("① 登录：启动失败（${e}）")
         out.error = "登录没起来（${e}）；点界面「华为账号登录」授权后重跑 `sign --auto --path .`；" +
             "**不要**绕道去 DevEco 手工签名或换别的签名方案。"
-        return
+        return false
     }
     // 回调服务器算授权 URL 是异步的：实测 < 1s，这里最多等 2s（拿不到也不卡住）
     var url = ""
     for (_ in 0..10) {
-        let st = signLoginStatusJson()
-        url = strFieldOf(st, "url")
+        url = signLoginSnapshot().url
         if (url.size > 0) {
             break
         }
         sleep(Duration.millisecond * 200)
     }
     out.loginUrl = url
-    if (url.size > 0) {
-        out.error = "令牌已失效，**已自动打开 AGC 授权页**（${url}）；在浏览器里授权完成后直接重跑 " +
-            "`sign --auto --path .` 即可（不用再单独跑 `--login`）；" +
-            "**不要**去 DevEco 手工点签名、也别换别的签名方案。"
-    } else {
-        out.error = "令牌已失效，已启动 AGC 登录；点界面「华为账号登录」授权后重跑 `sign --auto --path .`；" +
+    if (url.size == 0) {
+        out.error = "登录没起来（拿不到授权页地址）；点界面「华为账号登录」授权后重跑 `sign --auto --path .`；" +
             "**不要**绕道去 DevEco 手工签名或换别的签名方案。"
+        return false
+    }
+    // **进程必须活着等回调**（0.39.214）：原来这里只等 2 秒取 URL 就返回，CLI 进程随即退出，
+    // 回调服务端口随之关闭 ⇒ 用户在浏览器授权后的回调打到一个死端口 ⇒ token 永远存不下来，
+    // 下次 `sign --auto` 还是"token 失效"（用户实测「为啥总卡在签名」的真因）。
+    let limitMs = loginWaitSecsOf(envOf("LINGQU_SIGN_LOGIN_WAIT")) * 1000
+    var waited: Int64 = 0
+    var verdict = ""
+    while (verdict.size == 0) {
+        let st = signLoginSnapshot()
+        verdict = loginWaitVerdictOf(st.done, st.running, st.error, waited, limitMs)
+        if (verdict.size > 0) {
+            break
+        }
+        sleep(Duration.millisecond * 200)
+        waited += 200
+    }
+    let st = signLoginSnapshot()
+    // 浏览器到底开没开，用**真实结果**说话（原来这句是写死的）
+    let opened = if (st.browserErr.size == 0) {
+        "已自动打开授权页"
+    } else {
+        "打不开浏览器（${st.browserErr}），请手动打开"
+    }
+    if (verdict == "ok") {
+        out.add("① 登录：完成（${st.userName}）")
+        return true
+    }
+    if (verdict == "failed") {
+        out.error = "${opened}：${url}；登录失败：${st.error}；" +
+            "点界面「华为账号登录」重试后跑 `sign --auto --path .`；**不要**去 DevEco 手工签名。"
+        return false
+    }
+    out.error = "${opened}：${url}；本命令已等 ${waited / 1000} 秒仍未收到授权回调" +
+        "（回调端口会随命令结束关闭）。要一次跑通：在界面点「华为账号登录」（界面进程常驻、端口不会关），" +
+        "或把 `lingqu-cli sign --login` 放后台跑完再 `sign --auto --path .`；" +
+        "**不要**去 DevEco 手工签名、也别换别的签名方案。"
+    return false
+}
+
+/**
+ * 纯函数：等授权回调时的裁决（返回空串 = 继续等）。
+ *
+ * `ok` / `failed` / `timeout` 三档必须分清：把"超时"写成"失败"会诱导人去改签名方案，
+ * 而实际只是"人还没在浏览器点完"（0.39.214 用户实测「总卡在签名」正是卡在这一层）。
+ */
+public func loginWaitVerdictOf(done: Bool, running: Bool, err: String, waitedMs: Int64,
+    limitMs: Int64): String {
+    if (done && err.size == 0) {
+        return "ok"
+    }
+    if (done && err.size > 0) {
+        return "failed"
+    }
+    if (!running && !done) {
+        return "failed"      // 登录线程已经没了（异常退出/被杀）
+    }
+    if (limitMs > 0 && waitedMs >= limitMs) {
+        return "timeout"
+    }
+    return ""
+}
+
+/** 纯函数：等登录的秒数（默认 180；`LINGQU_SIGN_LOGIN_WAIT` 覆盖；非法值回落默认，0 = 不等） */
+public func loginWaitSecsOf(raw: String): Int64 {
+    let t = raw.trimAscii()
+    if (t.size == 0) {
+        return 180
+    }
+    var n: Int64 = 0
+    for (b in t.toArray()) {
+        if (b < 48 || b > 57) {
+            return 180
+        }
+        n = n * 10 + (Int64(b) - 48)
+        if (n > 7200) {
+            return 7200       // 上限 2 小时：再长就该由人自己判断了
+        }
+    }
+    return n
+}
+
+/**
+ * 纯函数：需要登录时的提示语。
+ *
+ * **这里不起登录**——`autoSign` 必须保持"不碰网络、不起服务"，否则单测会挂住 3 分钟
+ * （`testAutoSignFailsFastWithoutToken` 就是钉这条的）。真正的登录编排在 `autoSignWithLogin`。
+ */
+func startLoginHintOf(): String {
+    return "先跑 `lingqu-cli sign --login`（或点界面「华为账号登录」）授权，再重跑 `sign --auto --path .`；" +
+        "**不要**去 DevEco 手工点签名、也别换别的签名方案。"
+}
+func reloadTokenAfterLogin(out: AutoSignOutcome): Option<AgcLoginOutcome> {
+    match (loadAgcToken()) {
+        case Some(t) => return Some(t)
+        case None =>
+            out.error = "登录已完成，但读不到本机令牌（${agcTokenPath()}）——重跑 `sign --auto --path .`"
+            return None
+    }
+}
+
+/**
+ * 带登录的自动签名（0.39.214）——**命令层用这个**；`autoSign` 保持不碰网络、不起服务（单测能跑）。
+ *
+ * 现场（用户实测「为啥总卡在签名」「也没见弹出来浏览器啊」）：
+ * 原来 `sign --auto` 在 token 失效时起了登录，却**只等 2 秒取 URL**就返回 ⇒ CLI 进程随即退出
+ * ⇒ 回调服务端口关闭 ⇒ 用户在浏览器授权后回调打到一个死端口 ⇒ token 永远存不下来
+ * ⇒ 每次都停在签名（死循环）。
+ *
+ * 现在：需要登录时**等到底**（有界，默认 180s），成功后重读令牌，再完整跑一遍 `autoSign`。
+ */
+public func autoSignWithLogin(inp: AutoSignInput, token: AgcLoginOutcome): AutoSignOutcome {
+    let gate = AutoSignOutcome()
+    if (token.accessToken == "" || token.userId == "") {
+        if (!startLoginForAuto(gate)) {
+            gate.error = "没有可用的登录令牌。" + gate.error
+            return gate
+        }
+        match (reloadTokenAfterLogin(gate)) {
+            case Some(t) =>
+                let out = autoSign(inp, t)
+                out.needLogin = true
+                out.loginUrl = gate.loginUrl
+                return out
+            case None => return gate
+        }
+    }
+    let first = autoSign(inp, token)
+    if (!first.error.contains("拉团队列表失败")) {
+        return first
+    }
+    if (!startLoginForAuto(gate)) {
+        first.error = first.error + "；重新登录未完成：" + gate.error
+        first.needLogin = true
+        first.loginUrl = gate.loginUrl
+        return first
+    }
+    match (reloadTokenAfterLogin(gate)) {
+        case Some(t2) =>
+            let out = autoSign(inp, t2)
+            out.needLogin = true
+            out.loginUrl = gate.loginUrl
+            return out
+        case None =>
+            first.error = first.error + "；" + gate.error
+            first.needLogin = true
+            return first
     }
 }
 
@@ -161,8 +303,8 @@ public func autoSign(inp: AutoSignInput, token: AgcLoginOutcome): AutoSignOutcom
     let out = AutoSignOutcome()
     // ---------------- ① 令牌 ----------------
     if (token.accessToken == "" || token.userId == "") {
-        startLoginForAuto(out)
-        out.error = "没有可用的登录令牌。" + out.error
+        out.needLogin = true
+        out.error = "没有可用的登录令牌。" + startLoginHintOf()
         return out
     }
     var teamId = token.teamId
@@ -172,8 +314,8 @@ public func autoSign(inp: AutoSignInput, token: AgcLoginOutcome): AutoSignOutcom
                 teamId = t.id
                 out.add("② 团队：拉到 ${t.name}（${t.id}）")
             case None =>
-                startLoginForAuto(out)
-                out.error = "拉团队列表失败（token 可能已失效）。" + out.error
+                out.needLogin = true
+                out.error = "拉团队列表失败（token 可能已失效）。" + startLoginHintOf()
                 return out
         }
     } else {
