@@ -2057,30 +2057,31 @@ func writeDiscoveredRsRuleOf(srcDir: String, backupPath: String, filePath: Strin
 }
 
 /**
- * R2-PORT-025 扩展（0.39.209）：capabilities 权限随插件一起门控。
+ * R2-PORT-025 扩展（0.39.209，0.39.212 修作用域）：capabilities 权限随插件一起门控。
  *
  * 现场（note-gen 2026-12-07）：`R2-PORT-025` 已把 `tauri-plugin-dialog` 移出鸿蒙依赖，
  * 但 `capabilities/default.json`（**没有 `platforms`**，对所有平台生效）仍写着 `"dialog:default"`
  * ⇒ tauri-build 失败 `Permission dialog:default not found`（源码全绿，只有鸿蒙目标编不过）。
  *
  * 判据与处置：**桌面专属 capability** = 有 `platforms` 且不含 `openHarmony`。
- * 有它就把 dialog 条目搬过去（桌面行为不变、鸿蒙不再申请）；没有就**不改**——
- * 宁可报"需人工"，也不让桌面悄悄丢掉 dialog 权限（那是静默改行为）。
+ * 把 dialog 条目搬过去，桌面行为不变、鸿蒙不再申请。
+ *
+ * 0.39.212 修（note-gen 干净源复验抓到）：只认 `platforms` 不够——原来按目录顺序取**第一份**
+ * 桌面 capability，note-gen 里那是 `desktop-screenshot.json`（作用域 `desktop-screenshot-*`），
+ * 于是主窗口/编辑窗在桌面上**静默失去 dialog 权限**。现在两条：
+ * ① 优先选**作用域覆盖来源**的桌面 capability（`capabilityScopeCoversOf`）；
+ * ② 没有覆盖得住的就**新建一份作用域原样复制**的桌面 capability（`desktopDialogCapabilityTextOf`），
+ *    绝不把权限搬进一份比来源更窄的 capability。
  */
 func capabilityDialogGateOf(srcTauriDir: String, backupPath: String): String {
     let files = capabilityJsonFilesOf(srcTauriDir)
     if (files.size == 0) {
         return ""
     }
-    var deskFile = ""
-    for (p in files) {
-        if (capabilityPlatformsExcludeOhosOf(readTextOrEmpty(p))) {
-            deskFile = p
-            break
-        }
-    }
-    let movedAll = ArrayList<String>()
-    var noDesk: Int64 = 0
+    let notes = ArrayList<String>()
+    var movedTotal: Int64 = 0
+    let usedHosts = ArrayList<String>()
+    var needHuman: Int64 = 0
     for (p in files) {
         let t = readTextOrEmpty(p)
         if (capabilityHasPlatformsOf(t)) {
@@ -2090,29 +2091,34 @@ func capabilityDialogGateOf(srcTauriDir: String, backupPath: String): String {
         if (moved.size == 0) {
             continue
         }
-        if (deskFile.size == 0) {
-            noDesk += 1
+        // 去向先定，再摘除（摘了却没落地 = 桌面静默丢权限，§4-33 成对纪律）
+        let host = desktopDialogHostOf(srcTauriDir, backupPath, files, p, t, moved)
+        if (host.size == 0) {
+            needHuman += 1
             continue
         }
         if (writeDiscoveredRsRuleOf(srcTauriDir, backupPath, p, stripped)) {
-            for (m in moved) {
-                if (!movedAll.contains(m)) {
-                    movedAll.add(m)
-                }
+            movedTotal += moved.size
+            if (!usedHosts.contains(host)) {
+                usedHosts.add(host)
             }
         }
     }
-    var notes = ArrayList<String>()
-    if (movedAll.size > 0) {
-        let before = readTextOrEmpty(deskFile)
-        let after = appendPermsToCapabilityOf(before, movedAll)
-        if (after != before && writeDiscoveredRsRuleOf(srcTauriDir, backupPath, deskFile, after)) {
-            notes.add("capabilities：dialog 权限 ${movedAll.size} 条移到桌面专属 capability（${deskFile}）")
+    if (movedTotal > 0) {
+        var list = ""
+        for (i in 0..usedHosts.size) {
+            if (i > 0) {
+                list += "、"
+            }
+            list += usedHosts[i]
         }
+        notes.add("capabilities：dialog 权限 ${movedTotal} 条移到桌面专属 capability（${list}），" +
+            "作用域与原文件一致（不会让桌面某些窗口静默失去权限）")
     }
-    if (noDesk > 0) {
-        notes.add("capabilities：${noDesk} 份文件申请了 dialog 权限，但工程没有桌面专属 capability ⇒ " +
-            "未改动，需人工把这 ${noDesk} 份里的 dialog:* 迁到带 platforms 的文件（否则鸿蒙目标编译会报 Permission … not found）")
+    if (needHuman > 0) {
+        notes.add("capabilities：${needHuman} 份文件申请了 dialog 权限，但既没有覆盖得住的桌面 capability、" +
+            "也没法生成新文件 ⇒ 未改动，需人工把这 ${needHuman} 份里的 dialog:* 迁到带 platforms 且作用域相同的文件" +
+            "（否则鸿蒙目标编译会报 Permission … not found）")
     }
     var note = ""
     for (i in 0..notes.size) {
@@ -2124,9 +2130,82 @@ func capabilityDialogGateOf(srcTauriDir: String, backupPath: String): String {
     return note
 }
 
+/**
+ * 找到（或新建）承载 dialog 权限的桌面 capability，返回它的路径；失败返回空串。
+ *
+ * 选择顺序：① 已有的、`platforms` 排除鸿蒙且**作用域覆盖来源**的 capability（就地追加）；
+ * ② 都没有 ⇒ 新建 `capabilities/lingqu-desktop-dialog-<来源标识>.json`，作用域原样复制。
+ * ② 是 0.39.212 的关键：现有桌面 capability 的作用域常常比来源窄，塞进去就是静默缩权。
+ */
+func desktopDialogHostOf(srcTauriDir: String, backupPath: String, files: ArrayList<String>,
+    srcPath: String, srcText: String, perms: ArrayList<String>): String {
+    for (q in files) {
+        if (q == srcPath) {
+            continue
+        }
+        let qt = readTextOrEmpty(q)
+        if (!capabilityPlatformsExcludeOhosOf(qt)) {
+            continue
+        }
+        if (!capabilityScopeCoversOf(qt, srcText)) {
+            continue
+        }
+        let after = appendPermsToCapabilityOf(qt, perms)
+        if (after != qt && writeDiscoveredRsRuleOf(srcTauriDir, backupPath, q, after)) {
+            return q
+        }
+    }
+    let base = capabilityFileBaseOf(srcPath)
+    if (base.size == 0) {
+        return ""
+    }
+    let id = "lingqu-desktop-dialog-${base}"
+    let np = "${srcTauriDir}/capabilities/${id}.json"
+    if (!exists(Path(np))) {
+        try {
+            File.writeTo(np, desktopDialogCapabilityTextOf(srcText, id, perms).toArray())
+        } catch (e: Exception) {
+            return ""
+        }
+    } else if (!readTextOrEmpty(np).contains("\"${perms[0]}\"")) {
+        // 历史产物：文件在但缺这条权限 ⇒ 补上（幂等）
+        let cur = readTextOrEmpty(np)
+        let after = appendPermsToCapabilityOf(cur, perms)
+        if (after != cur) {
+            try {
+                File.writeTo(np, after.toArray())
+            } catch (e: Exception) {
+                return ""
+            }
+        }
+    }
+    if (exists(Path(np))) {
+        return np
+    }
+    return ""
+}
+
 public func backupFile(src: String, dst: String): Unit {    if (exists(Path(src)) && !exists(Path(dst))) {
         File.writeTo(dst, File.readFrom(src))
     }
+}
+
+/**
+ * 纯函数：`modules/manifest.txt` 里的相对路径 → 回滚目标绝对路径。
+ *
+ * manifest 存的是「相对 `writeDiscoveredRsRuleOf` 收到的 srcDir」：
+ * 改 `.rs` 时 srcDir 是 `<src-tauri>/src`（rel 形如 `main.rs`），
+ * 改 capability 时 srcDir 是 `<src-tauri>`（rel 形如 `capabilities/default.json`）。
+ *
+ * 旧实现一律拼 `${revSrcDir}/src/${rel}` ⇒ capability 的备份会被还原到
+ * `<src-tauri>/src/capabilities/…`（0.39.212 复验发现：那批文件其实从没被正确回滚过，
+ * 正是 §4-33「成对路径只改一处」那一族）。
+ */
+public func moduleManifestTargetOf(revSrcDir: String, rel: String): String {
+    if (rel.startsWith("capabilities/")) {
+        return "${revSrcDir}/${rel}"
+    }
+    return "${revSrcDir}/src/${rel}"
 }
 
 /**
@@ -2223,12 +2302,39 @@ public class RevertCommand <: CommandHandler {
                     if (!exists(Path(bak))) {
                         continue
                     }
-                    let target = "${revSrcDir}/src/${rel}"
+                    let target = moduleManifestTargetOf(revSrcDir, rel)
                     try {
                         File.writeTo(target, File.readFrom(bak))
                         restored.add(JsonString(target))
                     } catch (e: Exception) {
                         errMsg = "回滚 ${target} 失败：${e}"
+                    }
+                }
+            }
+            // 0.39.212：R2-PORT-025 新建的"只对桌面生效"的 dialog capability 属工具产物。
+            // 它没有"原文件"可还原（apply 前不存在），只有备份目录里那份新文件；回滚时必须删掉，
+            // 否则 revert 之后桌面还挂着一份我们加的 capability（§4-33：生成物要有配对清理）。
+            if (revSrcDir.size > 0) {
+                let capDir = "${revSrcDir}/capabilities"
+                if (exists(Path(capDir))) {
+                    var capEntries: Array<FileInfo> = []
+                    try {
+                        capEntries = Directory.readFrom(capDir)
+                    } catch (e: Exception) {
+                        capEntries = []
+                    }
+                    for (f in capEntries) {
+                        if (f.isDirectory() || !f.name.endsWith(".json") ||
+                            !f.name.startsWith("lingqu-desktop-dialog-")) {
+                            continue
+                        }
+                        let pth = "${capDir}/${f.name}"
+                        try {
+                            remove(Path(pth))
+                            removed.add(JsonString(pth))
+                        } catch (e: Exception) {
+                            errMsg = "删除 ${pth} 失败：${e}"
+                        }
                     }
                 }
             }

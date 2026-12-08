@@ -242,3 +242,15 @@ public func testSetupWiringBlockedWithout009(): Unit {
     @Assert(o.note.contains("R2-PORT-009"), true)
     @Assert(o.after.contains("install_panic_hook(app)"), true)
 }
+
+// ===== 0.39.212：modules/manifest.txt 的相对基准有两种（§4-33 成对路径）=====
+
+@Test
+public func testModuleManifestTargetOf(): Unit {
+    // 改 .rs 时 srcDir 是 `<src-tauri>/src` ⇒ rel 形如 `main.rs`
+    @Assert(moduleManifestTargetOf("/w/app/src-tauri", "main.rs"), "/w/app/src-tauri/src/main.rs")
+    // 改 capability 时 srcDir 是 `<src-tauri>` ⇒ rel 形如 `capabilities/default.json`。
+    // 旧实现一律补 `/src` ⇒ 还原到 `<src-tauri>/src/capabilities/…`（那批备份从没被正确回滚过）
+    @Assert(moduleManifestTargetOf("/w/app/src-tauri", "capabilities/default.json"),
+        "/w/app/src-tauri/capabilities/default.json")
+}

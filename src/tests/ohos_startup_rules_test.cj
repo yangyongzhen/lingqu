@@ -380,3 +380,114 @@ public func testSectionActiveForOhos(): Unit {
     @Assert(sectionActiveForOhos("[dependencies]"), true)
     @Assert(sectionActiveForOhos("[target.'cfg(target_os = \"android\")'.dependencies]"), false)
 }
+
+// ===== R2-PORT-025 扩展（0.39.212）：搬权限时**作用域不能变窄** =====
+//
+// 现场（note-gen 干净源复验）：`default.json`（作用域 main/screenshot/pdf-print-*/editor-*）
+// 里的 `dialog:default` 被搬进 `desktop-screenshot.json`（作用域只有 desktop-screenshot-*）
+// ⇒ 主窗口/编辑窗在桌面上静默失去 dialog 权限。下面几条把"覆盖不住就不许搬"钉住。
+
+@Test
+public func testCapabilityScopeEntriesOf(): Unit {
+    let wide = """
+    {
+      "identifier": "default",
+      "webviews": ["main", "screenshot", "pdf-print-*", "editor-*"],
+      "permissions": []
+    }
+    """
+    let es = capabilityScopeEntriesOf(wide)
+    @Assert(es.size, 4)
+    @Assert(es.contains("main"), true)
+    @Assert(es.contains("pdf-print-*"), true)
+    // 单行数组形态（desktop-screenshot 那种 windows）
+    let narrow = """
+    {
+      "platforms": ["macOS", "windows", "linux"],
+      "windows": ["desktop-screenshot-*"]
+    }
+    """
+    let ns = capabilityScopeEntriesOf(narrow)
+    @Assert(ns.size, 1)
+    @Assert(ns[0], "desktop-screenshot-*")
+    // 没有作用域键 = 作用于全部窗口，必须与"空列表"区分开
+    @Assert(capabilityScopeEntriesOf("{\"permissions\": []}").size, 0)
+}
+
+@Test
+public func testScopeEntryMatchesOf(): Unit {
+    @Assert(scopeEntryMatchesOf("*", "main"), true)
+    @Assert(scopeEntryMatchesOf("editor-*", "editor-1"), true)
+    @Assert(scopeEntryMatchesOf("editor-*", "main"), false)
+    @Assert(scopeEntryMatchesOf("main", "main"), true)
+    // 不是前缀匹配：main 不许匹配 main2
+    @Assert(scopeEntryMatchesOf("main", "main2"), false)
+}
+
+@Test
+public func testCapabilityScopeCovers(): Unit {
+    let src = "{\"webviews\": [\"main\", \"screenshot\", \"pdf-print-*\", \"editor-*\"]}"
+    let narrow = "{\"platforms\": [\"macOS\"], \"windows\": [\"desktop-screenshot-*\"]}"
+    // 现场那条：桌面那份比来源窄 ⇒ 覆盖不上（不许把权限搬过去）
+    @Assert(capabilityScopeCoversOf(narrow, src), false)
+    // 桌面那份没有作用域限制 ⇒ 覆盖一切
+    @Assert(capabilityScopeCoversOf("{\"platforms\": [\"macOS\"]}", src), true)
+    // 通配 `*` ⇒ 覆盖一切
+    @Assert(capabilityScopeCoversOf("{\"windows\": [\"*\"]}", src), true)
+    // 来源作用于全部窗口、桌面那份是窄的 ⇒ 不算覆盖（反方向也要判对）
+    @Assert(capabilityScopeCoversOf(narrow, "{\"permissions\": []}"), false)
+    // 逐条覆盖即可（桌面可以更宽）
+    @Assert(capabilityScopeCoversOf("{\"windows\": [\"main\", \"editor-*\"]}",
+        "{\"webviews\": [\"main\", \"editor-2\"]}"), true)
+}
+
+@Test
+public func testDesktopDialogCapabilityText(): Unit {
+    let src = """
+    {
+      "identifier": "default",
+      "webviews": ["main", "editor-*"],
+      "permissions": [
+        "dialog:default"
+      ]
+    }
+    """
+    let perms = ArrayList<String>()
+    perms.add("\"dialog:default\"")
+    let out = desktopDialogCapabilityTextOf(src, "lingqu-desktop-dialog-default", perms)
+    // 平台只列桌面三件套 ⇒ 这份对鸿蒙不生效（tauri-build 不再要求插件存在）
+    @Assert(capabilityPlatformsExcludeOhosOf(out), true)
+    // 作用域原样复制（搬完桌面行为不变）
+    @Assert(out.contains("\"webviews\": [\"main\", \"editor-*\"]"), true)
+    @Assert(capabilityScopeCoversOf(out, src), true)
+    @Assert(out.contains("\"dialog:default\""), true)
+    @Assert(out.contains("lingqu-desktop-dialog-default"), true)
+}
+
+@Test
+public func testCapabilityFileBaseOf(): Unit {
+    @Assert(capabilityFileBaseOf("/w/app/src-tauri/capabilities/default.json"), "default")
+    @Assert(capabilityFileBaseOf("E:\\w\\app\\capabilities\\desktop-screenshot.json"), "desktop-screenshot")
+    // 反例：逐字节 `"${b}"` 插值会得到十进制数字串（§4-62），这里断言结果里没有数字串
+    @Assert(capabilityFileBaseOf("default.json").contains("100"), false)
+}
+
+@Test
+public func testCapabilityRewriteKeepsCrlf(): Unit {
+    // 0.39.212 实测：CRLF 工程摘一行后整份变 LF ⇒ diff 变成全文件重写。
+    // 两个改写函数都必须保持原行尾（幂等性也要按字节成立）。
+    let crlf = "{\r\n  \"permissions\": [\r\n    \"store:default\",\r\n    \"dialog:default\"\r\n  ]\r\n}"
+    let (stripped, moved) = stripPluginPermsOf(crlf, "dialog")
+    @Assert(moved.size, 1)
+    @Assert(stripped.contains("\r\n"), true)
+    @Assert(stripped.replace("\r\n", "").contains("\n"), false)
+    // 追加同样保持
+    let perms = ArrayList<String>()
+    perms.add("\"dialog:default\"")
+    let appended = appendPermsToCapabilityOf(stripped, perms)
+    @Assert(appended.contains("\r\n"), true)
+    @Assert(appended.replace("\r\n", "").contains("\n"), false)
+    // LF 文件不许被改成 CRLF（反方向也要对）
+    let (lfOnly, _) = stripPluginPermsOf(crlf.replace("\r\n", "\n"), "dialog")
+    @Assert(lfOnly.contains("\r"), false)
+}

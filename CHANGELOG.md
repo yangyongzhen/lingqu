@@ -5,7 +5,67 @@
 
 ---
 
-## [0.39.211] - 2026-12-07
+## [0.39.212] - 2026-12-08
+
+**修 `R2-PORT-025` 搬权限时把窗口作用域搬窄（note-gen 干净源复验抓到）+ 两处同族路径/行尾缺陷。**
+
+### Fixed
+1. **搬 dialog 权限时作用域被缩小**（**静默改桌面行为**，本轮最重的一条）。
+   `capabilityDialogGateOf` 只判「有 `platforms` 且不含 `openHarmony`」就按目录顺序取**第一份**当宿主。
+   note-gen 里那份是 `desktop-screenshot.json`（作用域 `windows: ["desktop-screenshot-*"]`），
+   而 `default.json` 申请了 `dialog:default` 且作用域是
+   `webviews: [main, screenshot, pdf-print-*, editor-*]` ⇒ 搬完之后**主窗口/编辑窗在桌面上失去 dialog 权限**。
+   现场读数：`default.json` 里 `dialog` 归零、`desktop-screenshot.json` 多出一条 `"dialog:default"`，
+   而 `Cargo.toml` 逐字节未变（规则本身是幂等的）——问题全在"落点挑错"。
+   处置：① 新增作用域判据纯函数 `capabilityScopeEntriesOf` / `scopeEntryMatchesOf` /
+   `capabilityScopeCoversOf`（**空作用域 = 作用于全部窗口**，与"没有权限"必须分开判）；
+   ② 只把权限搬进**作用域覆盖来源**的桌面 capability；③ 一份都覆盖不上时**新建**
+   `capabilities/lingqu-desktop-dialog-<来源>.json`，`platforms` 列桌面三件套、作用域**原样复制**
+   （`desktopDialogCapabilityTextOf`），桌面行为不变、鸿蒙不再申请。
+2. **`modules/manifest.txt` 的相对基准有两种，回滚只认一种**：改 `.rs` 时 rel 相对
+   `<src-tauri>/src`，改 capability 时 rel 相对 `<src-tauri>`；旧实现一律拼 `${revSrcDir}/src/${rel}`
+   ⇒ capability 那份备份会被"还原"到不存在的老路径（也就是说那批文件从没被正确回滚过）。
+   新增纯函数 `moduleManifestTargetOf` 按前缀分流，并让 revert 清掉本轮新建的
+   `lingqu-desktop-dialog-*.json`（生成物要有配对清理，§4-33）。
+3. **`stripPluginPermsOf` / `appendPermsToCapabilityOf` 把整份文件行尾改成 LF**：
+   两者都是"拆行 → 改 → 用 `\n` join"，CRLF 工程上 diff 变成全文件重写（人看不出真正改了什么）。
+   新增 `preserveNewlinesOf(origin, joined)`，两个函数都按原行尾还原；LF 文件也不会被改成 CRLF。
+
+### Added（单测 785 → 792）
+- `testCapabilityScopeEntriesOf` / `testScopeEntryMatchesOf` / `testCapabilityScopeCovers`：
+  覆盖判据（窄宿主不许承载、空作用域反方向、`editor-*` 通配、`main` 不匹配 `main2`）。
+- `testDesktopDialogCapabilityText`：新建文件必须 `platforms` 排除鸿蒙、作用域原样复制、权限在内。
+- `testCapabilityFileBaseOf`：标识符片段生成（反例断言"不含十进制数字串"，§4-62）。
+- `testCapabilityRewriteKeepsCrlf`：两个改写函数都保持原行尾，且 LF 不被改成 CRLF。
+- `testModuleManifestTargetOf`：两种相对基准。
+
+### 复验
+在 `E:/tmp/note-gen-clean6`（干净导出 + 上一版 CLI 已改造）上把 `capabilities` 还原成修复前状态后
+重跑 `lingqu-cli port --apply`：`Cargo.toml` 逐字节未变（幂等），`default.json` 的 `dialog:default`
+按新判据迁进**新建的同作用域**桌面 capability，主窗口/编辑窗不再丢权限。
+二次跑：6 份 capability 文件全部逐字节一致（新建文件也幂等）。
+
+### 交叉编译复验（`cargo check --target aarch64-unknown-linux-ohos`，note-gen clean6，exit=101）
+- **`Permission dialog:default not found` 消失** ⇒ 0.39.211 的 `sectionActiveForOhos` 修复 + 本轮作用域修复端到端成立；
+- **`openssl-sys` / `zbus` / `glib-sys` / `pkg-config` 全部不再出现在日志里** ⇒ 028（TLS 族）与 020 生效；
+- 剩 8 个错误，全是**同一族新问题**：桌面分支被正确收窄后，**引用点没跟着门控**。
+  ① `E0433: cannot find module or crate \`keyring\`` ×5（`self_hosted_security.rs` 裸调 `keyring::Entry`/`keyring::Error`，
+     而 `keyring` 只声明在 windows/macos/`cfg(all(linux, not(ohos)))` 三段）；
+  ② `E0432: unresolved import \`device::get_device_id\`` + `cannot find macro \`__cmd__get_device_id\`` ×2
+     （`device.rs` 的桌面分支已按 020 收窄，而 `lib.rs:50` 的 `use` 与 `invoke_handler` 仍无条件列着它）。
+- 结论：上一轮交接里猜的"下一个阻塞只剩 `zbus → nix`"**不成立**——那条链已经出图，现在挡路的是引用点门控。
+
+### Added（指纹 27 → 29，均为 guide）
+- **FP-030**（marker ``cannot find module or crate `keyring` ``）：**别往 `Cargo.toml` 加回依赖**
+  （keyring 的 linux 后端是 secret-service/D-Bus，鸿蒙没有）；把该模块整体
+  `#[cfg(not(target_env = "ohos"))]` 门控，鸿蒙走 `@kit.AssetStoreKit` 桥或明确降级。
+- **FP-031**（marker `__cmd__`）：`#[tauri::command]` 的**所有**平台分支都被 cfg 掉，而 `use`/注册点还在。
+  处置优先"复用移动分支里的平台中立实现"（条件扩成 `any(target_os = "android", target_env = "ohos")`），
+  没有就补 ohos 分支；**不许只门控引用点**（那等于把命令从鸿蒙侧删掉，前端调用变 `command not found`）。
+- 文档同步：`README.md` / `docs/AI自进化飞轮.md` / `docs/迁移指南.md` / `docs/需求追踪.md`
+  的条数（29）与编号范围（`FP-001…FP-031`）已对齐（`fingerprint_manifest_test` 读真实文档断言）。
+
+
 
 **新增 `R2-PORT-028`（TLS 族）：`reqwest_dav` 换 rustls 后端 ⇒ openssl-sys 出图。**
 

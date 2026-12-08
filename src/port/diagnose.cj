@@ -276,6 +276,31 @@ public func fingerprintLibrary(): ArrayList<Fingerprint> {
         "③ 修完确认沙箱里出现配置/产物文件，再看 setup 是否走完",
         "", PK_GUIDE))
 
+    // FP-030（0.39.212，note-gen 干净源交叉编译实测）：桌面专属 crate 在鸿蒙上"被收窄掉了"，
+    // 而**代码里的引用点没跟着门控** ⇒ `E0433: cannot find module or crate \`keyring\``。
+    // 这是 R2-PORT-020 把 linux 段收窄之后的必然结果：crate 不在图上，引用还在。
+    lib.add(Fingerprint("FP-030", "cannot find module or crate `keyring`",
+        "`keyring` 只声明在桌面段（`cfg(target_os = \"windows\")` / `macos` / `cfg(all(linux, not(ohos)))`），" +
+        "鸿蒙目标上它**不在依赖图里**（020 把 linux 段收窄后尤其如此），而业务代码仍在裸调 " +
+        "`keyring::Entry::new(..)` / `keyring::Error::..` ⇒ 整份模块编不过",
+        "① **别往 Cargo.toml 加回依赖**：keyring 的 linux 后端是 secret-service/D-Bus，鸿蒙没有；" +
+        "② 把该模块（或用到它的函数）整体 `#[cfg(not(target_env = \"ohos\"))]` 门控，" +
+        "再给鸿蒙一条降级实现——有桥就调 ArkTS 的 `@kit.AssetStoreKit`（`asset.add`/`asset.query`，" +
+        "见 `skills/t2h-ohos-port/references/native-ui-bridge.md`），没桥就先返回明确错误/内存实现并登记平台限制；" +
+        "③ 判据：收尾时 `cargo check --target aarch64-unknown-linux-ohos` 不再出现该 crate 名",
+        "", PK_GUIDE))
+
+    // FP-031（0.39.212，note-gen 干净源实测）：桌面分支函数被 cfg 掉，`use` 与命令注册没跟着门控。
+    lib.add(Fingerprint("FP-031", "__cmd__",
+        "某个 `#[tauri::command]` 函数的**所有**平台分支都被 cfg 掉了（鸿蒙既不命中桌面分支、" +
+        "也不命中 `android`/`ios` 分支），而 `lib.rs` 里的 `use 模块::函数;` 与 `invoke_handler` 里仍列着它 ⇒ " +
+        "`E0432: unresolved import` + `cannot find macro \\`__cmd__<名字>\\``（`#[command]` 展开用的宏没生成）",
+        "① 先看该函数在源文件的 cfg 分支：只有桌面分支时，看**移动分支有没有可复用的通用实现**" +
+        "（有的工程 `android` 分支调的是平台中立 helper，那就把条件扩成 `any(target_os = \"android\", target_env = \"ohos\")`）；" +
+        "② 没有可复用实现就补一个 ohos 分支（或用桥），**不要**只门控 `use`/注册点——那等于把命令从鸿蒙侧删掉，" +
+        "前端调用会变成 `command not found`；③ 判据：该错误消失且 `invoke_handler` 里命令名仍在",
+        "", PK_GUIDE))
+
     return lib
 }
 

@@ -1093,7 +1093,21 @@ public func stripPluginPermsOf(text: String, plugin: String): (String, ArrayList
             kept[j] = fixIndentTextOf(raw) + t2[0..Int64(t2.size) - 1]
         }
     }
-    return (joinLines(kept.toArray()), moved)
+    return (preserveNewlinesOf(text, joinLines(kept.toArray())), moved)
+}
+
+/**
+ * 纯函数：把 `joined`（一律 `\n`）还原成 `origin` 的行尾风格。
+ *
+ * 为什么必须做：`stripPluginPermsOf` / `appendPermsToCapabilityOf` 都是"拆行 → 改 → join"，
+ * 一律用 `\n` 拼回会把 CRLF 工程的整份文件行尾改掉（0.39.212 实测：capabilities/default.json
+ * 摘掉一行后整份 CRLF→LF，diff 变成全文件重写，人根本看不出真正改了什么）。
+ */
+public func preserveNewlinesOf(origin: String, joined: String): String {
+    if (origin.contains("\r\n")) {
+        return joined.replace("\n", "\r\n")
+    }
+    return joined
 }
 
 /**
@@ -1127,7 +1141,7 @@ public func appendPermsToCapabilityOf(text: String, perms: ArrayList<String>): S
             }
         }
     }
-    return joinLines(out.toArray())
+    return preserveNewlinesOf(text, joinLines(out.toArray()))
 }
 
 /** 收集 `src-tauri/capabilities` 下的全部 json（目录是扁平的，不递归） */
@@ -1150,4 +1164,230 @@ public func capabilityJsonFilesOf(srcTauriDir: String): ArrayList<String> {
         out.add("${dir}/${f.name}")
     }
     return out
+}
+
+// ===== R2-PORT-025 扩展（0.39.212）：搬权限时**作用域不能变窄** =====
+//
+// 现场（note-gen 2026-12-08 干净源复验）：`default.json`（无 `platforms`，作用域
+// `webviews: [main, screenshot, pdf-print-*, editor-*]`）里的 `dialog:default` 被搬到
+// `desktop-screenshot.json`——后者 `platforms` 排除鸿蒙没错，但 `windows` 只有
+// `desktop-screenshot-*` ⇒ **主窗口/编辑窗在桌面上静默失去 dialog 权限**。
+// 只看 `platforms` 不够：桌面专属 capability 还必须**覆盖来源的作用域**，否则就是静默改行为。
+
+/** 纯函数：取某个键后面那段 `[...]` 的原文（含方括号）；找不到/形状不符返回空串 */
+func arrayTextAfterKeyOf(text: String, key: String): String {
+    let at = indexOfOr(text, "\"${key}\"")
+    if (at < 0) {
+        return ""
+    }
+    let bytes = text.toArray()
+    let end = Int64(bytes.size)
+    var open: Int64 = -1
+    var i = at + Int64(key.size) + 2
+    while (i < end) {
+        if (bytes[i] == 91) {
+            open = i
+            break
+        }
+        // 先遇到 `{` 说明这个键的值不是数组（形状不符，别乱猜）
+        if (bytes[i] == 123) {
+            return ""
+        }
+        i += 1
+    }
+    if (open < 0) {
+        return ""
+    }
+    var depth: Int64 = 0
+    var j = open
+    while (j < end) {
+        if (bytes[j] == 91) {
+            depth += 1
+        } else if (bytes[j] == 93) {
+            depth -= 1
+            if (depth == 0) {
+                return text[open..j + 1]
+            }
+        }
+        j += 1
+    }
+    return ""
+}
+
+/** 纯函数：从一个 `[...]` 原文里取出全部字符串条目（只认双引号形态，不解析嵌套对象） */
+public func stringEntriesOfArrayTextOf(arr: String): ArrayList<String> {
+    let out = ArrayList<String>()
+    let bytes = arr.toArray()
+    let end = Int64(bytes.size)
+    var inStr = false
+    var start: Int64 = 0
+    var i: Int64 = 0
+    while (i < end) {
+        if (bytes[i] == 34) {
+            if (!inStr) {
+                inStr = true
+                start = i + 1
+            } else {
+                inStr = false
+                out.add(arr[start..i])
+            }
+        }
+        i += 1
+    }
+    return out
+}
+
+/**
+ * 纯函数：capability 的窗口作用域条目（`windows` / `webviews` 两个键都认，取并集）。
+ *
+ * **空列表 = 没有作用域限制 = 作用于该平台的全部窗口**，这一点在比覆盖面时必须区别对待。
+ */
+public func capabilityScopeEntriesOf(text: String): ArrayList<String> {
+    let out = ArrayList<String>()
+    for (key in ["webviews", "windows"]) {
+        let arr = arrayTextAfterKeyOf(text, key)
+        if (arr.size == 0) {
+            continue
+        }
+        for (e in stringEntriesOfArrayTextOf(arr)) {
+            if (!out.contains(e)) {
+                out.add(e)
+            }
+        }
+    }
+    return out
+}
+
+/** 纯函数：作用域条目匹配（`*` 匹配全部；`editor-*` 匹配 `editor-1`；其余要求全等） */
+public func scopeEntryMatchesOf(pattern: String, name: String): Bool {
+    if (pattern == name || pattern == "*") {
+        return true
+    }
+    if (pattern.endsWith("*")) {
+        let head = pattern[0..Int64(pattern.size) - 1]
+        return name.startsWith(head)
+    }
+    return false
+}
+
+/**
+ * 纯函数：桌面 capability 的作用域是否**覆盖**来源 capability（覆盖仍可能更宽，那没问题）。
+ *
+ * 判据：桌面那份没有作用域限制 ⇒ 覆盖一切；来源没有作用域限制 ⇒ 桌面那份必须也没有；
+ * 其余要求来源的每个条目都被桌面某条匹配上。**覆盖不上就不许把权限搬过去**（否则窄了）。
+ */
+public func capabilityScopeCoversOf(deskText: String, srcText: String): Bool {
+    let desk = capabilityScopeEntriesOf(deskText)
+    let src = capabilityScopeEntriesOf(srcText)
+    if (desk.size == 0) {
+        return true
+    }
+    if (src.size == 0) {
+        return false
+    }
+    for (s in src) {
+        var hit = false
+        for (d in desk) {
+            if (scopeEntryMatchesOf(d, s)) {
+                hit = true
+                break
+            }
+        }
+        if (!hit) {
+            return false
+        }
+    }
+    return true
+}
+
+/** 纯函数：capability 的 `identifier`（找不到返回空串） */
+public func capabilityIdentifierOf(text: String): String {
+    let at = indexOfOr(text, "\"identifier\"")
+    if (at < 0) {
+        return ""
+    }
+    let rest = text[at..]
+    let colon = indexOfOr(rest, ":")
+    if (colon < 0) {
+        return ""
+    }
+    let tail = rest[colon + 1..]
+    let q1 = indexOfOr(tail, "\"")
+    if (q1 < 0) {
+        return ""
+    }
+    let body = tail[q1 + 1..]
+    let q2 = indexOfOr(body, "\"")
+    if (q2 < 0) {
+        return ""
+    }
+    return body[0..q2]
+}
+
+/**
+ * 纯函数：capability 文件全名 → 可做标识符的片段（`default.json` → `default`）。
+ *
+ * 逐字节攒 `ArrayList<Byte>` 再整体解一次（§4-116）：直接 `"${b}"` 插值会把字节**按十进制**打印（§4-62），
+ * 得到 `100101102…` 那种数字串。只留 `[A-Za-z0-9]`，其余一律 `-`。
+ */
+public func capabilityFileBaseOf(path: String): String {
+    var seg = path
+    if (let Some(i) <- seg.lastIndexOf("/")) {
+        seg = seg[i + 1..]
+    }
+    if (let Some(i) <- seg.lastIndexOf("\\")) {
+        seg = seg[i + 1..]
+    }
+    if (seg.endsWith(".json")) {
+        seg = seg[0..Int64(seg.size) - 5]
+    }
+    let bytes = ArrayList<Byte>()
+    for (b in seg.toArray()) {
+        let isLower = b >= 97 && b <= 122
+        let isUpper = b >= 65 && b <= 90
+        let isDigit = b >= 48 && b <= 57
+        if (isLower || isUpper || isDigit) {
+            bytes.add(b)
+        } else {
+            bytes.add(45)
+        }
+    }
+    return String.fromUtf8(bytes.toArray())
+}
+
+/**
+ * 纯函数：生成「只对桌面生效、作用域与原 capability 完全一致」的 capability 文本。
+ *
+ * 为什么新建而不是塞进现有桌面 capability：note-gen 2026-12-08 复验——现有那两份桌面
+ * capability 的作用域都比来源窄（`desktop-screenshot-*` / `main`），塞进去等于把
+ * `main` / `screenshot` / `pdf-print-*` / `editor-*` 这些窗口的 dialog 权限**静默缩小**。
+ * 新建一份原样复制作用域（连 `webviews`/`windows` 键名与数组原文一起搬），
+ * 桌面行为不变、鸿蒙不再申请；鸿蒙侧插件没编译才是真正要解决的那件事。
+ */
+public func desktopDialogCapabilityTextOf(srcText: String, identifier: String,
+    perms: ArrayList<String>): String {
+    let lines = ArrayList<String>()
+    lines.add("{")
+    lines.add("  \"$schema\": \"../gen/schemas/desktop-schema.json\",")
+    lines.add("  \"identifier\": \"${identifier}\",")
+    lines.add("  \"description\": \"lingqu: R2-PORT-025 —— dialog 权限在桌面上原样保留（鸿蒙侧 tauri-plugin-dialog 未编译；作用域复制自无 platforms 的 capability）\",")
+    lines.add("  \"platforms\": [\"macOS\", \"windows\", \"linux\"],")
+    for (key in ["webviews", "windows"]) {
+        let arr = arrayTextAfterKeyOf(srcText, key)
+        if (arr.size == 0) {
+            continue
+        }
+        lines.add("  \"${key}\": ${arr},")
+    }
+    lines.add("  \"permissions\": [")
+    for (i in 0..perms.size) {
+        if (i + 1 < perms.size) {
+            lines.add("    ${perms[i]},")
+        } else {
+            lines.add("    ${perms[i]}")
+        }
+    }
+    lines.add("  ]")
+    lines.add("}")
+    return joinLines(lines)
 }
