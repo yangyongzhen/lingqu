@@ -36,9 +36,15 @@
 ### 单测
 `testLoginWaitVerdictOf`（三档 + "线程没了算 failed" + limit=0）、`testLoginWaitSecsOf`（缺省/覆盖/非法回落/上限夹取）。
 
-### 未验
-真机上的"人在浏览器点完 → 同进程签完"这一整条需要一次真实授权（AGC 账号操作），本轮只验到
-纯函数判定与构建门禁；`sign --auto` 的实测见下一轮。
+### 实测（2026-12-08 22:31–22:38，rust-music-3 / 真机 `5VFUN26310G06052`）
+用户一键迁移**一次跑完八步**，这也是本修复的端到端验证：
+`sign ok=true / canInstallDevice=true`（走重建材料：旧 p12/csr/cer/p7b 全部 `.lingqu-bak-*` 留底 →
+生成密钥对 → 删绑旧密钥的云端证书 → 新建 `auto_debug_40574614.cer` → profile 落盘 → 写回 signingConfigs）、
+`hap built=true signed=true 8,684,411 B / errorCount=0`、`deploy` 装成功·启成功·`pageLoaded`·hilog 健康、
+`verify` 移植验收 **4/4 = 100%**（剩 1 项 unknown：后端事件回投）、`report`+`export` 同时落盘。
+
+**仍未坐实**：上一轮 ⑥ 的「下载失败：curl 与内置客户端都没拿到内容」本轮**没有复现**（同一条链这次拿到了
+profile）⇒ 成因待复现；已把 `curl` 的 exit/stderr 与内置客户端 status 收进错误文案（`gLastDownloadErr`）。
 
 
 
