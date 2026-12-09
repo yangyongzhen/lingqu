@@ -20,6 +20,24 @@
 # 环境变量（都有按平台的默认值，跨机器时覆盖即可）：
 #   CANGJIE_HOME / CANGJIE_STDX / CJ_TAURI_ROOT
 
+# ── bash 版本探测（放最前面：要在 `set -u` 与任何数组操作之前）────────────────
+# macOS 自带的 /bin/bash 是 **3.2**（GPLv2 遗留版本），而本脚本有两处已知风险：
+#   ① `set -u` 下 `"${RESULTS[@]}"` 在**空数组**时，bash 3.2 会报 `unbound variable`
+#      （正文已统一写成 `"${RESULTS[@]:-}"` 规避，但别人新增调用时容易忘）；
+#   ② 中文输出依赖 UTF-8 locale——C locale 下多字节字符按字节处理，日志会乱码。
+# <4 不硬失败（主体是 bash 3 兼容语法），但把风险与两条出路说清楚，省得人误判成"脚本坏了"。
+if [ "${BASH_VERSINFO[0]:-0}" -lt 4 ]; then
+  echo "[!] bash ${BASH_VERSION}（主版本 < 4）：本脚本按 bash 3 兼容语法编写，但仍有两处已知风险——" >&2
+  echo "    · set -u 下空数组展开 \${RESULTS[@]} 在 bash 3.2 会报 unbound variable（正文已用 \${RESULTS[@]:-} 规避）；" >&2
+  echo "    · 中文输出依赖 UTF-8 locale，C locale 下会乱码。" >&2
+  echo "    建议：macOS 用 \`brew install bash\` 后以 /usr/local/bin/bash ./scripts/test.sh 运行；" >&2
+  echo "          或至少 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8。" >&2
+  case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+    *UTF-8*|*utf-8*|*UTF8*|*utf8*) : ;;
+    *) echo "[!] 当前 locale 不带 UTF-8（LC_ALL/LC_CTYPE/LANG 都没有），中文可能显示为乱码。" >&2 ;;
+  esac
+fi
+
 set -uo pipefail
 
 QUICK=0
@@ -267,7 +285,7 @@ fi
 if [ "$QUICK" = "1" ]; then
   say ""
   say "（-q：跳过 ③④）"
-  if printf '%s\n' "${RESULTS[@]}" | grep -q 'FAIL'; then exit 1; fi
+  if printf '%s\n' "${RESULTS[@]:-}" | grep -q 'FAIL'; then exit 1; fi
   printf '\033[32m结果：%s\033[0m\n' "${RESULTS[*]}"
   exit 0
 fi
@@ -417,7 +435,7 @@ fi
 
 # ---------- 汇总 ----------
 say ""
-if printf '%s\n' "${RESULTS[@]}" | grep -q 'FAIL'; then
+if printf '%s\n' "${RESULTS[@]:-}" | grep -q 'FAIL'; then
   printf '\033[31m门禁未通过：%s\033[0m\n' "${RESULTS[*]}"
   printf '\033[31m修到全绿再提交（AGENTS.md §1）\033[0m\n'
   exit 1

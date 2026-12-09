@@ -27,6 +27,16 @@
 # 于是 ld.lld 报一串 `undefined symbol: cj_bridge_*`。在业务包这一层补上即可。
 #   · 路径同样走 ${CJ_TAURI_ROOT}（与上面的依赖同源，不含本机绝对路径）
 #   · 不写 --subsystem=windows：这里只影响测试可执行文件，测试要能往控制台打输出
+# ── 目标平台清单：Windows / Linux / 鸿蒙 —— **没有 macOS 目标** ──────────────
+# 下面三组 `[target.*]` 就是本包声明的全部目标：
+#   · x86_64-w64-mingw32   桌面 Windows（系统 WebView2）
+#   · x86_64-unknown-linux-gnu 桌面 Linux（WebKitGTK）
+#   · aarch64-linux-ohos   鸿蒙 PC（ArkWeb）
+# 框架 cjTauri 的窗口/WebView 后端只在这三端有实现，**本仓也从未在 macOS 上验证过**。
+# 所以 macOS 上跑 `cjpm build` / `cjpm test` 会报「找不到匹配的 target / 依赖」——
+# 那是**预期行为**（本包没声明该目标），不是环境没配好；别去改 PATH、SDK 或硬加一个
+# [target.aarch64-apple-darwin] 段来"修"它（加出来的段没有对应后端，编出来也起不了窗口）。
+# 要在 macOS 上用，正确路径是先在框架侧补 macOS 后端，再回来这里声明目标。
 [target.x86_64-w64-mingw32]
   link-option = "-L${CJ_TAURI_ROOT}/native -lcjtbridge"
 
