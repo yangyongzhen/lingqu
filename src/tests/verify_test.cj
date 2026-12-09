@@ -540,13 +540,16 @@ public func testPlatformLimitRequiresLandedFallback(): Unit {
     @Assert(lim.verdict, "fail")
     // 必须点名是哪一处没落地，不能只报"有平台限制"
     @Assert(lim.note.contains("rfd::FileDialog"), true)
-    // 全部落地了才允许记成平台限制（这时才剔出分母）
+    // 全部落地 ⇒ 判 **pass**（0.39.216：旧写法判 limit，报告会把它渲染成"受平台限制"的中风险，
+    // 而 note 当时写的是"每一处都有落地方案"——自相矛盾；limit 只留给平台真的没有等价物）
     let i2 = greenInput()
     let q = PlatformInput("window-state")
     q.verdict = "改造"
     q.fallbackLanded = true
     i2.platformItems.add(q)
-    @Assert(itemOf(buildChecklist(i2), "platform-api").verdict, "limit")
+    let ok = itemOf(buildChecklist(i2), "platform-api")
+    @Assert(ok.verdict, "pass")
+    @Assert(ok.note.contains("落地"), true)
 }
 
 @Test

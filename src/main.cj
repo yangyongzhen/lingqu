@@ -2543,6 +2543,9 @@ public class UiReportCommand <: CommandHandler {
         o.put("signLoginUrl", JsonString(argStr(args, "signLoginUrl", "")))
         // 0.39.215：链接来源（app = 本应用点的按钮，file = 命令行在等回调）
         o.put("signLoginSource", JsonString(argStr(args, "signLoginSource", "")))
+        // 0.39.216：登录落档自检（LINGQU_UI_PROBE=signlogin）
+        o.put("signLoginProbe", JsonInt(argInt(args, "signLoginProbe", 0)))
+        o.put("signLoginProbeFail", JsonString(argStr(args, "signLoginProbeFail", "")))
         // 「导出移植成果」按钮的读数（0.39.139）：按钮以前没有任何可断言字段，点完只有一行 pill。
         // 白名单不加等于报告里查不到（§4-60：前端与这里必须两处一起加）。
         o.put("exportOk", JsonBool(argBool(args, "exportOk", false)))

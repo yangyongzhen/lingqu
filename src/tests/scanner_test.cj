@@ -264,6 +264,44 @@ let s = "listen(not an event";
     @Expect(names.contains("tick"), true)
 }
 
+// 回归（0.39.216，rust-music-3 真机现场）：`once(` 是泛用词，会命中 `rsplit_once(` 与
+// `std::iter::once(`，抽出 `url=` 这种表达式碎片当"事件" ⇒ 清单里多一条永远测不过的项。
+@Test
+public func testParseEventsIgnoresOnceInsideIdentifiers(): Unit {
+    let text = """
+    match raw.rsplit_once("url=") {
+    let it = std::iter::once("bogus_name");
+    emitter.once("tick_once", cb);
+"""
+    let items = parseEvents(src("src/cover.rs", text))
+    var names = ArrayList<String>()
+    for (it in items) {
+        names.add(it.name)
+    }
+    // 前两行都不是事件；只有 `.once(` 才算
+    @Expect(names.contains("url="), false)
+    @Expect(names.contains("bogus_name"), false)
+    @Expect(names.contains("tick_once"), true)
+}
+
+@Test
+public func testEventNameOkRejectsFragments(): Unit {
+    @Expect(eventNameOkOf("config_changed"), true)
+    @Expect(eventNameOkOf("music:image"), true)
+    // 表达式碎片 / 句子 / 空串都不是事件名
+    @Expect(eventNameOkOf("url="), false)
+    @Expect(eventNameOkOf(""), false)
+    @Expect(eventNameOkOf("listen(not an event"), false)
+    // 超长（>64）不是事件名：本地拼 65 个字符（仓颉 String 没有 repeat）
+    var long = ""
+    var k = 0
+    while (k < 65) {
+        long += "x"
+        k += 1
+    }
+    @Expect(eventNameOkOf(long), false)
+}
+
 // ---------------- 度量：C1/C3 与禁用值 ----------------
 
 @Test

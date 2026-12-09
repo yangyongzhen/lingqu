@@ -8318,6 +8318,9 @@ withBridge(function(tauri){
       // 这条链接来自哪儿（0.39.215）：app = 本应用点的按钮，file = 命令行 `sign --login` 在等回调。
       // 没有它就无法断言"命令行的登录到底有没有上屏"（§4-60：新增字段两处一起加）。
       signLoginSource: (typeof SIGNLOGIN !== 'undefined') ? String(SIGNLOGIN.source || '') : '',
+      // 登录落档自检结论（LINGQU_UI_PROBE=signlogin，0.39.216）：1=通过 / 0=没跑或不通过，原因见 signLoginProbeFail
+      signLoginProbe: (typeof window.__signLoginProbe === 'object' && window.__signLoginProbe) ? (window.__signLoginProbe.ok ? 1 : 0) : 0,
+      signLoginProbeFail: (typeof window.__signLoginProbe === 'object' && window.__signLoginProbe) ? String(window.__signLoginProbe.fail || '') : '',
       // 连接失败的原话（0.39.65）：以前只有 connected/closed 两态，连不上时界面与报告都拿不到原因，
       // 只能看着"未连接"干瞪眼（用户实测：网页能开 8765、软件说未连接）
       wsErr: String(CJ.wsErr || ''),
@@ -9328,6 +9331,26 @@ withBridge(function(tauri){
       setTimeout(function(){ reportUi('risk-after'); }, 7000);
       return;
     }
+    // 登录链接落档自检（LINGQU_UI_PROBE=signlogin，0.39.216）：
+    // 验的是「`lingqu-cli sign --login` 在另一个进程里等回调时，界面能不能把它显示成可点按钮」。
+    // 前提：`~/.lingqu/sign/login-url.json` 是 waiting 态（由 CLI 真跑一次 `sign --login` 写入）。
+    // 判据：signLoginSource=file ∧ signLoginUrl 非空 ∧ 卡片可见（running=true）；
+    // 没有落档就报 no-record，**不许**因为"什么都没测到"而算通过（§4-136）。
+    if (mode === 'signlogin') {
+      setTimeout(function(){ try { switchScreen('build'); } catch (e) {} }, 800);
+      setTimeout(function(){ try { if (window.__refreshSignLogin) { window.__refreshSignLogin(); } } catch (e) {} }, 1600);
+      setTimeout(function(){
+        var src = String(SIGNLOGIN.source || '');
+        var url = String(SIGNLOGIN.url || '');
+        var ok = (src === 'file' && url.length > 0 && SIGNLOGIN.running === true);
+        window.__signLoginProbe = {
+          ok: ok,
+          fail: ok ? '' : (src === 'file' ? 'no-url' : (url ? ('source:' + src) : 'no-record'))
+        };
+        reportUi('signlogin-check');
+      }, 3600);
+    }
+
     // ⑥ 屏分节折叠自检（LINGQU_UI_PROBE=verifysections，0.39.104，D-020）：
     // 验的是「移植项逐条显示 / 业务功能折成一行摘要」真的生效，而不是"源码里写了就算"。
     // 默认态判据：verifySections=2、verifyMainRows≥1、verifyBizRows≥1、verifyBizOpen=0（收起）、

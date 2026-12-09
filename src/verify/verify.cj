@@ -1887,8 +1887,13 @@ public func buildChecklist(inp: ChecklistInput): ArrayList<CheckItem> {
                 joinNames(gapNames) + " —— " + joinReasons(gapReasons) + "；已按 D-020 剔出可用率分母"
             lim.evidence.add("平台缺口判据：platformLimitReasonOf() 只收「平台没有等价物」的能力名")
         } else {
-            lim.verdict = "limit"
-            lim.note = "每一处都有落地的降级方案，按平台限制剔出可用率分母"
+            // 0.39.216：**全部落地**不是"平台限制"，是"降级做成了"。
+            // 旧写法判 `limit`（并剔出分母），报告据此渲染出一条「N 项移植验收项受平台限制」的中风险——
+            // rust-music-3 真机复验时看到的就是这条：note 明明写「每一处都有落地的降级方案」，
+            // 风险面板却说它"受平台限制"（§4-63 第三态：*跑了、也落地了，但结论被写成没做成*）。
+            // `limit` 只该留给「平台根本没有等价物」（上面的 gapNames 分支，D-020）。
+            lim.verdict = "pass"
+            lim.note = "每一处都有落地的降级方案（无损降级）→ 计入可用率分母"
         }
         lim.evidence.add("扫描口径：platform_apis=${inp.platformCount}")
         for (p in inp.platformItems) {

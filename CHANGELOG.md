@@ -5,6 +5,44 @@
 
 ---
 
+## [0.39.216] - 2026-12-09
+
+**真机补测把两处「判据自己在造数据」挖出来了：扫描器把 `url=` 当事件、全落地的平台降级被报成"平台限制"。**
+
+### Fixed
+
+- **事件清单的假项：`once(` 命中 `rsplit_once(`**。真机复验 rust-music-3 时，`verify` 唯一那条
+  `events = unknown`（「后端事件回投可用（共 1 个事件）」）查下去是**扫描器造出来的**：`parseEvents` 用裸
+  `line.indexOf("once(")` 匹配，命中 `src/cover.rs` 的 `raw.rsplit_once("url=")`，于是"事件"名叫 **`url=`**
+  ——一个表达式碎片，永远不可能被触发，所以那项永远只能 `unknown`。
+  处置：`markerIndexIn`（词边界，`markerPresentIn` 与事件抽取共用一处）+ `eventMarkerIndexIn`
+  （`once(` 只认 `.once(`，`std::iter::once(` 也不算）+ `eventNameOkOf`（事件名形态闸，拒 `=`/空格/超长）。
+  实测：rust-music-3 重扫 `events: []`，`verify` 的 `events` 项**不再出现**（该工程确实没有任何后端事件）。
+- **`platform-api` 全落地被写成 `limit`，报告据此谎报"受平台限制"**。旧 `else` 分支把"每一处降级都落地了"
+  判成 `limit` 并剔出分母，而报告把 `limit` 渲染成中风险「N 项移植验收项受平台限制」——note 自己写着
+  "都有落地方案"，风险面板却说它受限（§4-63 第三态：*跑了、也落地了，结论却写成没做成*）。
+  处置：全落地判 **`pass`**（`limit` 只留给 `platformLimitReasonOf` 认定的真缺口，如 OHOS 无 ALSA）。
+  实测：rust-music-3 `verify` **5/5 = 100%**、`unknown 0`、`limit 0`，报告风险 **中 → 低**
+  （只剩一条「12 个 crate 在 OHOS 不可用」的低风险）。
+
+### Added
+
+- **`LINGQU_UI_PROBE=signlogin` 自检序列 + `ui_report.signLoginProbe/signLoginProbeFail`**（前后端两处一起加）：
+  验「命令行的登录链接真的上屏了」。判据：`signLoginSource=file` ∧ `signLoginUrl` 非空 ∧ 卡片 `running=true`；
+  没有落档报 `no-record`，不许假绿（§4-136）。
+  **真机侧已实测**：后台 `lingqu-cli sign --login --noBrowser true` 写出
+  `~/.lingqu/sign/login-url.json`（`state=waiting`、`port=13129`）→ 起桌面应用跑该序列 ⇒
+  `signLoginSource="file"`、`signLoginUrl` 上屏、`signLoginProbe=1`、`errorCount=0`。
+
+### 说明
+
+- 本轮把「补 verify 那 1 项 unknown」做成了**关掉假项**而不是硬凑一个 pass：该工程没有后端事件，
+  按 D-020 它根本不该占一项。`probe --event`（0.39.215 加的通道）仍保留给**真有事件**的工程。
+- rust-music-3 的 `scan/verify/report` 三份落档已按本版重跑；其余样本未重跑，
+  `platform-api` 语义变化会让它们下次 `verify` 时数值上升（`limit` → `pass`），属预期。
+
+---
+
 ## [0.39.215] - 2026-12-09
 
 **三件「判据与通道脱节」的收口：事件回投能实测、命令行登录人能看见、对外数字不再停在三周前。**

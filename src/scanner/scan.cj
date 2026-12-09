@@ -424,21 +424,46 @@ public func shippedLinesOf(text: String): Array<Bool> {
  * 又算成缺口（§4-144 同族）。
  */
 public func markerPresentIn(line: String, marker: String): Bool {
+    return markerIndexIn(line, marker) >= 0
+}
+
+/**
+ * 行内**词边界**上的标记位置（-1 = 没有）；`markerPresentIn` 与事件抽取共用这一处。
+ *
+ * 为什么需要返回下标：事件清单要从标记**之后**抽字符串字面量，只知"有没有"没法抽
+ * （以前 `parseEvents` 因此走了裸 `line.indexOf`，于是 `once(` 命中 `rsplit_once("url=")`
+ * 的后半截 —— rust-music-3 扫描出的"1 个事件"叫 `url=`，纯属解析碎片，§4-63 同族：
+ * 判据没词边界 = 自己造出假清单）。
+ */
+public func markerIndexIn(line: String, marker: String): Int64 {
     var from: Int64 = 0
     while (from < line.size) {
         let at = findFromIn(line, marker, from)
         if (at < 0) {
-            return false
+            return -1
         }
-        if (at == 0) {
-            return true
-        }
-        if (!isIdentByteOf(line[at - 1])) {
-            return true
+        if (at == 0 || !isIdentByteOf(line[at - 1])) {
+            return at
         }
         from = at + 1
     }
-    return false
+    return -1
+}
+
+/**
+ * 这个字面量像不像事件名（纯函数）。
+ *
+ * 事件名是标识符/命名空间（`config_changed`、`music:image`），**不会**是 `url=` 这种
+ * 表达式碎片。词边界修好之后这里只是第二道闸：万一别处又抽出片段，别让它进清单。
+ */
+public func eventNameOkOf(lit: String): Bool {
+    if (lit.size == 0 || lit.size > 64) {
+        return false
+    }
+    if (lit.contains(" ") || lit.contains("=") || lit.contains("\t")) {
+        return false
+    }
+    return true
 }
 
 /** 从 `from` 开始的子串位置（-1 = 没有）；仓颉 String 的 indexOf 不带起点，这里补一个 */
@@ -505,6 +530,35 @@ public func parsePlatformApis(src: Source): ArrayList<ScanItem> {
 let EVENT_EMIT_MARKERS: Array<String> = ["emit(", "emit_all(", "emit_to("]
 let EVENT_LISTEN_MARKERS: Array<String> = ["listen(", "listen_global(", "once("]
 
+/**
+ * 事件标记的行内位置（-1 = 没有）：在词边界之外，再收紧 `once(` 的形态。
+ *
+ * 为什么单独收 `once(`：它是泛用词——`rsplit_once(`（rust-music-3 实测）与
+ * `std::iter::once(` 都会被它命中并抽出字面量，而真正的事件监听写作 `.once(`。
+ * 只认"前面是 `.`"这一种形态，两类假清单同时消失（§4-63：判据不细就是自己造数据）。
+ */
+public func eventMarkerIndexIn(line: String, marker: String): Int64 {
+    var from: Int64 = 0
+    while (from < line.size) {
+        let at = findFromIn(line, marker, from)
+        if (at < 0) {
+            return -1
+        }
+        let prevOk = at == 0 || !isIdentByteOf(line[at - 1])
+        if (prevOk) {
+            if (marker == "once(") {
+                if (at > 0 && line[at - 1] == 46u8) {
+                    return at
+                }
+            } else {
+                return at
+            }
+        }
+        from = at + 1
+    }
+    return -1
+}
+
 public func parseEvents(src: Source): ArrayList<ScanItem> {
     let out = ArrayList<ScanItem>()
     let byName = HashMap<String, ScanItem>()
@@ -520,21 +574,22 @@ public func parseEvents(src: Source): ArrayList<ScanItem> {
             markers.add(m)
         }
         for (m in markers) {
-            match (line.indexOf(m)) {
-                case Some(p) =>
-                    let lit = firstStringLiteral(line, p + m.size)
-                    // 只认像事件名的字面量（排除空串与带空格的句子）
-                    if (lit.size > 0 && lit.size <= 64 && !lit.contains(" ")) {
-                        match (byName.get(lit)) {
-                            case Some(it) => it.site(src.rel, ln)
-                            case None =>
-                                let it = ScanItem("event", lit)
-                                it.site(src.rel, ln)
-                                byName.add(lit, it)
-                                out.add(it)
-                        }
-                    }
-                case None => ()
+            // 词边界 + `once(` 形态收紧：`rsplit_once(` / `std::iter::once(` 都不算事件
+            let at = eventMarkerIndexIn(line, m)
+            if (at < 0) {
+                continue
+            }
+            let lit = firstStringLiteral(line, at + m.size)
+            // 只认像事件名的字面量（排除空串、带空格的句子与 `url=` 这种表达式碎片）
+            if (eventNameOkOf(lit)) {
+                match (byName.get(lit)) {
+                    case Some(it) => it.site(src.rel, ln)
+                    case None =>
+                        let it = ScanItem("event", lit)
+                        it.site(src.rel, ln)
+                        byName.add(lit, it)
+                        out.add(it)
+                }
             }
         }
     }
