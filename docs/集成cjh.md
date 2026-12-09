@@ -3,7 +3,7 @@
 > 给想把 cjh（仓颉 Coding Agent Harness）集成进自己应用的人。
 > 语料来源：cjh 仓 `src/web/{rest_api,protocol}.cj`（协议权威定义）+
 > lingqu / cj-tauri `examples/ai-chat` / cjnote 三个已验证的集成实现 +
-> lingqu `AGENTS.md` §4 的实测坑。**协议以 cjh 仓源码为准，本文是接入视角的导览。**
+> lingqu [`docs/踩坑清单.md`](踩坑清单.md) 的实测坑。**协议以 cjh 仓源码为准，本文是接入视角的导览。**
 
 ---
 

@@ -58,7 +58,7 @@
               │  指纹库  fingerprintLibrary()  FP-001…FP-032              │
               │  规则库  R2-PORT-001…028                                  │
               │  技能库  skills/t2h-ohos-port/{SKILL.md,references/*}     │
-              │  坑清单  AGENTS.md §4（1…119）                            │
+              │  坑清单  docs/踩坑清单.md（1…289）                            │
               └───────────────┬──────────────────────────────────────────┘
                               │ ⑦ 回流：t2h:skill 装进 ~/.cjh/skills/
                               │     + 任务书写清该查什么
@@ -160,7 +160,7 @@ lingqu-cli notes --path . --action archive   # 已入库的移出候选池 + 台
 
 | 来源 | 成为"候选"的条件 | 人怎么处理 |
 |---|---|---|
-| `notes` 里的经验 | `次数 ≥ 2` 且四段（现象/根因/复现/修法）齐全 | 判断是不是普遍坑：是 → 进 `skills/t2h-ohos-port/references/pitfalls.md` 或合并进 `AGENTS.md` §4 |
+| `notes` 里的经验 | `次数 ≥ 2` 且四段（现象/根因/复现/修法）齐全 | 判断是不是普遍坑：是 → 进 `skills/t2h-ohos-port/references/pitfalls.md` 或合并进 `docs/踩坑清单.md` |
 | `misses.jsonl` 的签名 | 同签名 ≥3 次 | 做成一条 `Fingerprint`（marker 用稳定子串）+ 单测 + 可能落到一条 `R2-PORT-*` 规则 |
 | 规则/指纹引出的新事实 | 新样本暴露的机制差异 | 改规则 → 带单测 + 回滚表（`revertPairs()`，§4-33） |
 
@@ -175,7 +175,7 @@ lingqu-cli notes --path . --action archive   # 已入库的移出候选池 + 台
 | 技能库 | `skills/t2h-ohos-port/SKILL.md` + `references/{cargo-patches,toolchain,arkweb-shims,signing,pitfalls,native-ui-bridge,plugin-adaptation,startup-and-first-screen,device-probe,cli-and-selfcheck}.md` | 1 技能 + **10 参考**（0.39.145：新增 `device-probe.md` 与 `cli-and-selfcheck.md`，由 `SKILL.md` 下沉而来） | `t2h:skill` 装进 `~/.cjh/skills/t2h-ohos-port.md`。**注入形态**：cjh ≤1.6.18 拼正文（有 6 KB 区上限）；**1.6.23 起渐进披露**——prompt 里只有索引，正文按需 `skill_load`，另有 `/api/skills/reload` 热加载（issue #16 已修） |
 | 技能的**注入体量** | `skills/t2h-ohos-port/SKILL.md`（≤ 6,000 字节，**索引**） | `SKILL.md` 只放"不做就必错"的动作 + 10 行 references 索引；细节全部在 `references/`（不进提示词）。实测 cjh 的**技能区上限 ≈ 6,000 字节**，超出截断、后面的技能整份丢弃 | 新增经验时：**短判据进 `SKILL.md`，长细节进 `references/`**——写回 10 KB 会把别人的技能挤掉（§4-214 / cjh issue #16） |
 | 技能安装件的**新鲜度** | `src/skill_install.cj` 的 `skillRefsDriftOf` / `skillStateWithRefsOf` | 逐份比 `references` 的 SHA256；正文一致但任一份缺/不同 ⇒ `outdated` | `t2h:skill status` 点名到文件；agent 顺着技能里的绝对链接读到旧版，等于"沉淀了但没送到"（§4-212） |
-| 坑清单 | `AGENTS.md` §4 | **196 条**（编号到 §4-205，中间有留给保留项的号） | 人和 agent 都读；改代码前的对照表 |
+| 坑清单 | `docs/踩坑清单.md` | **276 条**（编号 1…289，含 `210b`/`217b` 后缀条目） | **按需查**：不进提示词；改代码前对照 + 遇到报错原文先 grep |
 
 **同源不是靠纪律，是靠单测**（0.39.111）：指纹库里出现的**唯一错误码**（全数字、≥7 位，如 `9568322`）
 必须能在 `references/*.md` 里查得到——`fingerprintDocGapsOf()` 把它做成纯函数，
@@ -349,7 +349,7 @@ m3u8dl-tauri 的 picker 缺口修完后，经验**没有停在会话里**，按�
 | 规则 | `R2-PORT-017`（脚手架，**下一轮**） | 只有**可枚举的机械改造**才配进规则；桥的命名与命令语义要判断，留给 agent |
 | 指纹 | `FP-022`（marker `openharmony_ability`） | 能被**报错原文唯一认出**才进指纹表；`Permission denied` 这类泛串会污染匹配顺序，只进技能与坑表 |
 | 技能 reference | `references/native-ui-bridge.md` + `pitfalls.md` 14/15 | 需要判断的形态选择（三种返回值形态、uri 语义） |
-| AGENTS §4 | §4-162~164 | 跨样本复现的**结构性问题**写进坑表，附三条判据 |
+| `docs/踩坑清单.md` | §4-162~164 | 跨样本复现的**结构性问题**写进坑表，附三条判据 |
 
 这条链路的**验收不是"文档写了"**，而是**换一个带原生 UI 的工程重跑 `autoport`**，看 agent 是否按任务书那一节动手——
 与 §4-164 的判据一致：文档存在 ≠ agent 会用（§4-150）。

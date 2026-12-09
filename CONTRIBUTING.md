@@ -1,14 +1,14 @@
 # 贡献指南（CONTRIBUTING）
 
 > 本仓是「AI 驱动的 Tauri 应用迁移到鸿蒙 PC 的工具」（灵渠 / Lingqu）。
-> **先读 [`AGENTS.md`](AGENTS.md) §0.1（方向）、§1（门禁）、§4（119 条踩坑清单）**，
+> **先读 [`AGENTS.md`](AGENTS.md) §0.1（方向）、§1（门禁）、§4 索引 + [`docs/踩坑清单.md`](docs/踩坑清单.md)（276 条）**，
 > 再动代码。本文只讲"参与流程"，规矩的权威定义在 `AGENTS.md`。
 
 ---
 
 ## 1. 提 issue 之前
 
-1. 先在 [`AGENTS.md`](AGENTS.md) §4 与 [`docs/开发环境.md`](docs/开发环境.md) 里搜报错原文——
+1. 先在 [`docs/踩坑清单.md`](docs/踩坑清单.md) 与 [`docs/开发环境.md`](docs/开发环境.md) 里搜报错原文——
    本项目绝大多数"看起来莫名其妙的失败"都有记录（`0xC0000135`、`command not allowed`、`9538322`、`00308074`…）。
 2. 真机相关的问题，请附**落档**：`<工程>/.lingqu/<步骤>/<工程>.json` + `.log` 的尾部（把本机路径里的用户名脱敏）。
 3. 涉及密钥/证书口令/Token 的内容**不要**放进公开 issue → 见 [`SECURITY.md`](SECURITY.md)。
@@ -41,7 +41,7 @@ git status                  # 干净（临时调试脚本别留在仓里）
 | **只测纯函数** | 进程 / 网络 / WebView2 / 真机部署**不在单测里造假绿**，这类以实机为准并在 `docs/进度记录.md` 写清验证程度 |
 | **零警告** | `cjpm build` 未使用变量/导入一律清零，不许 `-Woff` 掩盖 |
 | **行为变更要有可观测证据** | 日志行 / 命令返回值 / 落档字段 / 进程状态；界面改动还要 `t2h:ui_report` 的版面断言 |
-| **文档同批更新** | `CHANGELOG.md` + `docs/进度记录.md`（涉及验收项再加 `docs/需求追踪.md`）；踩了新坑 → `AGENTS.md` §4 |
+| **文档同批更新** | `CHANGELOG.md` + `docs/进度记录.md`（涉及验收项再加 `docs/需求追踪.md`）；踩了新坑 → `docs/踩坑清单.md` |
 | **不加 `.ps1`** | 脚本一律 bash 为准，`.bat` 只做"找 bash 再委托"（ADR D-012）；`.bat` 必须纯 ASCII，`.sh` 必须 LF |
 | **不手改 `targets/`** | 那是 `cj-tauri sync` 的派生品，改了会被 `check` 判漂移 |
 | **不把本机绝对路径写进仓** | `cjpm.toml` 一律用 `${CJ_TAURI_ROOT}` 等变量 |
@@ -88,7 +88,7 @@ git status                  # 干净（临时调试脚本别留在仓里）
 - [ ] `./scripts/test.sh` 六项全绿（贴最后一段输出）
 - [ ] 新增/修复有对应单测（修复类：先红后绿）
 - [ ] 行为变更附可观测证据；界面改动附 `ui_report` 字段
-- [ ] `CHANGELOG.md` + `docs/进度记录.md` 已更新；踩了新坑进 `AGENTS.md` §4
+- [ ] `CHANGELOG.md` + `docs/进度记录.md` 已更新；踩了新坑进 `docs/踩坑清单.md`
 - [ ] 未验证的部分在文档里如实标注（不许把"没跑过"写成"通过"）
 - [ ] `git status` 干净，无临时脚本 / 无本机绝对路径 / 无密钥
 

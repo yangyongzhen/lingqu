@@ -165,7 +165,7 @@ lingqu-cli build --path <工程>   # 期望：FAIL，指纹闸报 AssetKey 不�
 ## 6. 完成后的动作
 
 1. `docs/进度记录.md` 追加"Linux 首跑"一节（现象 → 根因 → 处置 + 落档证据），**Windows↔Linux 差异**逐条回写
-   `docs/开发环境.md` 与 AGENTS §4（这是"跨平台一份实现"叙事的实测补强）；
+   `docs/开发环境.md` 与 `docs/踩坑清单.md`（这是"跨平台一份实现"叙事的实测补强）；
 2. README「平台与验证范围」的 Linux 行更新（按实际验证程度，不写"已支持"）；
 3. P3 判据 1 对照表（Recall/Precision + 差异解释）→ `docs/需求追踪.md` C2/M2 状态翻转；
 4. P5 出口判据 ②的"版本号一致"断言补进回归（此后每轮门禁都验）。
