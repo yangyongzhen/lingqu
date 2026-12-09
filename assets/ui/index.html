@@ -6787,14 +6787,19 @@ withBridge(function(tauri){
    * 而"从哪里点、点哪条链接"没人告诉他。现在：命令立刻返回 + 状态轮询 + 可点链接。
    * 纪律：**链接必须给成 <a>**（§4-80 的同类：让用户自己抄 URL 容易抄错，也不该让他猜）。
    */
-  var SIGNLOGIN = { timer: null, url: '', running: false, done: false, error: '', userName: '', polls: 0 };
+  var SIGNLOGIN = { timer: null, url: '', running: false, done: false, error: '', userName: '', polls: 0, source: '' };
 
   function renderSignLogin(){
     var n = $('signLoginNote');
     if (!n) { return; }
     if (SIGNLOGIN.running) {
       n.style.display = 'block';
-      n.innerHTML = '<b>正在等你登录华为账号…</b>（浏览器已尝试打开登录页）'
+      // 0.39.215：`lingqu-cli sign --login` 在另一个进程里等回调，链接原先只打在它的 stdout 里
+      // （agent 后台跑就没人看得见）。现在两边共用一份落档，这里要写清"是谁在等"。
+      var fromCli = SIGNLOGIN.source === 'file';
+      n.innerHTML = (fromCli
+          ? '<b>命令行正在等你登录华为账号…</b>（`sign --login` 已在后台等回调，点下面的按钮去授权）'
+          : '<b>正在等你登录华为账号…</b>（浏览器已尝试打开登录页）')
         + (SIGNLOGIN.url
             ? '<br><button class="btn sm primary" id="btnOpenLogin">在浏览器打开登录页</button>'
               + ' <a href="' + esc(SIGNLOGIN.url) + '" data-login="1" class="mono small"'
@@ -6852,6 +6857,7 @@ withBridge(function(tauri){
       SIGNLOGIN.url = String(s.url || '');
       SIGNLOGIN.error = String(s.error || '');
       SIGNLOGIN.userName = String(s.userName || '');
+      SIGNLOGIN.source = String(s.source || '');
       SIGNLOGIN.polls += 1;
       renderSignLogin();
       if (!SIGNLOGIN.running) { stopSignLoginPoll(); }
@@ -6861,6 +6867,33 @@ withBridge(function(tauri){
       stopSignLoginPoll();
     });
   }
+
+  /**
+   * 进签名卡时读一次登录态（0.39.215）。
+   *
+   * 用户实测：「为啥总卡在签名啊？也没见弹出来浏览器啊」——登录可能是 **`lingqu-cli sign --login`**
+   * 在另一个进程里起的（agent 后台跑），本应用的内存状态**从来不会知道**，卡片就一直空着。
+   * 现在两边共用 `~/.lingqu/sign/login-url.json`：盘上那份还在等回调，就把它显示成可点按钮。
+   * 读不到不算错：没有等待中的登录是常态。
+   */
+  function refreshSignLogin(){
+    invoke('t2h:sign_login_status', {}).then(function(s){
+      s = s || {};
+      var src = String(s.source || '');
+      if (s.running !== true || SIGNLOGIN.running) { return; }
+      SIGNLOGIN.running = true;
+      SIGNLOGIN.done = s.done === true;
+      SIGNLOGIN.url = String(s.url || '');
+      SIGNLOGIN.error = String(s.error || '');
+      SIGNLOGIN.userName = String(s.userName || '');
+      SIGNLOGIN.source = src;
+      SIGNLOGIN.polls += 1;
+      renderSignLogin();
+      if (!SIGNLOGIN.timer) { SIGNLOGIN.timer = setInterval(pollSignLogin, 2000); }
+    }).catch(function(){ /* 读不到就当没有等待中的登录 */ });
+  }
+  // §4-107：进屏钩子在另一个作用域，取数据一律走这个桥
+  window.__refreshSignLogin = refreshSignLogin;
 
   function startSignLogin(openBrowser){
     SIGNLOGIN.done = false; SIGNLOGIN.error = ''; SIGNLOGIN.userName = ''; SIGNLOGIN.polls = 0;
@@ -8091,6 +8124,8 @@ withBridge(function(tauri){
       // 签名卡长在 ⑤ 屏里（没有独立的 sign 屏）：agent 跑过 `lingqu-cli sign` 之后，
       // 这张卡不该还写着「尚未体检」（0.39.114，§4-135 判据①）
       try { fillStepFromRecord('sign', 'enter'); } catch (e) {}
+      // 0.39.215：命令行 `sign --login` 在另一个进程里等回调，进屏时读一次盘上那份链接
+      try { if (window.__refreshSignLogin) { window.__refreshSignLogin(); } } catch (e) {}
     }
     // ③ 规则改造：原先只在人点「预览改造 / 应用改造」时才渲染（0.39.114）
     if (name === 'port') { try { fillStepFromRecord('port', 'enter'); } catch (e) {} }
@@ -8280,6 +8315,9 @@ withBridge(function(tauri){
       exportDir: (window.__exportRes ? String(window.__exportRes.dir || '') : ''),
       exportErr: (window.__exportRes ? String(window.__exportRes.err || '') : ''),
       signLoginUrl: (typeof SIGNLOGIN !== 'undefined') ? String(SIGNLOGIN.url || '') : '',
+      // 这条链接来自哪儿（0.39.215）：app = 本应用点的按钮，file = 命令行 `sign --login` 在等回调。
+      // 没有它就无法断言"命令行的登录到底有没有上屏"（§4-60：新增字段两处一起加）。
+      signLoginSource: (typeof SIGNLOGIN !== 'undefined') ? String(SIGNLOGIN.source || '') : '',
       // 连接失败的原话（0.39.65）：以前只有 connected/closed 两态，连不上时界面与报告都拿不到原因，
       // 只能看着"未连接"干瞪眼（用户实测：网页能开 8765、软件说未连接）
       wsErr: String(CJ.wsErr || ''),

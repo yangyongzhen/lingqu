@@ -2541,6 +2541,8 @@ public class UiReportCommand <: CommandHandler {
         // 登录入口证据（0.39.82）：卡片状态 + 登录页 URL（有值说明"可点链接"真的给到了界面）
         o.put("signLoginState", JsonString(argStr(args, "signLoginState", "")))
         o.put("signLoginUrl", JsonString(argStr(args, "signLoginUrl", "")))
+        // 0.39.215：链接来源（app = 本应用点的按钮，file = 命令行在等回调）
+        o.put("signLoginSource", JsonString(argStr(args, "signLoginSource", "")))
         // 「导出移植成果」按钮的读数（0.39.139）：按钮以前没有任何可断言字段，点完只有一行 pill。
         // 白名单不加等于报告里查不到（§4-60：前端与这里必须两处一起加）。
         o.put("exportOk", JsonBool(argBool(args, "exportOk", false)))
@@ -4162,6 +4164,8 @@ public class SignCommand <: CommandHandler {
             let timeoutSec = argInt(args, "timeout", 300)
             let noBrowser = argBool(args, "noBrowser", false) || envOr("LINGQU_SIGN_NO_BROWSER", "") == "1"
             let outc = agcLogin(timeoutSec, !noBrowser)
+            // 收尾写落档：命令行这条链接要留在盘上，失败时人还能照着它重试（0.39.215）
+            finishLoginUrlFile(if (outc.ok) { "done" } else { "failed" }, outc.userName, outc.error, "")
             var res2 = JsonObject()
             res2.put("ok", JsonBool(outc.ok))
             res2.put("user", JsonString(agcUserLine(outc)))

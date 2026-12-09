@@ -10,8 +10,8 @@
 把「照几千字踩坑笔记手工移植一个 Tauri 应用」变成**一条命令 + 一份带证据的迁移报告**；
 而且**踩过的坑会自己长成下一轮的规则、指纹与技能**。
 
-[![Release](https://img.shields.io/badge/release-v0.39.130-00868B)](./CHANGELOG.md)
-[![Tests](https://img.shields.io/badge/tests-649%20passed-2ea44f)](./scripts/test.sh)
+[![Release](https://img.shields.io/badge/release-v0.39.214-00868B)](./CHANGELOG.md)
+[![Tests](https://img.shields.io/badge/tests-804%20passed-2ea44f)](./scripts/test.sh)
 [![Gates](https://img.shields.io/badge/gates-6%2F6%20green-2ea44f)](#-测试与质量)
 [![Language](https://img.shields.io/badge/language-Cangjie%20%2F%20Rust%20%2F%20ArkTS-00868B)](https://cangjie-lang.cn)
 [![Platform](https://img.shields.io/badge/platform-Windows%20→%20HarmonyOS%20PC-lightgrey)](#-平台与验证范围)
@@ -34,7 +34,7 @@
 > Its distinguishing feature is a **self-evolution flywheel**: the agent writes its own lessons to
 > `<project>/.lingqu/notes/`, unknown errors accumulate as normalized signatures in
 > `.lingqu/diagnose/misses.jsonl`, and only after human review do they become fingerprints / rules / skills
-> that the next run consumes. 649 unit tests, six local gates, MIT.
+> that the next run consumes. 804 unit tests, six local gates, MIT.
 
 ---
 
@@ -44,7 +44,7 @@
 |---|---|
 | **项目进度** | **100%（A1–A5 全部达成）** |
 | **技术基础** | 本项目**站在两个已开源项目之上**，不复刻基础件、聚焦迁移工具链本身：外壳/UI 框架 [**cj-tauri**](https://atomgit.com/qq8864/cj-tauri)（仓颉 + 系统 WebView 的跨端应用框架）与内置 AI 引擎 [**cjh**](https://atomgit.com/qq8864/cjh)（仓颉 Coding Agent Harness，进程外 REST+WS）——两者同为本人开源（MIT），已分别在桌面与鸿蒙真机验证 |
-| **最后更新** | 2026-12-07 |
+| **最后更新** | 2026-12-09 |
 
 **进度描述**：**0.39.208（进度 95% → 100%）**：本轮把验收账收口。① **A1 五个样本完整链**——本机五样本 `hap/deploy/verify/report` 四份落档全齐：EcoPaste 85% · dbx 83% · rust-music 100% · m3u8dl-tauri 80% · **note-gen 100%**（均值 89.6%）；并修掉一处会让报告与落档不一致的隐患：五份 `report` 全部比 `verify` 旧（最早停在 11-03），已按当日最新落档重生成（§4-133 过期快照）。② **note-gen 补齐尾款**（`pnpm build` → `cargo tauri ohos init` → `port --apply` → 交叉编译 → `sign --auto --newKeys` → `hap` → `deploy` → `verify`）：`.so` **31,834,408 B**、前端指纹 **679/679**、signed HAP **33,611,070 B**、真机 `installed/started/pageLoaded` 全 true、`verify` **100%（3/3）**。③ **沿途修掉四个「判据只说存在、不问内容」的工具缺陷**：`R2-PORT-002` 只改一处 tauri 版本（target 段仍写 =2.11.6 ⇒ cargo 选版失败）、`R2-PORT-006` 见 `[patch` 就跳过（实际只换了 clipboard、tauri 仍是 crates.io 版 ⇒ GTK 链进图）、`R2-PORT-025` 移出 dialog 插件却没同步门控 `capabilities`、`R2-PORT-020` 不认 `cfg(target_os="linux")` 段头（keyring→zbus→nix 就是这条路进来的）；另手工门控 12 处桌面 crate（`font_kit`/`portable_pty`/`keyring`/`machine_uid`/`trash`）——**这条已记成下一轮规则化待办**。④ **A4/A2/A3 复核**：能力位 **16 app / 4 limit = 80%**、C1 100% / C2 83.3~99.3%、人工介入 **1.6 处/应用**。**R-1（飞轮零人工干预闭环）与 R-2（Recall ≥80%）是作者自设的内部加严指标，状态如实保留在 [`docs/需求追踪.md`](docs/需求追踪.md) §五**（R-2 仍 50%、缺 ≥3 个新盲测样本）。
 
@@ -62,12 +62,13 @@
 | **为什么是仓颉** | 外壳（`cj-tauri`）、迁移引擎、AI 引擎（`cjh`）同栈；一个业务包 `src/` 编出桌面与鸿蒙两端产物，没有 Node/Python 运行时依赖 |
 | **特色** | **AI 自动进化飞轮**：经验与未命中错误由 agent 自己落盘，攒够次数后由人裁决进指纹 / 规则 / 技能库，下一轮自动吃上（见 [专章](#-ai-自动进化飞轮本项目的特色)，设计细节见 [`docs/AI自进化飞轮.md`](docs/AI自进化飞轮.md)） |
 | **特色** | **HAP 包自签名机制（纯仓颉实现，全程摆脱 DevEco Studio）**：本地签名链（纯仓颉 AES-128-GCM 解密口令 + 调用 hap-sign-tool）与 AGC 云生成双路线，`sign --auto` 一条命令 → `signed=true` + 真机装机启动——**迁移的最后一公里不依赖任何重型 IDE，一键到真机跑起来** |
-| **现状** | **v0.39.214**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **800 例单测** · **28 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
+| **现状** | **v0.39.215**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **804 例单测** · **28 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
 
 ---
 
 ## 版本现状（新在上，逐版一行）
 
+- **v0.39.215**：三件（**判据与通道脱节收口**——① `probe --event`：`verify` 的「后端事件回投」只认 `probe.json` 的 `event:<名称>`，而 `probe` 以前只写功能名 ⇒ 那条判据**没有生产者**、永远 unknown；现在 `probe --path . --event <事件名> --click-file <按钮文本文件> --expect-log-file <期望日志行文件>` 点一次、日志出现那一行才判 pass，事件模式**必须**带日志证据（只按了按钮证明不了事件回来了），键名与校验收成纯函数 `probeEntryKeyOf`/`probeEventArgsErrorOf`；② **登录链接落档** `~/.lingqu/sign/login-url.json`：`sign --login` 常由 agent 在后台跑，链接只打在它 stdout 里、**人看不到**，现在 `agcLogin` 一算出 URL 就写盘、应用 ⑤ 屏读同一份文件显示「命令行正在等你登录」+ 可点按钮，`loginUrlFileVerdictOf` 15 分钟 TTL 防死链，`ui_report` 增 `signLoginSource`；③ **README 对外数字停在三周前**：徽章 `v0.39.130`/`649 passed`、门禁说明 `470 例 / 50 个测试文件`、质量表 `719 例`、架构图 `43 条命令`/`753 例`、踩坑清单 `119 条`、最后更新 `2026-12-07` 全部按实测更正，历史版本段落的当轮读数原样保留）
 - **v0.39.214**：一件（**修「总卡在签名」的死循环**——`sign --auto` 起完登录**只等 2 秒**就返回，CLI 进程退出 ⇒ 回调端口关闭 ⇒ 用户授权后的回调打空 ⇒ token 永远存不下来 ⇒ 每次都停在签名；现在 `startLoginForAuto` **等到底**（默认 180s，`LINGQU_SIGN_LOGIN_WAIT` 覆盖）并返回 Bool，新增 `autoSignWithLogin` 在**同一进程**里重读令牌接着签；`SignLoginState.browserErr` 让"已自动打开浏览器"这句话变成真的；`loginWaitVerdictOf` 三档区分 ok/failed/timeout。实测：等待期间 `127.0.0.1:28078 LISTENING`，登录完成后流程推进到 ⑤证书/⑥profile 下载。单测 800）
 - **v0.39.213**：两件（**会话接续要说清「这是哪一代」**——`TaskBoard` 增 `sessionAt`/`sessionProject`，纯函数 `sessionResumeNoteOf` 给出"已接续 X 的会话（上次 21:30）"/"会话属于上一个工程 X"，前端统一走 `showSessionNote`，`ui_report` 增三字段；**`hap` 失败原因指路**——`firstError` 改为「带错误码优先」，`hapSignHint` 补 `11014003`（口令解不开 .p12 ⇒ `sign --auto --newKeys`），新增指纹 FP-032。单测 798）
 - **v0.39.212**：三条（**搬权限不许把窗口作用域搬窄**——`capabilityDialogGateOf` 原来按目录顺序取第一份"桌面专属" capability，note-gen 里拿到的是 `desktop-screenshot-*` 那份，于是 `default.json`（作用域 `main/screenshot/pdf-print-*/editor-*`）的 `dialog:default` 搬过去后**主窗口/编辑窗在桌面上失去 dialog 权限**；现按 `capabilityScopeCoversOf` 判覆盖，覆盖不上就新建同作用域文件；**回滚路径同族缺陷** `moduleManifestTargetOf`（`.rs` 相对 `src/`、capability 相对 `src-tauri/`）；**CRLF 被整份改写** `preserveNewlinesOf`。单测 792）
@@ -428,7 +429,7 @@ bash packaging/package-win.sh            # 常规目录包（DLL 按导入闭包
 ```
 [0] cj-tauri sync         清单 → 派生 targets/（改了 cj-tauri.toml 才需要 -s）
 [1] 业务包 cjpm build      零警告（unused / deprecated 一律清零，禁止"先交付后清理"）
-[2] 业务包 cjpm test       470 例 / 50 个 *_test.cj，FAILED=0 且 ERROR=0
+[2] 业务包 cjpm test       800 例 / 72 个 *_test.cj，FAILED=0 且 ERROR=0
 [3] cj-tauri check        清单校验 + 骨架漂移 + 能力三方比对（声明 × 插件自述 × 实际装配）
 [3b] 页面脚本语法          抽出 index.html 的 <script> 块逐个 node --check
 [4] targets/desktop build  骨架侧也要编得过且零警告
@@ -437,13 +438,13 @@ bash packaging/package-win.sh            # 常规目录包（DLL 按导入闭包
 
 | 质量手段 | 具体做法 | 真实产出 |
 |---|---|---|
-| **测试只测纯函数** | 进程 / 网络 / WebView2 / 真机部署**不在单测里给出与实机不符的结论**，这类以实机为准 | 719 例覆盖扫描器、依赖解析、规则改造、HAP 闸、签名判定、风险分级、扫描口径、真机探针… |
+| **测试只测纯函数** | 进程 / 网络 / WebView2 / 真机部署**不在单测里给出与实机不符的结论**，这类以实机为准 | 800 例覆盖扫描器、依赖解析、规则改造、HAP 闸、签名判定、风险分级、扫描口径、真机探针… |
 | **bug 先红后绿** | 修 bug 必须先写复现用例（红）再修（绿） | 本轮 0.39.55 的 3 个真 bug 就是单测当场抓出来的（见下） |
 | **零警告是硬判据** | 门禁统计 `warning:` 行数并**打印明细**（只报条数等于没检查） | 0.39.0 曾因"删调用方留下 unused"栽过，之后写进规矩 |
 | **界面可自动断言** | `t2h:ui_report` 回投版面指标（grid 列宽 / 当前屏 / JS 错误数 / 面板状态 / 200+ 字段）落 `.lingqu/ui-report.{json,log}` | 没有视觉也能证明版面对；本轮两个截图也是这么验的（像素体检：239/300 种颜色，非空白） |
 | **落档即证据** | 每步判定写 `<工程>/.lingqu/<步骤>/<工程>.json`，失败要把闸门第一条 `failures` 贴出来 | 报告、风险分级、断点板、矩阵全部只读落档，不猜 |
 | **真机口径不靠退出码** | `hdc` 失败也返回 0 → 只按输出文本判（`install bundle successfully` / `start ability successfully`）；界面是否真画出来用 `uitest dumpLayout` 断言 | 白屏、锁屏、异签名装机这些历史坑都是这么定位的 |
-| **踩坑清单** | `AGENTS.md` §4 **119 条**，每条写"现象 → 根因 → 正确做法"，并要求同批进文档 | 本轮新增 §4-116~119（逐字节 UTF-8 / 美化 JSON / 全角空格 / 非 ASCII argv） |
+| **踩坑清单** | `AGENTS.md` §4 **274 条**，每条写"现象 → 根因 → 正确做法"，并要求同批进文档 | 近几轮新增 §4-276~283（权限搬运的窗口作用域 / 移出后的幂等判据 / `firstError` 取带码那条 / 登录要活在活进程里） |
 
 **单测当场抓出的真 bug（0.39.55，都能过编译、跑起来必错）**
 
@@ -475,7 +476,7 @@ lingqu/
 ├── cj-tauri.toml            # 应用清单——单一真相（id / 窗口 / 资产 / 能力目录）；sync 派生 targets/
 ├── cjpm.toml                # 业务包（static 库；骨架以 path 依赖引用）
 ├── src/                     # 业务代码（仓颉）
-│   ├── main.cj              # build(): AppSpec —— 命令注册 / 生命周期接线（43 条 t2h:*）
+│   ├── main.cj              # build(): AppSpec —— 命令注册 / 生命周期接线（46 条 t2h:*）
 │   ├── notes.cj             # ★ 本地经验（AI 飞轮的经验层）
 │   ├── diagnose_miss.cj     # ★ 未命中指纹台账（AI 飞轮的证据层）
 │   ├── autoport.cj          # 把任务书交给 cjh；agent 轨迹观测 / 停滞判定 / 轮次预算
@@ -484,7 +485,7 @@ lingqu/
 │   ├── compiler/            # 交叉编译 / HAP / 部署 / 签名（含纯仓颉 AES-128-GCM）
 │   ├── report/ report_feed.cj                  # 三段式报告 + 风险分级
 │   ├── skill_install.cj     # 把技能装进 cjh（飞轮回流通道）
-│   └── tests/               # 72 个 *_test.cj（753 例，纯函数口径）
+│   └── tests/               # 72 个 *_test.cj（800 例，纯函数口径）
 ├── cli/                     # lingqu-cli：给 AI agent 用的命令行入口（25 条子命令，--json 输出）
 ├── assets/ui/index.html     # 工作台前端（原生 HTML/CSS/JS，8 屏 + 右栏 AI 面板，无构建步骤）
 ├── assets/capabilities/     # 能力白名单（命令 / 事件 / 权限集）

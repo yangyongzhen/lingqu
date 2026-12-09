@@ -307,6 +307,45 @@ public func judgeProbe(before: ArrayList<LayoutNode>, after: ArrayList<LayoutNod
 }
 
 /**
+ * 探针条目名（纯函数）：给了 `--event` 就写 `event:<名称>`，否则写功能名。
+ *
+ * 为什么要分两种键：`verify` 的「后端事件回投可用」只认 `event:` 前缀
+ * （`verify_feed.cj` 的实测通道），而 `probe` 以前只会写功能名 ⇒ **那条判据没有生产者**，
+ * 无论真机测得多好都只能落 `unknown`（判据有、通道无，§4-160 同族）。
+ */
+public func probeEntryKeyOf(feature: String, eventName: String): String {
+    let e = eventName.trimAscii()
+    if (e.size > 0) {
+        return "event:${e}"
+    }
+    return feature.trimAscii()
+}
+
+/**
+ * `probe` 的入参校验（纯函数；返回空串 = 通过）。
+ *
+ * `--event` 模式**必须**带 `--expect-log`：事件"回投生效"的唯一硬证据是运行日志里那一行。
+ * 只看"点后版面变了"证明不了事件回来了（§4-157：点了没反应也可能只是没点中，反方向同样不成立），
+ * 所以宁可拒跑，也不写一条靠猜的 pass。
+ */
+public func probeEventArgsErrorOf(feature: String, eventName: String, clickText: String,
+    expectLog: String): String {
+    let e = eventName.trimAscii()
+    let f = feature.trimAscii()
+    if (e.size == 0 && f.size == 0) {
+        return "缺少 --feature（业务功能冒烟）或 --event（后端事件回投）：两个至少给一个"
+    }
+    if (clickText.trimAscii().size == 0) {
+        return "缺少 --click / --click-file：要指界面上能看到的按钮文本（中文一律写进 UTF-8 文件，argv 传中文会崩，§4-119）"
+    }
+    if (e.size > 0 && expectLog.trimAscii().size == 0) {
+        return "`--event ${e}` 必须配 --expect-log / --expect-log-file：" +
+            "事件「回投生效」的证据就是运行日志里那一行；没有它只能证明按了按钮，证明不了事件回来了"
+    }
+    return ""
+}
+
+/**
  * 合并写落档（纯函数）：把这一条结论并进已有文档，**保留其它功能项**。
  *
  * 字段名照着读取侧抄：`features.<命令> = {verdict, note, evidence}`（`verify_feed.cj`）。
@@ -428,6 +467,15 @@ public func runProbe(args: JsonObject): JsonObject {
         projPath = getWorkingDirectory().toString()
     }
     let feature = argStr(args, "feature", "").trimAscii()
+    // 事件通道（0.39.215）：`--event <名称>` 把结论写进 `event:<名称>`，
+    // 而 `verify` 的「后端事件回投可用」只认这个前缀 —— 不接上生产者，那条判据永远只能落 unknown。
+    var eventName = argStr(args, "event", "").trimAscii()
+    if (eventName.size == 0) {
+        let ef = argStr(args, "event-file", "").trimAscii()
+        if (ef.size > 0) {
+            eventName = readTextOrEmpty(ef).trimAscii()
+        }
+    }
     var clickText = argStr(args, "click", "").trimAscii()
     if (clickText.size == 0) {
         // §4-119：仓颉在 Windows 上接不到非 ASCII 的 argv（'Invalid unicode scalar value'），
@@ -448,22 +496,20 @@ public func runProbe(args: JsonObject): JsonObject {
         expectLog = argStr(args, "expectLog", "").trimAscii()
     }
     let wantShot = argBool(args, "shot", true)
+    let entryKey = probeEntryKeyOf(feature, eventName)
     out.put("path", JsonString(projPath))
     out.put("feature", JsonString(feature))
+    out.put("event", JsonString(eventName))
+    out.put("entry", JsonString(entryKey))
     if (hdc.size == 0) {
         out.put("ok", JsonBool(false))
         out.put("error", JsonString("没有 hdc（DEVECO_SDK_HOME / DEVECO_HOME / OHOS_HOME 下都没找到 toolchains）"))
         return out
     }
-    if (feature.size == 0) {
+    let argsErr = probeEventArgsErrorOf(feature, eventName, clickText, expectLog)
+    if (argsErr != "") {
         out.put("ok", JsonBool(false))
-        out.put("error", JsonString("缺少 --feature：要写功能清单里的命令名（如 start_download）——" +
-            "注意这是**业务功能冒烟**，属原应用职责，不计入移植验收"))
-        return out
-    }
-    if (clickText.size == 0) {
-        out.put("ok", JsonBool(false))
-        out.put("error", JsonString("缺少 --click / --click-file：要指界面上能看到的按钮文本（中文一律写进 UTF-8 文件，argv 传中文会崩，§4-119）"))
+        out.put("error", JsonString(argsErr))
         return out
     }
     let projName = sanitizeFileName(projectNameOf(projPath))
@@ -482,12 +528,12 @@ public func runProbe(args: JsonObject): JsonObject {
         out.put("error", JsonString("建落档目录失败：${e1} ${e2}"))
         return out
     }
-    let stem = "probe-${sanitizeFileName(feature)}"
+    let stem = "probe-${sanitizeFileName(entryKey)}"
     let beforeFile = "${shotsDir}/${stem}-before.layout.json"
     let afterFile = "${shotsDir}/${stem}-after.layout.json"
     let shotFile = "${shotsDir}/${stem}.jpeg"
     let logBuf = ProbeLog()
-    logBuf.add("[probe] 工程 ${projName} 设备 ${serial} 功能 ${feature} 点击「${clickText}」\n")
+    logBuf.add("[probe] 工程 ${projName} 设备 ${serial} 条目 ${entryKey} 点击「${clickText}」\n")
     let beforeNodes = probeDumpTo(hdc, serial, beforeFile, "/data/local/tmp/probe-before.json", logBuf)
     var verdict = ProbeVerdict()
     var clicked = false
@@ -537,7 +583,7 @@ public func runProbe(args: JsonObject): JsonObject {
         evidence = ".lingqu/shots/${stem}-after.layout.json"
     }
     let existing = if (exists(Path(probeFile))) { readTextOrEmpty(probeFile) } else { "" }
-    let doc = mergeProbeDocument(existing, feature, verdict.verdict, verdict.note, evidence, serial, probeIsoNow())
+    let doc = mergeProbeDocument(existing, entryKey, verdict.verdict, verdict.note, evidence, serial, probeIsoNow())
     var writeErr = ""
     try {
         File.writeTo(probeFile, doc.toArray())

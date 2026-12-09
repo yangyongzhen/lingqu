@@ -393,6 +393,8 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
             "**自动验证**：自己去版面枚举能点的文本，逐个点、逐个比对、逐个落档\n" +
             inp.cliPath + " probe  --path . --feature <功能名> --click-file <按钮文本文件>   # " +
             "真机点一下再判定（写 .lingqu/verify/<工程>.probe.json）\n" +
+            inp.cliPath + " probe  --path . --event <事件名> --click-file <按钮文本文件> --expect-log-file <期望日志行文件>   # " +
+            "验「后端事件回投」：点一次触发事件、日志出现那一行才算 pass（写 `event:<事件名>`，verify 据此判 pass）\n" +
             inp.cliPath + " verify --path .     # 采证 + 功能清单 + 可用率（会优先采用 probe 的结论）\n" +
             inp.cliPath + " report --path .     # 三段式报告\n```\n"
         d += "（**路径照抄上面的 `C:/…` 正斜杠形式**：bash 会把未加引号的反斜杠当转义吃掉，" +

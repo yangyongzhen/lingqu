@@ -5,6 +5,45 @@
 
 ---
 
+## [0.39.215] - 2026-12-09
+
+**三件「判据与通道脱节」的收口：事件回投能实测、命令行登录人能看见、对外数字不再停在三周前。**
+
+### Added
+
+- **`probe --event`：把「后端事件回投」变成真能测的通道。**
+  `verify` 的 `events` 项只认 `probe.json` 里的 `event:<名称>` 键，而 `probe` 以前**只会写功能名**
+  ⇒ 那条判据**没有生产者**，真机测得再好也只能落 `unknown`（跑过两个样本都被这一项拖住）。
+  现在 `lingqu-cli probe --path . --event <事件名> --click-file <按钮文本文件> --expect-log-file <期望日志行文件>`
+  点一次触发事件、运行日志出现那一行才判 `pass`，结论写 `event:<事件名>`，下次 `verify` 直接采用。
+  事件模式**必须**带 `--expect-log`（只证明"按了按钮"证明不了"事件回来了"），缺了就拒跑；
+  校验与键名收成纯函数 `probeEntryKeyOf` / `probeEventArgsErrorOf`（各带单测）。任务书、`lingqu-cli --help`、
+  `verify` 的 unknown 提示三处都给同一条可直接照做的命令（§4-130：能力在手、说明书没给 = agent 只能瞎摸）。
+- **登录链接落档 `~/.lingqu/sign/login-url.json`（跨进程可见）。**
+  `sign --login` 常常是 agent 在后台跑的命令，链接只打在它的 stdout 里 ⇒ **人根本看不到**
+  （用户实测「也没见弹出来浏览器啊」）。现在 `agcLogin` 一算出 URL 就写落盘（`state/url/port/startedAt/
+  browserErr/updatedAt`），收尾更新成 `done`/`failed`；应用 ⑤ 屏的签名卡进屏读同一份文件，还在等回调就显示
+  「**命令行正在等你登录**」+ 可点按钮。判据：`loginUrlFileVerdictOf`（`waiting` / `stale` / 空，15 分钟 TTL，
+  时钟回拨不算过期）+ `loginUrlStatusOfFile`（路径参数化，单测跑完整"写入 → 读回 → 过期 → 收尾"链路）。
+  `ui_report` 增 `signLoginSource`（`app` / `file`，前后端两处一起加，§4-60）。
+
+### Fixed
+
+- **`README.md` 的对外数字停在三周前**：徽章 `release-v0.39.130` / `tests-649 passed`、英文摘要 "649 unit tests"、
+  门禁说明 "470 例 / 50 个 `*_test.cj`"、质量表 "719 例"、架构图 "43 条 `t2h:*`" 与 "753 例"、踩坑清单 "119 条"、
+  「最后更新 2026-12-07」。全部按实测更新为 **v0.39.215 / 800 例单测（72 个测试文件）/ 46 条命令 / §4 274 条**。
+  历史版本段落里的当轮读数**原样保留**（那是历史，不该被"更正"）。
+- **`verify` 的 `events` unknown 提示改成可照做的命令**（原来只写"去 `probe.json` 里登记一行"，
+  等于把 JSON 手术甩给 agent）。
+
+### 未验证（如实标注）
+
+- 事件通道与登录落档都**没有真机/浏览器实测**：本轮 `hdc list targets -v` 只有 `COM1/COM2 UART`，
+  设备不在线；登录需要人点浏览器。已验证的部分是：`cjpm build` 零警告、`cjpm test` 全绿（含 4 条新增用例）、
+  页面脚本语法通过。下次设备在线时补一条 `probe --event` 与一次 `sign --login` 的端到端读数。
+
+---
+
 ## [0.39.214] - 2026-12-08
 
 **修「总卡在签名」的死循环：`sign --auto` 起完登录就退出，回调端口随之关闭。**

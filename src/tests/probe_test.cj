@@ -227,3 +227,36 @@ public func testMergeProbeIntoEmptyDocument(): Unit {
     let it = jsonFieldAsObject(feats, "detect_ffmpeg")
     @Assert(jsonFieldAsString(it, "verdict"), "pass")
 }
+
+// ------------------------------------------------------------------
+// 事件通道（0.39.215）：`--event` 把结论写进 `event:<名称>`，
+// 这是 `verify` 的「后端事件回投可用」唯一认的键（verify_feed.cj）。
+// ------------------------------------------------------------------
+
+@Test
+public func testProbeEntryKeyUsesEventPrefix(): Unit {
+    // 给了 --event：必须带 `event:` 前缀，否则 verify 读不到（该判据永远 unknown）
+    @Assert(probeEntryKeyOf("", "download_done"), "event:download_done")
+    // 同时给了功能名也以事件为准（事件通道更明确）
+    @Assert(probeEntryKeyOf("start_download", "download_done"), "event:download_done")
+    // 只给功能名：维持原口径（业务功能冒烟）
+    @Assert(probeEntryKeyOf("start_download", ""), "start_download")
+    // 两端空白要吃掉：argv 里多一个空格不该变成另一个键
+    @Assert(probeEntryKeyOf(" start_download ", "  download_done  "), "event:download_done")
+}
+
+@Test
+public func testProbeEventArgsRequireLogEvidence(): Unit {
+    // 两个都没给：拒跑
+    @Assert(probeEventArgsErrorOf("", "", "开始下载", "").size > 0, true)
+    // 没给点击文本：拒跑
+    @Assert(probeEventArgsErrorOf("", "evt", "", "x").size > 0, true)
+    // --event 缺 --expect-log：拒跑（只按了按钮证明不了事件回来了）
+    let e1 = probeEventArgsErrorOf("", "download_done", "开始下载", "")
+    @Assert(e1.size > 0, true)
+    @Assert(e1.contains("expect-log"), true)
+    // 带日志证据：通过
+    @Assert(probeEventArgsErrorOf("", "download_done", "开始下载", "event:download_done"), "")
+    // 功能冒烟模式（无 --event）不要求 expect-log，保持原行为
+    @Assert(probeEventArgsErrorOf("start_download", "", "开始下载", ""), "")
+}

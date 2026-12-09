@@ -56,6 +56,15 @@ public class SignLoginState {
      * 长得一模一样。现在把结果收进状态，再由调用方如实写进 `out.error`。
      */
     public var browserErr: String = ""
+    /**
+     * 登录链接落档的写盘结果（空 = 写成功）。
+     *
+     * 0.39.215：`--login` 从命令行跑时，链接只打在 stdout 里，而 agent 常常在后台跑它
+     * ⇒ **人看不到那条链接**（用户实测「也没见弹出来浏览器啊」）。现在链接同时写进
+     * `~/.lingqu/sign/login-url.json`，应用的签名卡读同一份文件显示可点按钮。
+     * 写失败必须能被看见（D-013：静默失败零容忍），所以把原因收进状态。
+     */
+    public var fileErr: String = ""
 }
 
 let gSignLoginLock = Mutex()
@@ -82,14 +91,213 @@ func publishSignBrowserErr(msg: String): Unit {
     synchronized(gSignLoginLock) {
         gSignLoginState.browserErr = msg
     }
+    // 顺手把"浏览器到底开没开"也落进链接文件：人在界面侧看的就是这份
+    finishLoginUrlFile("waiting", "", "", msg)
+}
+
+/**
+ * 登录链接落档的 TTL（毫秒）。
+ *
+ * `agcLogin` 最长等 300 秒，回调服务一退出链接就打不开了；而落档会一直留在盘上，
+ * 不判过期就会让人对着一条死链反复点（§4-184 同族：旧标识要先问"现在还成立吗"）。
+ * 留 15 分钟余量，覆盖 300 秒等待 + 人反应时间。
+ */
+public let LOGIN_URL_FILE_TTL_MS: Int64 = 15 * 60 * 1000
+
+/** 登录链接落档所在目录（用户级：CLI 与应用是两个进程，只能靠盘上这一份互通） */
+public func loginUrlHomeDir(): String {
+    let home = firstNonEmptyEnv(["USERPROFILE", "HOME"])
+    if (home == "") {
+        return ""
+    }
+    return hostPathOf("${home}/.lingqu/sign")
+}
+
+public func loginUrlStorePath(): String {
+    let d = loginUrlHomeDir()
+    if (d == "") {
+        return ""
+    }
+    return "${d}/login-url.json"
+}
+
+/**
+ * 落档里这次登录"还算不算数"（纯函数）。
+ *
+ * `waiting` = 正在等回调、链接现在点了有效；`stale` = 超时/没有起点，多半已失效；`""` = 不是待登录态。
+ */
+public func loginUrlFileVerdictOf(state: String, startedAtMs: Int64, nowMs: Int64,
+    ttlMs: Int64): String {
+    let s = state.trimAscii()
+    if (s != "waiting") {
+        return ""
+    }
+    if (startedAtMs <= 0) {
+        return "stale"
+    }
+    let age = if (nowMs > startedAtMs) { nowMs - startedAtMs } else { 0 }
+    if (age > ttlMs) {
+        return "stale"
+    }
+    return "waiting"
+}
+
+/** 取路径末端所在目录（两种分隔符都认；没有分隔符返回空串） */
+public func parentDirOfPath(p: String): String {
+    var cut: Int64 = -1
+    let bs = p.toArray()
+    var i: Int64 = 0
+    while (i < Int64(bs.size)) {
+        let b = bs[i]
+        if (b == 47 || b == 92) {
+            cut = i
+        }
+        i += 1
+    }
+    if (cut <= 0) {
+        return ""
+    }
+    return p[0..cut]
+}
+
+/** 写登录链接落档到指定路径（best-effort；返回错误串，空 = 成功） */
+public func writeLoginUrlFileAt(path: String, state: String, url: String, port: Int64,
+    startedAtMs: Int64, userName: String, error: String, browserErr: String): String {
+    if (path.trimAscii() == "") {
+        return "落档路径为空（拿不到用户主目录？）"
+    }
+    var o = JsonObject()
+    o.put("_schema", JsonString("lingqu/sign-login/v1"))
+    o.put("state", JsonString(state))
+    o.put("url", JsonString(url))
+    o.put("port", JsonInt(port))
+    o.put("startedAt", JsonInt(startedAtMs))
+    o.put("updatedAt", JsonString(nowStamp()))
+    o.put("userName", JsonString(userName))
+    o.put("error", JsonString(error))
+    o.put("browserErr", JsonString(browserErr))
+    try {
+        let dir = parentDirOfPath(path)
+        if (dir != "" && !exists(Path(dir))) {
+            Directory.create(Path(dir), recursive: true)
+        }
+        File.writeTo(path, o.toJsonString().toArray())
+        return ""
+    } catch (e: Exception) {
+        return "${e}"
+    }
+}
+
+/** 写默认落档（`~/.lingqu/sign/login-url.json`） */
+public func writeLoginUrlFile(state: String, url: String, port: Int64, startedAtMs: Int64,
+    userName: String, error: String, browserErr: String): String {
+    let p = loginUrlStorePath()
+    if (p == "") {
+        return "拿不到用户主目录（USERPROFILE/HOME 都为空）"
+    }
+    return writeLoginUrlFileAt(p, state, url, port, startedAtMs, userName, error, browserErr)
+}
+
+/** 收尾更新（保留 url/port/startedAt：失败时人还要照着那条链接重试，别把它抹掉） */
+public func finishLoginUrlFileAt(path: String, state: String, userName: String, error: String,
+    browserErr: String): String {
+    var url = ""
+    var port: Int64 = 0
+    var startedAt: Int64 = 0
+    if (path != "" && exists(Path(path))) {
+        try {
+            let root = JsonValue.fromStr(String.fromUtf8(File.readFrom(path)))
+            url = jsonStringField(root, "url")
+            port = jsonIntFieldOf(root, "port")
+            startedAt = jsonIntFieldOf(root, "startedAt")
+        } catch (e: Exception) {
+            let _ = e
+        }
+    }
+    return writeLoginUrlFileAt(path, state, url, port, startedAt, userName, error, browserErr)
+}
+
+public func finishLoginUrlFile(state: String, userName: String, error: String,
+    browserErr: String): String {
+    return finishLoginUrlFileAt(loginUrlStorePath(), state, userName, error, browserErr)
+}
+
+/**
+ * 盘上那份"待登录"链接（给界面轮询用；不联网、不阻塞）。
+ *
+ * 只有 `waiting` 且未过期才返回内容——给人看的必须是"现在还能点"的链接。
+ * 路径参数化是为了能单测整条"写入 → 读回"链路（默认路径走 `loginUrlFileStatusJson`）。
+ */
+public func loginUrlStatusOfFile(path: String, nowMs: Int64): JsonObject {
+    let o = JsonObject()
+    if (path == "" || !exists(Path(path))) {
+        return o
+    }
+    var root: JsonValue
+    try {
+        root = JsonValue.fromStr(String.fromUtf8(File.readFrom(path)))
+    } catch (e: Exception) {
+        let _ = e
+        return o
+    }
+    let state = jsonStringField(root, "state")
+    let startedAt = jsonIntFieldOf(root, "startedAt")
+    let verdict = loginUrlFileVerdictOf(state, startedAt, nowMs, LOGIN_URL_FILE_TTL_MS)
+    if (verdict != "waiting") {
+        return o
+    }
+    let url = jsonStringField(root, "url")
+    if (url == "") {
+        return o
+    }
+    o.put("source", JsonString("file"))
+    o.put("running", JsonBool(true))
+    o.put("done", JsonBool(false))
+    o.put("url", JsonString(url))
+    o.put("port", JsonInt(jsonIntFieldOf(root, "port")))
+    o.put("startedAt", JsonInt(startedAt))
+    o.put("error", JsonString(""))
+    o.put("userName", JsonString(""))
+    o.put("browserErr", JsonString(jsonStringField(root, "browserErr")))
+    return o
+}
+
+public func loginUrlFileStatusJson(nowMs: Int64): JsonObject {
+    return loginUrlStatusOfFile(loginUrlStorePath(), nowMs)
+}
+
+/** 取数字字段（不是数字给 0） */
+func jsonIntFieldOf(root: JsonValue, key: String): Int64 {
+    match (root.kind()) {
+        case JsonKind.JsObject => match (root.asObject().get(key)) {
+            case Some(v) => match (v.kind()) {
+                case JsonKind.JsInt => return v.asInt().getValue()
+                case _ => return 0
+            }
+            case None => return 0
+        }
+        case _ => return 0
+    }
 }
 
 /** 登录页地址一算出来就公布（在 `agcLogin` 里回调），界面据此上屏可点链接 */
 func publishSignLoginUrl(url: String, port: Int64): Unit {
+    var startedAt: Int64 = 0
     synchronized(gSignLoginLock) {
         gSignLoginState.url = url
         gSignLoginState.port = port
         gSignLoginState.running = true
+        if (gSignLoginState.startedAt <= 0) {
+            gSignLoginState.startedAt = DateTime.now().toUnixTimeStamp().toMilliseconds()
+        }
+        startedAt = gSignLoginState.startedAt
+    }
+    // 落档：命令行里跑的 `--login` 与应用里点的「华为账号登录」共用这一份（跨进程可见）
+    let err = writeLoginUrlFile("waiting", url, port, startedAt, "", "", "")
+    if (err != "") {
+        synchronized(gSignLoginLock) {
+            gSignLoginState.fileErr = err
+        }
     }
 }
 
@@ -137,22 +345,36 @@ func runSignLoginBlocking(openBrowser: Bool): Unit {
             gSignLoginState.done = true
             gSignLoginState.error = "登录异常：${e}"
         }
+        finishLoginUrlFile("failed", "", "登录异常：${e}", "")
         return
     }
     let r = res.getOrThrow()
+    var curBrowserErr = ""
     synchronized(gSignLoginLock) {
         gSignLoginState.running = false
         gSignLoginState.done = true
         gSignLoginState.userName = r.userName
         gSignLoginState.port = r.port
         gSignLoginState.error = r.error
+        curBrowserErr = gSignLoginState.browserErr
     }
+    finishLoginUrlFile(if (r.ok) { "done" } else { "failed" }, r.userName, r.error, curBrowserErr)
 }
 
-/** 界面轮询用：只读共享状态，不联网、不阻塞 */
+/**
+ * 界面轮询用：只读共享状态，不联网、不阻塞。
+ *
+ * 0.39.215：本进程没在登录时，再看一眼盘上那份落档——`lingqu-cli sign --login` 是**另一个进程**，
+ * 它的链接原先只打在 stdout 里，界面完全看不到（用户实测"也没见弹出来浏览器"）。
+ * `source` 写清这条链接来自哪儿（`app` = 本应用点的按钮，`file` = 命令行在等）。
+ */
 public func signLoginStatusJson(): JsonObject {
     let o = JsonObject()
+    var running = false
+    var url = ""
     synchronized(gSignLoginLock) {
+        running = gSignLoginState.running
+        url = gSignLoginState.url
         o.put("running", JsonBool(gSignLoginState.running))
         o.put("done", JsonBool(gSignLoginState.done))
         o.put("url", JsonString(gSignLoginState.url))
@@ -161,7 +383,18 @@ public func signLoginStatusJson(): JsonObject {
         o.put("userName", JsonString(gSignLoginState.userName))
         o.put("startedAt", JsonInt(gSignLoginState.startedAt))
         o.put("browserErr", JsonString(gSignLoginState.browserErr))
+        o.put("fileErr", JsonString(gSignLoginState.fileErr))
     }
+    if (running || url != "") {
+        o.put("source", JsonString("app"))
+        return o
+    }
+    // 本进程没在登录：命令行那一份如果还在等回调，就把它交上去（同一份落档，两个进程共用）
+    let fromFile = loginUrlFileStatusJson(DateTime.now().toUnixTimeStamp().toMilliseconds())
+    if (fromFile.size() > 0) {
+        return fromFile
+    }
+    o.put("source", JsonString(""))
     return o
 }
 
@@ -526,6 +759,12 @@ public func agcLogin(timeoutSec: Int64, openBrowser: Bool): AgcLoginOutcome {
     println("  灵渠 · 鸿蒙自动签名：请在浏览器完成一次登录")
     println("  ${url}")
     println("  （本机回调已就绪：http://127.0.0.1:${port}${AGC_CALLBACK_PATH}）")
+    let storePath = loginUrlStorePath()
+    if (storePath != "") {
+        // 命令行窗口常常不在人眼前（agent 在后台跑这条命令）⇒ 同一份链接也写进盘，
+        // 应用 ⑤ 屏的「华为账号登录」卡片会把它显示成可点按钮（0.39.215）
+        println("  （同一条链接已写进 ${storePath}；应用 ⑤ 屏的签名卡会显示同一个按钮）")
+    }
     println("──────────────────────────────────────────────")
     if (openBrowser) {
         let msg = openUrlInBrowser(url)

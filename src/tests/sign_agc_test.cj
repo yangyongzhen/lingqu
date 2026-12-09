@@ -1,6 +1,7 @@
 package lingqu.tests
 
 import std.collection.*
+import std.fs.*
 import stdx.encoding.json.*
 import lingqu.compiler.*
 
@@ -206,4 +207,54 @@ public func testJudgeCallbackOnlyQuitEndsSession(): Unit {
     // quit 优先于一切（即使参数齐全也不该 accept）
     let w = judgeCallback("c", "t", "1", true, "c")
     @Assert(w.tempToken, "")
+}
+// ===== 0.39.215：登录链接落档的"还算不算数"判据 =====
+//
+// 命令行 `sign --login` 与应用是两个进程，只能靠 `~/.lingqu/sign/login-url.json` 互通。
+// 判过期的规则必须钉住：不判过期，界面会拿一条早已失效的链接请人去授权（§4-184 同族）。
+
+@Test
+public func testLoginUrlFileVerdictOnlyFreshWaiting(): Unit {
+    let ttl: Int64 = 15 * 60 * 1000
+    // 刚写下的 waiting：可用
+    @Assert(loginUrlFileVerdictOf("waiting", 1000, 2000, ttl), "waiting")
+    // 边界：age 恰好等于 TTL 仍算可用（"超过"才过期）
+    @Assert(loginUrlFileVerdictOf("waiting", 1000, 1000 + ttl, ttl), "waiting")
+    // 超时：不给"还能点"的假象
+    @Assert(loginUrlFileVerdictOf("waiting", 1000, 1000 + ttl + 1, ttl), "stale")
+    // 没有起点（旧档缺字段）：当过期处理，别猜
+    @Assert(loginUrlFileVerdictOf("waiting", 0, 5, ttl), "stale")
+    // 已结束的档不是待登录
+    @Assert(loginUrlFileVerdictOf("done", 1000, 2000, ttl), "")
+    @Assert(loginUrlFileVerdictOf("failed", 1000, 2000, ttl), "")
+    @Assert(loginUrlFileVerdictOf("", 1000, 2000, ttl), "")
+    // 时钟回拨（now < startedAt）不许算成负数而永不过期
+    @Assert(loginUrlFileVerdictOf("waiting", 5000, 1000, ttl), "waiting")
+}
+
+@Test
+public func testLoginUrlFileWriteThenReadRoundTrip(): Unit {
+    // 命令行 `sign --login` 与界面是两个进程，靠这一份落档互通 ⇒
+    // "写进去 → 界面读得回来"这条链路必须整条跑一遍（只测纯函数不够）
+    // 相对路径：`cjpm test` 的 CWD 就是工程根，`target/` 一定存在（不依赖业务包的 getWorkingDirectory）
+    let p = "target/sign-login-rt.json"
+    if (exists(Path(p))) {
+        remove(Path(p))
+    }
+    let url = "https://developer.huawei.com/consumer/cn/service/josp/agc/index.html#/apply?port=28078&appid=1009"
+    @Assert(writeLoginUrlFileAt(p, "waiting", url, 28078, 1000, "", "", ""), "")
+    let s = loginUrlStatusOfFile(p, 2000)
+    // 界面拿到的必须是"能点的那条链接"，并标明来源（source=file ⇒ 提示语换成"命令行正在等你登录"）
+    let got = s.get("url")
+    @Assert(got.isSome(), true)
+    @Assert(got.getOrThrow().asString().getValue(), url)
+    @Assert(s.get("source").getOrThrow().asString().getValue(), "file")
+    @Assert(s.get("running").getOrThrow().asBool().getValue(), true)
+    // 过期后不再上屏（否则人对着死链反复点）
+    @Assert(loginUrlStatusOfFile(p, 1000 + LOGIN_URL_FILE_TTL_MS + 1).get("url").isNone(), true)
+    // 收尾成 done：状态文件保留那条链接（失败/重试时要给人照着点），但不再是"待登录"
+    @Assert(finishLoginUrlFileAt(p, "done", "someone", "", ""), "")
+    @Assert(loginUrlStatusOfFile(p, 3000).get("url").isNone(), true)
+    @Assert(String.fromUtf8(File.readFrom(p)).contains("port=28078"), true)
+    remove(Path(p))
 }

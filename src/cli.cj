@@ -178,6 +178,9 @@ public func cliUsage(): String {
     text += "  lingqu-cli probe --path E:/work/habit-tree --feature pick_m3u8_file --click-file ./pick.txt\n"
     text += "                                         # 真机上点一下再判定：版面冒出新内容/日志命中期望行=pass，什么都没变=fail\n"
     text += "                                         # --click-file / --expect-log-file：中文文本一律走 UTF-8 文件（argv 传中文会崩，§4-119）\n"
+    text += "  lingqu-cli probe --path E:/work/habit-tree --event download_done --click-file ./pick.txt --expect-log-file ./evt.txt\n"
+    text += "                                         # 验「后端事件回投」：点一次触发事件，运行日志出现 evt.txt 那行才算 pass\n"
+    text += "                                         # 结论写 `event:download_done`，verify 据此把该事件判 pass（不带 --expect-log 会拒跑）\n"
     text += "  lingqu-cli notes --path E:/work/habit-tree --action archive --to user\n" +
         "                                         # 已入库经验并入**用户级**认知层 ~/.lingqu/flywheel/lessons.md（不登录、不提 PR 也能积累）\n"
     text += "  lingqu-cli notes --path E:/work/habit-tree --action archive --to repo\n" +
