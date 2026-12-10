@@ -1776,6 +1776,9 @@ public class PortCommand <: CommandHandler {
         // R2-PORT-026（0.39.193）：按 Cargo.toml 的声明段判断，门控"鸿蒙不编的 crate"的注册点
         // （干净 HuLa 实测：mic-recorder / safe-area-insets / hula / barcode-scanner 四处 E0433）
         result.outcomes.add(pluginRegsOutcome(ohosRustSrcDir, readTextOrEmpty("${srcTauriDir}/Cargo.toml")))
+        // R2-PORT-029（2026-12-10 干净 HuLa 真机）：`app.windows` 为空 ⇒ 鸿蒙侧没有可加载的窗口，
+        // 表现为纯黑 + `OnPageBegin/OnPageEnd` 全 0 + wry 的 `load_url` 一次都没被调用。
+        result.outcomes.add(windowsOutcome("${srcTauriDir}/tauri.conf.json"))
         // 桥的双侧检测（0.39.114）：只报不写，见 bridgeSidesOutcome 的注释
         result.outcomes.add(bridgeSidesOutcome(path, srcTauriDir))
         // 未设 SDK 路径时 008 没法生成可用链接器配置——降级为提示（不写坏文件）
@@ -1901,6 +1904,17 @@ public class PortCommand <: CommandHandler {
                         let p = resDirConfigTargetOf("${srcTauriDir}/src")
                         if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p,
                             reapplyResDirConfigOf(p))) {
+                            wroteAny = true
+                        }
+                    }
+                    if (o.id == "R2-PORT-029" && o.applied) {
+                        // tauri.conf.json：备份原文件 → 整份写回（补窗口后的版本）。
+                        // 幂等：`reapplyWindowsOf` 从当前内容重算，已有窗口时返回空串 ⇒ 不写。
+                        let confPath = "${srcTauriDir}/tauri.conf.json"
+                        let after = reapplyWindowsOf(confPath)
+                        if (after.size > 0) {
+                            backupFile(confPath, "${backupPath}/tauri.conf.json.bak")
+                            File.writeTo(confPath, after.toArray())
                             wroteAny = true
                         }
                     }

@@ -36,6 +36,22 @@
   该文件干净）、`splash::show()`（鸿蒙空实现）、ArkTS 脚手架与 `module.json5`
   （与同机可用的 m3u8dl-tauri 逐字一致）、§4-252 的 `uiContent is nullptr` 判据（未命中）。
 
+### Added（同版补充：R2-PORT-029 空窗口补齐）
+
+- **黑屏的根因找到了**：干净 HuLa 的 `tauri.conf.json` 里 `app.windows` 是 **`[]`** —— 鸿蒙侧
+  `mode: 'webview'` 靠**配置里的窗口**决定加载哪个页面，空数组 = 没有入口。用沙箱 beacon 打在
+  wry 的 `load_url`（`src/ohos/mod.rs:227`）上证明它**一次都没被调用**（beacon 已确认编进 `.so`）。
+  同机可用的 m3u8dl / juCang 都有窗口定义，所以它们不黑（§4-204 同族："窗口空 ⇒ 真机全黑"）。
+- 新增规则 **`R2-PORT-029`**（`src/port/windows.cj`）：`"windows": []`（app 级空数组）⇒ 补一条
+  `label: main` / 480×840 的窗口；已有窗口、没有 windows 键、以及 bundle 级的 `"windows": {}`（对象）
+  一律**不适用**（幂等，按当前内容重算）。写回走 `tauri.conf.json.bak` 备份。
+- 单测 `testWindowsFixOnlyFillsEmptyAppWindows`（空数组/带空格/已有窗口/无键/对象形态五档）+
+  规则表 28 → **29 条**（README / AI自进化飞轮 的范围串与条数同步）。
+- 真机验证：补窗口并**重新编译** `.so` 后 `OnPageEnd` 计数 **1**、`deploy=0`（页面闸放行）、
+  截图从纯黑变为白页 ⇒ 黑屏消失（白页是下一层：页面已加载、内容未出）。
+- 两个取证坑（已进本轮结论）：① `tauri.conf.json` 是**编译期嵌入**，改完只跑 `hap` 不生效；
+  ② cargo 对 git 依赖只按 rev 记指纹，改 wry 源码必须删 `.fingerprint/wry-*` 才会重编。
+
 ## [0.39.220] - 2026-12-10
 
 **飞轮从"建议"改成"闸"：撞了坑却没落经验，这一轮就不许算收口。**
@@ -469,7 +485,7 @@ profile）⇒ 成因待复现；已把 `curl` 的 exit/stderr 与内置客户端
 `cargo tree -e features -i native-tls`（能看到 `reqwest_dav feature "default"`），只看 `-i openssl-sys` 会误判。
 
 ### 一致性
-`README.md` 与 `docs/AI自进化飞轮.md` 的规则条数/编号范围同步为 **28 条 / `R2-PORT-001…028`**
+`README.md` 与 `docs/AI自进化飞轮.md` 的规则条数/编号范围同步为 **28 条 / `R2-PORT-001…029`**
 （`testFacadeDocsStateSameRangeAndCount` 会读真实文档断言，漏改即红）。
 
 ### Fixed（干净样本复验时抓到的四处，都已修 + 单测）
