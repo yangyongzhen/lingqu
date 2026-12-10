@@ -496,9 +496,38 @@ func mkSkippedRow(step: String, why: String): MigrateRow {
     return r
 }
 
+/**
+ * R-1「必转」闸（0.39.220）：撞坑却没落经验 ⇒ 收口结论必须被改写。
+ *
+ * 现场（2026-12-10 干净 HuLa）：228 行 trace 里 notes/diagnose/pr 真实调用 0 次，
+ * 同一轮撞了四类坑，界面却报「已收尾／全部通过」。本用例钉住"一步失败就改结论"。
+ */
 @Test
-public func testFlywheelHintNeedsTwoFailuresAndEmptyNotes(): Unit {
-    // notes 已有内容 → agent 在用飞轮，不提醒（哪怕有失败）
+public func testFlywheelClosureGateRewritesConclusion(): Unit {
+    // notes 已落 → 不说话（agent 在用飞轮）
+    let withNotes = ArrayList<MigrateRow>()
+    withNotes.add(mkAutoRow("build", true, false, "compile error"))
+    @Assert(flywheelClosureGateOf(withNotes, true), "")
+    // 没有失败步 → 不说话（空跑/全绿都不算未收口）
+    let allOk = ArrayList<MigrateRow>()
+    allOk.add(mkAutoRow("scan", true, true, ""))
+    allOk.add(mkAutoRow("build", true, true, ""))
+    @Assert(flywheelClosureGateOf(allOk, false), "")
+    // 一跳就够（与 hint 的 ≥2 不同）：1 步失败 + notes 空 → 必须点名"未收口"
+    let one = ArrayList<MigrateRow>()
+    one.add(mkAutoRow("build", true, false, "expected identifier"))
+    let gate = flywheelClosureGateOf(one, false)
+    @Assert(gate.contains("未收口"), true)
+    @Assert(gate.contains("notes"), true)
+    @Assert(gate.contains("R-1"), true)
+    // 跳过是环境事实（没设备/用户停了），不算撞坑
+    let skippedOnly = ArrayList<MigrateRow>()
+    skippedOnly.add(mkSkippedRow("deploy", "未连接真机"))
+    @Assert(flywheelClosureGateOf(skippedOnly, false), "")
+}
+
+@Test
+public func testFlywheelHintNeedsTwoFailuresAndEmptyNotes(): Unit {    // notes 已有内容 → agent 在用飞轮，不提醒（哪怕有失败）
     let withNotes = ArrayList<MigrateRow>()
     withNotes.add(mkAutoRow("build", true, false, "compile error"))
     withNotes.add(mkAutoRow("hap", true, false, "hvigor failed"))

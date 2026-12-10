@@ -7623,12 +7623,20 @@ public class AutoPortStatusCommand <: CommandHandler {
         // 页面被刷新/换屏也不该改变"到底谁在干活"这个事实。
         let turnEnded = agentTraceTurnEnded(path)
         let handoff = handoffDue(turnEnded, allConcluded, busy)
+        // R-1 必转闸（0.39.220）：结论要能被"撞坑没落经验"改写 ⇒ 先把 notes 是否落档算出来
+        let notesFileGate = resolveLqPath(path, "notes/${name}.md")
+        var notesPresentGate = false
+        if (exists(Path(notesFileGate))) {
+            notesPresentGate = File.readFrom(notesFileGate).size > 0
+        }
         var verdict = autoportVerdict(rows, allConcluded || !active, stalled)
         var escalation = escalationLineFor(stalled, false, minutes, allConcluded)
         if (handoff) {
             verdict = autoportHandoffVerdict(rows)
             escalation = handoffEscalation(rows)
         }
+        // 撞了坑却没落经验 ⇒ 不管上面判的是"进行中"还是"已收尾"，结论后面都要挂"未收口"
+        verdict = verdict + flywheelClosureGateOf(rows, notesPresentGate)
         var arr = JsonArray()
         for (r in rows) {
             arr.add(r.toJson())

@@ -991,6 +991,36 @@ public func flywheelHintOf(rows: ArrayList<MigrateRow>, notesPresent: Bool): Str
 }
 
 /**
+ * R-1「必转」闸（0.39.220）：**撞了坑却没落经验，这一轮就不算收口**。
+ *
+ * 为什么加它（2026-12-10 干净 HuLa 实测）：228 行 agent trace 里 `notes append` / `diagnose` / `pr`
+ * 的真实调用 **0 次**，而同一轮它撞了四类坑（坏 target 产物假编译错 / 前端指纹闸 / AGC token / UDID）；
+ * 界面却把这一轮报成「已收尾／全部通过」。任务书第 120–127 行早写了三件事与判据，
+ * `notes`/`diagnose`/`pr` 三个子系统也都注册了——**纪律被忽略，说明"建议"不够**。
+ *
+ * 与 `flywheelHintOf` 的区别：那个是"≥2 步失败才提示一句"（观测侧，可晚可漏），
+ * 这个是一步失败就**改结论**（判据侧）：失败 ≥1 且 notes 仍为空 ⇒ 在收口结论后追加"未收口"，
+ * 让"完成"这两个字不再盖住"经验没落"。
+ *
+ * 纯函数：notesPresent=true（agent 在写经验）⇒ 不说话；没有失败步 ⇒ 不说话（空跑不算）。
+ */
+public func flywheelClosureGateOf(rows: ArrayList<MigrateRow>, notesPresent: Bool): String {
+    if (notesPresent) {
+        return ""
+    }
+    var failed: Int64 = 0
+    for (r in rows) {
+        if (r.ran && !r.ok && r.skipped.size == 0) {
+            failed += 1
+        }
+    }
+    if (failed == 0) {
+        return ""
+    }
+    return "；⚠ 未收口：${failed} 步失败而 `.lingqu/notes/` 是空的——按纪律先落经验（`lingqu-cli notes append --path . --rule <规则号或指纹号> --body-file <UTF-8 文件>`）再报完成（R-1）"
+}
+
+/**
  * 全部步骤都有结论了吗（0.39.41）。
  *
  * 为什么停滞判定必须让它一票否决：**活干完了，落档本来就不会再变**。
