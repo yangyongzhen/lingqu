@@ -425,7 +425,20 @@ else
   WARN="$(count_pattern '^[[:space:]]*warning:')"
   if [ "$CODE" -eq 0 ] && [ "$WARN" -eq 0 ]; then
     pass "cli cjpm build（0 warning）"
-    RESULTS+=("build-cli:PASS")
+    # 编出来 ≠ 用得了：CLI 的导入表带 libcjtbridge/libstdx.*，而 agent 的 bash
+    # **不继承我们的 PATH** ⇒ 一跑就 `exit 127`，agent 只好去翻别的旧二进制
+    # （2026-12-10 实测翻到 Dec 5 的旧 CLI，规则落后好几版）。收到 exe 旁边即与 PATH 无关。
+    if [ -f "$ROOT/scripts/collect-runtime-dlls.sh" ]; then
+      if ( cd "$ROOT" && "$ROOT/scripts/collect-runtime-dlls.sh" --dir cli/target/release/bin --exe main.exe ); then
+        pass "cli 运行时 DLL（收到 exe 旁，agent 可直接跑）"
+        RESULTS+=("build-cli:PASS")
+      else
+        fail "cli 运行时 DLL 收口失败 —— agent 跑 lingqu-cli 会 exit 127（见 scripts/collect-runtime-dlls.sh）"
+        RESULTS+=("build-cli:FAIL")
+      fi
+    else
+      RESULTS+=("build-cli:PASS")
+    fi
   else
     fail "cli cjpm build exit=$CODE warnings=$WARN"
     printf '%s\n' "$TEXT"

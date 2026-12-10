@@ -16,6 +16,13 @@
 # 用法：
 #   ./scripts/collect-runtime-dlls.sh          # 收进 targets/desktop/target/release/bin/
 #   ./scripts/collect-runtime-dlls.sh --clean  # 先清掉之前收进去的（排查"拷了旧的"时用）
+#   ./scripts/collect-runtime-dlls.sh --dir cli/target/release/bin --exe main.exe
+#                                              # 收进**命令行入口**的产物目录（agent 的手要能自己跑起来）
+#
+# 为什么 CLI 也要收：`lingqu-cli` 的导入表同样带 `libcjtbridge.dll` / `libstdx.*.dll`，
+# 而 agent 的 bash 不给它配 PATH ⇒ 一跑就 `exit 127 cannot open shared object file`，
+# agent 只好去翻别的旧二进制（2026-12-10 实测：翻到 Dec 5 的旧 CLI，规则整整落后好几版）。
+# 收到 exe 旁边，它就与启动方式、PATH 全无关。
 #
 # 环境变量（与其它脚本同口径，都有该平台默认值）：CANGJIE_HOME / CANGJIE_STDX / CJ_TAURI_ROOT
 set -uo pipefail
@@ -24,12 +31,17 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
 
 CLEAN=0
-for arg in "$@"; do
-    case "$arg" in
+BIN_DIR_ARG=""
+EXE_ARG=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
         --clean) CLEAN=1 ;;
-        -h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) echo "[x] 未知参数：$arg（可用 --clean / -h）" >&2; exit 2 ;;
+        --dir) shift; BIN_DIR_ARG="${1:-}" ;;
+        --exe) shift; EXE_ARG="${1:-}" ;;
+        -h|--help) sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "[x] 未知参数：$1（可用 --clean / --dir <产物目录> / --exe <exe 名> / -h）" >&2; exit 2 ;;
     esac
+    shift
 done
 
 OS="$(uname -s)"
@@ -55,9 +67,11 @@ CANGJIE_HOME="$(to_posix "$CANGJIE_HOME")"
 CANGJIE_STDX="$(to_posix "$CANGJIE_STDX")"
 CJ_TAURI_ROOT="$(to_posix "$CJ_TAURI_ROOT")"
 
-BIN_DIR="targets/desktop/target/release/bin"
-EXE="$BIN_DIR/main.exe"
-[ -f "$EXE" ] || { echo "[x] 找不到 $EXE —— 先跑 scripts/test.sh -s（或 scripts/run-dev.sh -b）编出桌面产物" >&2; exit 1; }
+BIN_DIR="${BIN_DIR_ARG:-targets/desktop/target/release/bin}"
+EXE="$BIN_DIR/${EXE_ARG:-main.exe}"
+IS_CLI=0
+[ -n "$BIN_DIR_ARG" ] && IS_CLI=1
+[ -f "$EXE" ] || { echo "[x] 找不到 $EXE —— 先编出产物（桌面走 scripts/test.sh -s 或 scripts/run-dev.sh -b；CLI 走 scripts/test.sh 第 ⑤ 闸）" >&2; exit 1; }
 
 OBJDUMP="$CANGJIE_HOME/third_party/llvm/bin/llvm-objdump.exe"
 [ -f "$OBJDUMP" ] || { echo "[x] 找不到 llvm-objdump：$OBJDUMP（收不了依赖清单，宁可失败也不瞎拷）" >&2; exit 1; }
@@ -91,8 +105,13 @@ SEARCH=(
 )
 
 # 按名加载、不在导入表里的两件（§4-2：缺了只在运行期炸）
-[ -f "$CJ_TAURI_ROOT/native/webview2/WebView2Loader.dll" ] && cp -f "$CJ_TAURI_ROOT/native/webview2/WebView2Loader.dll" "$BIN_DIR/" 2>/dev/null
-[ -f "$CJ_TAURI_ROOT/native/sqlite3.dll" ] && cp -f "$CJ_TAURI_ROOT/native/sqlite3.dll" "$BIN_DIR/" 2>/dev/null
+# 按名加载、不在导入表里的两件（§4-2：缺了只在运行期炸）——**桌面专属**：
+# WebView2Loader 只有 WebView 外壳要，sqlite3 只有桌面侧的自带库按名加载；
+# CLI 落点不收，免得它的目录里混进无关 DLL（"别乱拷"与 §4-51 同一条纪律）。
+if [ "$IS_CLI" = "0" ]; then
+    [ -f "$CJ_TAURI_ROOT/native/webview2/WebView2Loader.dll" ] && cp -f "$CJ_TAURI_ROOT/native/webview2/WebView2Loader.dll" "$BIN_DIR/" 2>/dev/null
+    [ -f "$CJ_TAURI_ROOT/native/sqlite3.dll" ] && cp -f "$CJ_TAURI_ROOT/native/sqlite3.dll" "$BIN_DIR/" 2>/dev/null
+fi
 
 # OpenSSL 两件（0.39.65，用户实测"浏览器能开 8765、应用却说未连接"）：
 # 仓颉运行时的 TLS 加载器**按裸名**找 `libcrypto-3-x64.dll` / `libssl-3-x64.dll`，
@@ -170,4 +189,4 @@ fi
 
 TOTAL=$(ls "$BIN_DIR"/*.dll 2>/dev/null | wc -l | tr -d ' ')
 echo "[ok] 运行时已就位：$BIN_DIR（本轮新拷 ${copied} 个、刷新 ${refreshed} 个，现有 ${TOTAL} 个 DLL；闭包自检通过）"
-echo "     现在直接双击 $BIN_DIR/main.exe 也能起（不再依赖 PATH）"
+echo "     现在直接跑 $BIN_DIR/$(basename "$EXE") 也能起（不再依赖 PATH）"

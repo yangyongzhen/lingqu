@@ -5,6 +5,74 @@
 
 ---
 
+## [0.39.218] - 2026-12-10
+
+**干净源在界面里跑完一次一键迁移（8/8 = 100%），顺手把飞轮"没转"这件事测成了硬读数——
+同时修掉开发树里 agent 那只不好用的手（CLI 缺运行时 DLL）。**
+
+### 实测（样本 = 未移植的干净源）
+
+样本：`git archive 0ce2a98` 从 HuLa 上游导出到 `E:/test/hula-autoport-clean`（45 MB，
+无 `.lingqu`、`Cargo.toml` 无任何 ohos 痕迹）。由页面自己点「一键迁移」
+（`LINGQU_UI_PROBE=autoport` + `LINGQU_SCAN_PATH=<该工程>`，任务书 38,536 字）。
+
+| 步骤 | 读数 |
+|---|---|
+| scan | 单元 R=166 / D=166 / U=0，评分 36，阻塞 10 项 |
+| deps | 569 包：可用 564 / 需 patch 2 / 不可用 3，评分 45 |
+| port | 自动规则已应用（008/018/020/026…）；末次为试运行，auto 1 条 / 待拍板 2 条 |
+| build | exit=0 / 错误 0 / 警告 0 / **前端指纹一致 447**；`.so` 18,284,944 B |
+| hap | **44,488,489 B**（signed；装配阶段 19,730,240 B）/ arm64 库条目 2 |
+| sign | 自动签成功（本地材料 + AGC 令牌） |
+| deploy | 装 ✅ / 启 ✅ / hilog 健康 ✅；`pageLoaded=false`（未捕到 `OnPageEnd`） |
+| verify | 移植验收 **83%**（5 pass / 6 有结论，1 unknown）；能力位 **80%**（16 app / 4 limit / 0 unknown） |
+| report | 风险 **高**（高 1 / 中 1 / 低 2） |
+
+人工介入 **1 处**：AGC token 失效，`sign --auto` 主动要求授权（起回调 → 人授权一次）。
+
+### Fixed
+
+- **开发树里 `lingqu-cli` 缺运行时 DLL，agent 的手等于没有**。`cli/target/release/bin/main.exe`
+  旁边只有 exe 与 `.cjo`，导入表要的 `libcjtbridge.dll` / `libstdx.*.dll` 全在 SDK 与框架目录里；
+  agent 的 bash 不继承我们的 PATH ⇒ 一跑就 `exit 127`。实测后果：agent 翻出
+  `/e/tmp/cleanenv173/.../lingqu-cli.exe`（**12-05 的旧构建**，规则落后好几版）继续改码。
+  - `scripts/collect-runtime-dlls.sh` 增 `--dir <产物目录>` / `--exe <exe 名>`（默认行为不变；
+    桌面专属的 `WebView2Loader`/`sqlite3` 只收桌面落点）；
+  - 门禁第⑤闸编完 CLI 后顺手收口并**并入该闸判定**（收口失败 ⇒ 第⑤闸红，因为那时的 CLI 用不了）；
+  - 实测：`cli/target/release/bin` 收进 48 个 DLL，收窄到只剩系统 PATH 也能跑；agent 全程改用
+    当前 CLI（trace 里 21 处引用，旧路径 0 次）。
+  - **发布形态不受影响**：`packaging/pack-win-single-full.sh` 用 `--static --static-std` 静态编 CLI，
+    `packed_assets.cj` 按 SHA256 校验内嵌的 `lingqu-cli.exe`（`cliExeUsable` 验不过就不交给 agent）。
+
+### Added
+
+- **`docs/踩坑清单.md` 记两条本轮实测坑**（续号）：
+  ① **坏 target 产物会伪装成源码错误**——`aligned-vec 0.6.4` 在 `equator` 的 `assert!` 宏里报
+  `expected identifier`（4 处），换成**全新 target-dir** 单编同一 crate **5.27 秒通过**；
+  清掉 `target/{release,aarch64-unknown-linux-ohos}` 后整树一次编过（`.so` 18,284,944 B）。
+  ② **`拒绝访问 (os error 5)` 属于环境红**（安全软件拦 build-script 进程创建，§4-210 同族），
+  不是代码问题；正确处置是清产物重试，**不是降级依赖**（本轮 agent 两次 `cargo update -p equator`，
+  把锁从 0.4.2 降成 0.4.1 / 双版本，落档自报"错误从 3 涨到 4"）。
+
+### 飞轮（R-1）——本轮把它测成了硬读数：**没转**
+
+- `.lingqu/notes/`、`.lingqu/diagnose/misses.jsonl`、`.lingqu/pr/` **三项全不存在**；
+  `ui_report.flywheelEvidence` = "经验 未落档｜未命中台账 0 条｜PR 草稿 0 件"。
+- 反证"机制在位"：`notes` / `diagnose` / `pr` 三个子命令**已注册**（`src/cli.cj` 分派表 + 各自 handler），
+  任务书第 120–127 行写明三件事、命令与判据（"三样全空 = 飞轮没转"）。
+- 直接读数：**228 行 agent trace 里三件的真实调用 = 0**（仅 2 处是 `cat` 任务书时的文本回显），
+  而同一轮它撞了四类坑（坏产物假编译错、前端指纹闸、AGC token 失效、UDID 取不到）。
+- 结论：**能力不是缺口，纪律被忽略才是**。△ 观测侧另一个缺口：应用/引擎在长跑中重启过 5 次
+  （`/api/health` 一度 000 而进程仍在），而 `flywheelHintOf` 的监管态只活在页面内存里，
+  重启即丢——"曾经撞坑没落经验"没有跨重启的痕迹。
+
+### 说明（未验证 / 未做，如实）
+
+- `pageLoaded=false`：**界面是否真渲染未证实**（未做截图）；业务功能 68 条只作冒烟记录，实测 0 条。
+- `report.verifyRate` 仍是 **66%**，而 verify 落档已是 **83%**（报告生成 22:25:34 早于 verify 重跑）
+  ⇒ §4-133 同类"过期快照"，本轮没修，只记录。
+- 应用自行 `exit 0` 出现过一次（无崩溃转储、无事件日志），**成因未坐实**。
+
 ## [0.39.217] - 2026-12-09
 
 **开发契约的体积治理：`AGENTS.md` 里那份 263 KB 的踩坑清单，从"每次会话都整份注入"改成"按需查"。**
