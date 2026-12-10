@@ -52,6 +52,20 @@
 - 两个取证坑（已进本轮结论）：① `tauri.conf.json` 是**编译期嵌入**，改完只跑 `hap` 不生效；
   ② cargo 对 git 依赖只按 rev 记指纹，改 wry 源码必须删 `.fingerprint/wry-*` 才会重编。
 
+### 白页排查（同版续）：证据与结论
+
+| 假设 | 做法 | 结果 |
+|---|---|---|
+| 前端资源没进 `.so` | `grep` 入口文件（`index-B10XVpxn.js` / `icon.js` / rolldown-runtime） | **都在**（各 1 次命中），不是没打包 |
+| 绝对路径 `/static/js/*` 在 `tauri://` 下 404 | 把 `dist/index.html` 全改相对路径 → 重编 → 重装 | **仍然白页** ⇒ 假设证伪（改动已还原样本） |
+| ArkTS/JS 报错 | `hilog` 抓 `console` / `JSAPP` / `ERR_` / `net::` | HuLa 域**零输出**（只有别的应用） |
+| 后端没跑，前端在等 `app-state-ready` | 看沙箱 `db.sqlite` / `panic-early.log` 的 mtime | **全部停在 2026-12-06**，今天所有启动**没有产生任何新文件**（唯一更新的是 `__arkweb`）⇒ **Rust 后端这次没跑过** |
+
+结论：白页 = 页面（HTML/JS）加载成功但**后端没起来**，前端拿不到状态事件。
+下一步入口很明确：在 `setup_mobile()` 起点埋一条沙箱 beacon（同 `load_url` 那套），确认
+Rust 入口到底有没有被执行；没执行就查 ArkTS 侧模块加载（`hilog` 里那条 `dlopen … lib.so: No such file`
+正好指向"模块名为空"），执行了就查它为何在建 DB 之前返回。
+
 ## [0.39.220] - 2026-12-10
 
 **飞轮从"建议"改成"闸"：撞了坑却没落经验，这一轮就不许算收口。**

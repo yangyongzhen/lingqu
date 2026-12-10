@@ -19,6 +19,9 @@ public func testWindowsFixOnlyFillsEmptyAppWindows(): Unit {
     @Assert(fix.size > 0, true)
     @Assert(fix.contains("\"label\": \"main\""), true)
     @Assert(fix.contains("\"width\": 480"), true)
+    // **不**擅自塞 `url`：对照三个成功移植仓 —— m3u8dl / note-gen 的窗口都没有 url 也正常，
+    // 只有 HuLa（托盘优先、首窗是登录路由）必须 `url: "/login"`。url 属应用专属，留给人工/参照仓。
+    @Assert(fix.contains("\"url\""), false)
     @Assert(fix.contains("\"windows\": []"), false)
     // 带空格的写法同样认
     @Assert(windowsFixOf("{\"windows\": [ ]}").contains("\"label\": \"main\""), true)

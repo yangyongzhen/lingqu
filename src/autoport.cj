@@ -638,6 +638,17 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "- **首窗路由照桌面端第一个窗口**：原始 `tauri.conf.json` 的 `app.windows` 是空数组 ⇒ 该工程是\n"
     d += "  **托盘优先**（登录窗/主页窗由前端运行时创建，URL = `/<label>`）；鸿蒙没有托盘，要替它选第一个窗口——\n"
     d += "  落在 `/home` 这类需要登录态的路由会一直停在启动页，照它的登录窗（如 `/login`）设 `url`；\n"
+    // 2026-12-10 干净 HuLa 真机（耗时最久的一次，两条都得记）：
+    //   ① `app.windows` 是 `[]` ⇒ 鸿蒙侧没有可加载的窗口，`load_url` 一次都没被调用 ⇒ **纯黑**；
+    //   ② 有窗口但**没有 `url`** ⇒ 页面加载了却不进任何路由 ⇒ **白页**（截图纯白、零 console 输出）。
+    d += "- **窗口三件必须齐：`label` + `url` + 尺寸**。`app.windows` 为空数组 ⇒ 真机**纯黑**\n" +
+        "  （`OnPageBegin/OnPageEnd` 全 0，wry 的 `load_url` 一次都不会被调用 —— `R2-PORT-029` 会替你补一条）；\n" +
+        "  有窗口但 `url` 缺失 ⇒ **白页**（页面是空路由，`deploy` 甚至可能报 pageLoaded；照参照仓补 `url`，\n" +
+        "  首屏要登录态就用 `/login` 这类根路由）。\n" +
+        "- **改 `tauri.conf.json` 后必须 `build` 重编 `.so`**：它是**编译期嵌入**的，只跑 `hap` 不生效\n" +
+        "  （2026-12-10 实测：改完只 hap ⇒ 包里的配置还是旧的，验证白做一轮）。\n" +
+        "- **改 cargo git 依赖（wry/tauri fork）的源码不会触发重编**：cargo 只按 `rev` 记指纹，\n" +
+        "  必须删 `target/<triple>/release/.fingerprint/<crate>-*` 才会生效；否则「打点没输出」会被误读成「没执行」。\n"
     // 2026-12-06 HuLa 实测：续跑那轮 `resume` 明明指着 `port`，agent 从没重跑 `port --apply`——
     // 201 次工具全在读源码（sed/read_file），最后只写了一份「迁移现状总结」，八步原地不动。
     d += "- **续跑时第一步就是重跑失败那一步的工具**：`resume` 显示某步 failed ⇒ 立刻\n"
