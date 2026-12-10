@@ -5,6 +5,54 @@
 
 ---
 
+## [0.39.219] - 2026-12-10
+
+**干净 HuLa 源八步全绿、界面报 `deploy` 成功，装到真机却启动即闪退（SIGABRT）——
+根因是 `R2-PORT-024` 一直没有写回分支：规则每次都说"已应用"，工程文件一个字节没动。**
+
+### 现象（真机取证）
+
+- `ps` 里没有进程；`appspawn`：`com.hula.pc with pid N exit with signal:6`。
+- `hdc bugreport` 的 `cppcrash-*` 段：`Reason:Signal:SIGABRT`、
+  `LastFatalMessage:[OnSurfaceCreated] crash occured on callback`，栈全在 `libhula_app_lib.so`（`raise`/`abort`）。
+- 沙箱 `files/panic-early.log`（12-06 留下的旧证）写着同一句：
+  `Failed to setup app: … Failed to load configuration: missing configuration field "resource not find: unknown path"`。
+
+### 根因
+
+配置加载在非 android 分支走 `app.path().resource_dir()`，鸿蒙上返回 `Err` ⇒ `ConfigError::NotFound`
+⇒ panic；工程 `[profile.release] panic = "abort"` 把 panic 变成 SIGABRT。
+这本该由 **`R2-PORT-024`**（把配置加载并进文件里已有的"内嵌 yaml"分支）消掉，但
+`src/main.cj` 的 apply 循环里只接了 022/023/026，**没有 `o.id == "R2-PORT-024"`** ——
+决策里写着 `applied | 把 2 处 android 分支的 cfg 扩到 ohos`，`configuration.rs` 的 mtime 还是导出时刻。
+（0.39.192 修过"024 挑错文件"，但修的是"挑哪个文件"，"有没有写回"这一层一直没人核。）
+
+### Fixed
+
+- `src/main.cj` 补 R2-PORT-024 写回分支：目标文件必须用**与判据同一个** `resDirConfigTargetOf`
+  （另写一套"第一份含 `resource_dir()` 的 .rs"会挑到 `markdown_command.rs` —— 0.39.192 的同一条根因）。
+- **结构性回归测试**（`src/tests/port_rules_test.cj`）：022/023/024 三个"目标文件靠扫描发现"的规则，
+  在 `src/main.cj` 里都必须有 `o.id == "<ID>"` 写回分支，且 024 必须走 `resDirConfigTargetOf`/`reapplyResDirConfigOf`。
+  这条钉住的是「规则说 applied 就要真写盘」这一类，而不是单条规则的行为。
+
+### 验证
+
+| 项 | 读数 |
+|---|---|
+| 单测 | **TOTAL=807 / PASSED=807 / FAILED=0 / ERROR=0**（新增结构性用例） |
+| 写回效果 | 重跑 `port --apply` 后 `configuration.rs` **4 处 cfg 扩到 `target_env = "ohos"`**（mtime 22:50） |
+| 真机（修前） | `exit with signal:6`、`LastFatalMessage:[OnSurfaceCreated]`、进程不存在 |
+| 真机（修后） | 进程 **存活**（`com.hula.pc`，无 signal 6）、arkweb 有 GPU/vsync 活动 |
+
+### 未验（如实）——**黑屏仍在**
+
+- 修掉闪退后暴露下一层：窗口在、**页面没加载**（`OnPageBegin`/`OnPageEnd` 全 0）⇒ 纯黑窗口。
+- 已排除：配置 load panic（本次已修）、`EntryAbility.onWindowStageCreate` 里 `getUIContext` 在 super 之前
+  （该文件干净，无 R2-PORT-021 可改之处）、`splash::show()`（在鸿蒙是空实现）、
+  ArkTS 脚手架与 `module.json5`（与同机可用的 m3u8dl-tauri **逐字一致**）。
+- **下一个要修的判据**：`deploy` 在 `pageLoaded=false` 时仍给 `verdict.ok=true`（"安装+启动成功，hilog 无崩溃痕迹"）
+  —— 这次"八步全绿却黑屏"就是它放过去的；应当改成 `pageLoaded` 未知/为假时不许判通过。
+
 ## [0.39.218] - 2026-12-10
 
 **干净源在界面里跑完一次一键迁移（8/8 = 100%），顺手把飞轮"没转"这件事测成了硬读数——

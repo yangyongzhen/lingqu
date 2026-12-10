@@ -1,7 +1,7 @@
 # 贡献指南（CONTRIBUTING）
 
 > 本仓是「AI 驱动的 Tauri 应用迁移到鸿蒙 PC 的工具」（灵渠 / Lingqu）。
-> **先读 [`AGENTS.md`](AGENTS.md) §0.1（方向）、§1（门禁）、§4 索引 + [`docs/踩坑清单.md`](docs/踩坑清单.md)（278 条）**，
+> **先读 [`AGENTS.md`](AGENTS.md) §0.1（方向）、§1（门禁）、§4 索引 + [`docs/踩坑清单.md`](docs/踩坑清单.md)（279 条）**，
 > 再动代码。本文只讲"参与流程"，规矩的权威定义在 `AGENTS.md`。
 
 ---

@@ -311,3 +311,31 @@ public func testCargoSectionScopeCheckFlagsTargetInsideDependencies(): Unit {
         }
     }
 }
+
+/**
+ * 回归：**"说 applied"就必须有写回分支**（2026-12-10 干净 HuLa 实测）。
+ *
+ * 现场：`R2-PORT-024`（配置加载并入内嵌 yaml 分支）的纯函数 `embeddedConfigForOhos` 与
+ * `reapplyResDirConfigOf` 都在，决策里也写着
+ * `applied | 把 2 处 android 分支的 cfg 扩到 ohos`，可 `configuration.rs` **一个字节没动**
+ * （mtime 还是导出时刻）——因为 `src/main.cj` 的 apply 段落里根本没有
+ * `o.id == "R2-PORT-024"` 这条写回分支。后果是真机启动即闪退：
+ * 鸿蒙上照旧走 `resource_dir()` → `ConfigError::NotFound("resource not find: unknown path")`
+ * → panic → 因为工程 `panic = "abort"` 变成 SIGABRT
+ * （`LastFatalMessage:[OnSurfaceCreated] crash occured on callback`）。
+ *
+ * 这三条（022/023/024）都是"目标文件靠扫描发现"的规则，写回必须按 `o.id` 分支落盘，
+ * 所以这里直接钉住：**三个 id 在 `src/main.cj` 里都必须出现 `o.id == "<ID>"`**。
+ * 判据：新增同类规则时先加分支再改 `applied`，否则落档会再次自造"已完成"。
+ */
+@Test
+public func testDiscoveredRsRulesHaveWriteBackBranches(): Unit {
+    let mainSrc = String.fromUtf8(File.readFrom("src/main.cj"))
+    let ids = ["R2-PORT-022", "R2-PORT-023", "R2-PORT-024"]
+    for (id in ids) {
+        @Assert(mainSrc.contains("o.id == \"${id}\""), true)
+    }
+    // 024 的落点必须走**与判据同一个**目标函数：另写一套会挑到 markdown_command.rs
+    @Assert(mainSrc.contains("resDirConfigTargetOf("), true)
+    @Assert(mainSrc.contains("reapplyResDirConfigOf("), true)
+}

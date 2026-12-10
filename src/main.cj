@@ -1887,6 +1887,23 @@ public class PortCommand <: CommandHandler {
                             wroteAny = true
                         }
                     }
+                    if (o.id == "R2-PORT-024" && o.applied) {
+                        // 2026-12-10 干净 HuLa 实测：这条规则**一直没有写回分支** —— 决策里写着
+                        // `applied | 把 2 处 android 分支的 cfg 扩到 ohos`，文件却一个字节没动
+                        // （configuration.rs mtime 仍是导出时刻），于是鸿蒙上照旧走
+                        // `resource_dir()` → `ConfigError::NotFound("resource not find: unknown path")`
+                        // → panic → `panic = "abort"` 变 SIGABRT：启动即闪退（真机
+                        // `LastFatalMessage:[OnSurfaceCreated] crash occured on callback`）。
+                        // 目标文件必须用**与判据同一个** `resDirConfigTargetOf`：若另写一套
+                        // "第一份含 resource_dir() 的 .rs"，就会选到 markdown_command.rs
+                        // （它也有 resource_dir() 但没有 android 分支）——0.39.192 的"挑错文件"
+                        // 正是这条根因（§4-33 成对路径同族）。
+                        let p = resDirConfigTargetOf("${srcTauriDir}/src")
+                        if (writeDiscoveredRsRuleOf("${srcTauriDir}/src", backupPath, p,
+                            reapplyResDirConfigOf(p))) {
+                            wroteAny = true
+                        }
+                    }
                     if (o.id == "R2-PORT-026" && o.applied) {
                         // 注册点常分散在 common/init.rs 与 mobiles/init.rs ⇒ 逐份写回，每份都按当前内容重算
                         let crates = unavailableCratesOf(readTextOrEmpty("${srcTauriDir}/Cargo.toml"))
