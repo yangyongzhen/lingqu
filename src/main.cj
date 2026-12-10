@@ -8086,6 +8086,14 @@ public class DeployCommand <: CommandHandler {
         // ---- 判定 ----
         let verdict = judgeDeploy(serialOk, installStep.ok, startStep.ok, healthy, serial,
             installStep.failCode)
+        // 0.39.221：装得上、起得来 ≠ 界面出来了。`pageLoaded=false`（已判定）时必须降级，
+        // 否则就是 2026-12-10 干净 HuLa 那次：八步全绿、屏幕上纯黑。
+        let pageGateNote = pageLoadGateNoteOf(pageLoadedOf(hilogText), hilogOk)
+        if (verdict.ok && pageGateNote.size > 0) {
+            verdict.ok = false
+            verdict.reason = verdict.reason + pageGateNote
+            verdict.nextStep = "黑屏/空窗：先确认前端资源进了 .so（前端指纹闸），再看 ArkTS 侧是否有加载错误（hilog 里搜 ERR_ / OnPageBegin）"
+        }
         // 启动失败时别一律怪"ability 名写错"：锁屏（10106102）是最常见的一类，
         // 它的处置是"解锁后重试"，跟名字无关（实测误导过一轮，见 FP-014）
         if (!startStep.ok && startStep.failCode == 10106102) {

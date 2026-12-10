@@ -477,3 +477,26 @@ public func judgeDeploy(hasDevice: Bool, installOk: Bool, startOk: Bool, hilogHe
     return v
 }
 
+/**
+ * 0.39.221：**页面没加载（已判定）就不许算"部署通过"**。
+ *
+ * 现场（2026-12-10 干净 HuLa 真机）：`install.ok=true`、`start.ok=true`、`hilogHealthy=true`，
+ * 而 `pageLoaded=false`（hilog 里根本没有 `OnPageEnd`）——`judgeDeploy` 照旧给
+ * `verdict.ok=true`「安装 + 启动成功，hilog 无崩溃痕迹」。于是八步报 100% 全绿，
+ * 屏幕上却是纯黑：**"起得来"被当成了"界面出来了"**（§4-63 第三态）。
+ *
+ * 三态口径（与 §4-63 一致，不许把"没测到"写成"没通过"，也不许反过来）：
+ *   pageLoadedKnown=false  ⇒ 抓不到 hilog，**未测** ⇒ 不说话（不许因此判失败）
+ *   pageLoadedKnown=true ∧ pageLoaded=true  ⇒ 真渲染了 ⇒ 不说话
+ *   pageLoadedKnown=true ∧ pageLoaded=false ⇒ **已判定没加载** ⇒ 返回降级理由
+ */
+public func pageLoadGateNoteOf(pageLoaded: Bool, pageLoadedKnown: Bool): String {
+    if (!pageLoadedKnown) {
+        return ""
+    }
+    if (pageLoaded) {
+        return ""
+    }
+    return "，但页面没有加载完成（hilog 里没有 OnPageEnd）——装得上、起得来不等于界面出来了"
+}
+

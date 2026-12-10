@@ -271,3 +271,20 @@ public func testPageLoadPollStateOf(): Unit {
     @Assert(pageLoadPollStateOf(false, PAGE_LOAD_POLL_MS), 2)
     @Assert(pageLoadPollStateOf(false, PAGE_LOAD_POLL_MS * 3), 2)
 }
+
+/**
+ * 0.39.221：页面加载三态闸（§4-63：未测 ≠ 没通过，也 ≠ 通过）。
+ * 现场（2026-12-10 干净 HuLa）：install/start/hilog 全绿而 pageLoaded=false，
+ * judgeDeploy 照旧 ok=true ⇒ 八步 100% 全绿、屏幕纯黑。
+ */
+@Test
+public func testPageLoadGateNoteThreeStates(): Unit {
+    // 抓不到 hilog（未测）⇒ 不说话：不许因此判失败
+    @Assert(pageLoadGateNoteOf(false, false), "")
+    // 真渲染了 ⇒ 不说话
+    @Assert(pageLoadGateNoteOf(true, true), "")
+    // 已判定没加载 ⇒ 必须说话，且点名"不等于界面出来了"
+    let note = pageLoadGateNoteOf(false, true)
+    @Assert(note.contains("OnPageEnd"), true)
+    @Assert(note.contains("界面"), true)
+}

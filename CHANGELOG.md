@@ -5,6 +5,37 @@
 
 ---
 
+## [0.39.221] - 2026-12-10
+
+**`deploy` 不再把"起得来"当成"界面出来了"：`pageLoaded=false` 已判定时不许再报通过。**
+
+### 现象（2026-12-10 干净 HuLa 真机）
+
+`install.ok=true` / `start.ok=true` / `hilogHealthy=true`，`pageLoaded=false`
+（hilog 里根本没有 `OnPageEnd`）——`judgeDeploy` 照旧给
+`verdict.ok=true`「安装 + 启动成功，hilog 无崩溃痕迹」。于是八步报 100% 全绿、
+`verify` 也按"装得上起得来"给分，而屏幕上是一片纯黑。这正是 §4-63 第三态的新变体：
+**不是"跑了没过"，是"跑了、也只测到了前半段，却报成了通过"**。
+
+### Added
+
+- 纯函数 `pageLoadGateNoteOf(pageLoaded, pageLoadedKnown)`（`src/compiler/deploy.cj`），三态口径：
+  `known=false`（抓不到 hilog）⇒ **不说话**（未测不该判失败）；
+  `known=true ∧ loaded=true` ⇒ 不说话；
+  `known=true ∧ loaded=false` ⇒ 返回降级理由（"装得上、起得来不等于界面出来了"）。
+- 接在 `t2h:deploy` 的结论上：`verdict.ok` 由 true 降为 **false**，`reason` 追加理由，
+  `nextStep` 指向"先查前端资源是否进 `.so`，再看 ArkTS 侧 `ERR_` / `OnPageBegin`"。
+
+### 验证
+
+- 单测 **TOTAL=809**（新增 `testPageLoadGateNoteThreeStates`：未测不说话 / 已渲染不说话 /
+  已判定没加载必须说话且点名 `OnPageEnd` 与"界面"）。
+- **未验**：没在真机上跑一次"故意黑屏"的 deploy 看落档是否按预期降级——
+  本轮只钉住纯函数与接线；真机黑屏（页面没加载）的**根因仍未定位**，
+  已排除：配置 panic（0.39.219 已修）、`EntryAbility` 的 `getUIContext` 先于 super（§4-252，
+  该文件干净）、`splash::show()`（鸿蒙空实现）、ArkTS 脚手架与 `module.json5`
+  （与同机可用的 m3u8dl-tauri 逐字一致）、§4-252 的 `uiContent is nullptr` 判据（未命中）。
+
 ## [0.39.220] - 2026-12-10
 
 **飞轮从"建议"改成"闸"：撞了坑却没落经验，这一轮就不许算收口。**
