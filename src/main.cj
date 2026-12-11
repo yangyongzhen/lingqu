@@ -502,6 +502,17 @@ public func autoportEnvMissingDetailOf(items: Array<EnvCheck>, scope: String): S
     return arr.toJsonString()
 }
 
+/**
+ * 应用版本（界面顶栏 / 左栏显示，`t2h:env.version` 回投，`ui_report.appVersion` 断言）。
+ *
+ * 为什么需要它：界面原来那行「骨架 0.2.0 · cj-tauri 2.0」是**写死的假值**（§4-94），早已过期。
+ * 仓颉没有"读本包版本"的运行时 API，框架 `system:version` 返回的也只是**框架**版本（CJ_TAURI_VERSION），
+ * 所以应用版本必须自己放一个常量——并由单测钉住它与 `cjpm.toml` 的 `version` 相等
+ * （`src/tests/version_test.cj`：漂了门禁就红，不靠"记得改"）。
+ * 发版时 `cjpm.toml` / `cj-tauri.toml` / CHANGELOG / 这里共四处一起改（§6 从三处扩到四处）。
+ */
+public let LINGQU_APP_VERSION: String = "0.39.223"
+
 public class EnvCommand <: CommandHandler {
     public init() {}
 
@@ -514,6 +525,8 @@ public class EnvCommand <: CommandHandler {
         }
 
         var res = JsonObject()
+        // 应用版本：界面顶栏与左栏都显示它（旧的那行「骨架 0.2.0」是写死的假值，见 LINGQU_APP_VERSION 注释）
+        res.put("version", JsonString(LINGQU_APP_VERSION))
         res.put("items", arr)
         res.put("cjhPort", JsonInt(cjhPort()))
         // 0.39.179（用户实测）：「如果没有连接真机，应弹出个提醒吧」。
@@ -2607,6 +2620,9 @@ public class UiReportCommand <: CommandHandler {
         o.put("aiHintOk", JsonInt(argInt(args, "aiHintOk", 0)))
         // 设置面板回读值（0.39.46）："界面上到底显示了什么"，与 cjh /api/settings 的真值对账
         o.put("settingsDump", JsonString(argStr(args, "settingsDump", "")))
+        // 应用版本（0.39.222 起界面可见）：页面把 t2h:env.version 上屏后原样回投，
+        // 用于"界面上到底显示了哪个版本"的自动断言——旧的那行写死「骨架 0.2.0」正是这条缺失造成的（§4-94）
+        o.put("appVersion", JsonString(argStr(args, "appVersion", "")))
         // 测试连通（0.39.62）：页面用表单值真发一条最小对话来验"模型名/地址/密钥"通不通，
         // 结果必须能被自动断言——否则等于给用户一个"点了不知道成没成"的按钮（§1-6 界面可断言）。
         o.put("settingsProbe", JsonString(argStr(args, "settingsProbe", "")))

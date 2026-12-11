@@ -10,7 +10,7 @@
 把「照几千字踩坑笔记手工移植一个 Tauri 应用」变成**一条命令 + 一份带证据的迁移报告**；
 而且**踩过的坑会自己长成下一轮的规则、指纹与技能**。
 
-[![Release](https://img.shields.io/badge/release-v0.39.222-00868B)](./CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v0.39.223-00868B)](./CHANGELOG.md)
 [![Tests](https://img.shields.io/badge/tests-806%20passed-2ea44f)](./scripts/test.sh)
 [![Gates](https://img.shields.io/badge/gates-6%2F6%20green-2ea44f)](#-测试与质量)
 [![Language](https://img.shields.io/badge/language-Cangjie%20%2F%20Rust%20%2F%20ArkTS-00868B)](https://cangjie-lang.cn)
@@ -62,12 +62,13 @@
 | **为什么是仓颉** | 外壳（`cj-tauri`）、迁移引擎、AI 引擎（`cjh`）同栈；一个业务包 `src/` 编出桌面与鸿蒙两端产物，没有 Node/Python 运行时依赖 |
 | **特色** | **AI 自动进化飞轮**：经验与未命中错误由 agent 自己落盘，攒够次数后由人裁决进指纹 / 规则 / 技能库，下一轮自动吃上（见 [专章](#-ai-自动进化飞轮本项目的特色)，设计细节见 [`docs/AI自进化飞轮.md`](docs/AI自进化飞轮.md)） |
 | **特色** | **HAP 包自签名机制（纯仓颉实现，全程摆脱 DevEco Studio）**：本地签名链（纯仓颉 AES-128-GCM 解密口令 + 调用 hap-sign-tool）与 AGC 云生成双路线，`sign --auto` 一条命令 → `signed=true` + 真机装机启动——**迁移的最后一公里不依赖任何重型 IDE，一键到真机跑起来** |
-| **现状** | **v0.39.222**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **812 例单测** · **30 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
+| **现状** | **v0.39.223**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **815 例单测** · **30 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
 
 ---
 
 ## 版本现状（新在上，逐版一行）
 
+- **v0.39.223**：一件（**界面上显示版本号**——用户实测「界面上没有显示版本号」，而左栏底部其实写着写死的假值「骨架 0.2.0」：§4-94 的老问题。应用版本唯一来源 `LINGQU_APP_VERSION` → `t2h:env.version`，顶栏 `#appVer` 显示 `v0.39.223`、左栏显示 `v… · cj-tauri 2.3.5`（框架版本取自 `system:version`，拿不到显示「—」）；单测钉住常量与 `cjpm.toml` 一致 ⇒ 版本**四处一致**；`ui_report.appVersion` 可断言。单测 815）
 - **v0.39.222**：两件（**白页判据补完**——干净 HuLa 的"八步全绿却纯白"真因是窗口在、但没有 `url`：页面被加载了却不进任何路由，业务 JS 一行不跑；新增 **`R2-PORT-030`**（只报不写，按 JSON 解析判 `app.windows` 数组里缺 `url` 的窗口并点名 label），`deploy` 落档与返回体增 `windowUrlGap`，页面已加载且缺口非空时在 `nextStep` 指路"若纯白照成功移植仓补 url 后 build 重编"——**不判失败**，因为 m3u8dl / note-gen 不设 url 也正常；坑清单续号 §4-293/294/295 入库（配置编译期嵌入 / git 依赖只按 rev 记指纹 / 白页=窗口无 url），条数 279 → **282**、编号 → 1…295。单测 812）
 - **v0.39.221**：一件（**`deploy` 不再把"起得来"当"界面出来了"**——`pageLoaded=false`（已判定没捕到 `OnPageEnd`）时 `verdict.ok` 必须降级为不通过；三态口径：`pageLoadedKnown=false` 仍不说话，不许把"没测到"写成"没通过"。这次"八步全绿却黑屏"就是旧判据放过去的）
 - **v0.39.220**：一件（**飞轮从"建议"改成"闸"**——`flywheelClosureGateOf`：失败 ≥1 步且 `.lingqu/notes/` 为空 ⇒ 收口结论强制挂"未收口"，不许报"已完成"）

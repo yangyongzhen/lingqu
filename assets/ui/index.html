@@ -70,6 +70,8 @@ body{background:var(--bg);color:var(--fg);
 .logo .mark{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:12px;color:#fff;font-weight:700;
   background:linear-gradient(135deg,var(--acc),var(--acc2))}
 .logo small{color:var(--dim);font-weight:400;font-size:11px;border-left:1px solid var(--line);padding-left:9px;margin-left:2px}
+.logo .ver{color:var(--dim);font-weight:500;font-size:11px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-left:4px}
+@media (max-width:1080px){ .logo .ver{display:none} }
 .tb-proj{display:flex;align-items:center;gap:8px;padding:4px 11px;border-radius:999px;
   background:var(--panel2);border:1px solid var(--line);font-size:12px;color:var(--dim)}
 .tb-proj b{color:var(--fg);font-weight:600}
@@ -576,7 +578,7 @@ body.ai-hidden .ai-show{display:block}
       <button class="btn" id="btnProjRecent" title="最近用过的工程">最近 ▾</button>
       <span id="projNote" class="sethint"></span>
     </div>
-    <div class="logo"><span class="mark">灵</span>灵渠迁移台<small>Lingqu · Tauri → 鸿蒙 PC</small></div>
+    <div class="logo"><span class="mark">灵</span>灵渠迁移台<small>Lingqu · Tauri → 鸿蒙 PC</small><span class="ver" id="appVer" title="应用版本（来自 t2h:env.version）">v—</span></div>
     <!-- 当前项目胶囊（0.39.28 起跟着当前工程走）。之前这里是**写死的示意数据**
          （`habit-tree · v1.2.0 · 原生 TS + Rust`）：换了工程它一个字都不变，
          用户看到的"我选了别的工程，它为什么还显示 habit-tree"就是这么来的。
@@ -625,7 +627,7 @@ body.ai-hidden .ai-show{display:block}
       </div>
       <div class="rail-f">
         <div class="row"><span class="dot" id="dotAgent"></span><span id="txtAgent">引擎未就绪</span></div>
-        <div class="row"><span class="dot"></span>骨架 0.2.0 · cj-tauri 2.0</div>
+        <div class="row"><span class="dot"></span>v<b id="txtAppVer">—</b> · cj-tauri <b id="txtFwVer">—</b></div>
       </div>
     </nav>
 
@@ -2829,10 +2831,29 @@ withBridge(function(tauri){
       }
     }
   }
+  // 应用版本（0.39.222）：`t2h:env.version` 是唯一来源；拿到之前显示「v—」，绝不写死（§4-94）。
+  function showAppVersion(v){
+    var s = String(v || '');
+    if (s) { window.__appVersion = s; }
+    var t = s ? ('v' + s) : 'v—';
+    if ($('appVer')) { $('appVer').textContent = t; }
+    if ($('txtAppVer')) { $('txtAppVer').textContent = s || '—'; }
+  }
+  // 框架版本走内置 `system:version`（它只报框架自己，不含应用版本）；拿不到就显示「—」
+  function loadFrameworkVersion(){
+    invoke('system:version').then(function(d){
+      var v = (d && d.version) ? String(d.version) : '';
+      if ($('txtFwVer')) { $('txtFwVer').textContent = v || '—'; }
+    })['catch'](function(e){
+      if ($('txtFwVer')) { $('txtFwVer').textContent = '—'; }
+      window.__fwVersionErr = String((e && e.message) || e || '');
+    });
+  }
   function loadEnv(){
     invoke('t2h:env').then(function(d){
       window.__envLoaded = true;   // 0.39.148：探针必须等它，否则 __scanPath 还没到就退回「上次工程」
       renderEnv(d);
+      showAppVersion(d && d.version);
       // 启动带回上次工程（0.39.44 / 0.39.170）：**localStorage 在本应用里被 WebView2 拒**
       // （实测 setItem 抛 SecurityError，见 LINGQU_UI_PROBE=store），所以"记住的工程"只有两条来源：
       //   ① 后端落档（上次 ui_report 的 currentProject，`t2h:env` 的 lastProject + lastProjectReason）；
@@ -2932,6 +2953,7 @@ withBridge(function(tauri){
   }
   $('btnEnv').onclick = function(){ loadEnv(); loadRecentProjects(); };
   loadEnv();
+  loadFrameworkVersion();
   // ① 屏「最近项目」：等当前工程定下来之后再按落档发现（否则会先列一份"没工程"的清单）
   setTimeout(function(){ loadRecentProjects(); }, 2500);
 
@@ -8302,6 +8324,8 @@ withBridge(function(tauri){
       // 轮次预算用完后的自动续跑次数（0.39.82）：0 = 没触发过。
       // 用户报"62/40 又做一半停了"时，先看这一项就知道有没有走到续跑、续了几次。
       autoContinue: (window.__autoContinue && window.__autoContinue.count) ? window.__autoContinue.count : 0,
+      // 界面显示的应用版本（0.39.222）：与 t2h:env.version 同源；「没显示」本身就是要能断言的事
+      appVersion: window.__appVersion || '',
       // 登录入口的可见证据（0.39.82）：用户报"没有提示让我访问网页登录"，
       // 这项说清"卡片在不在、链接有没有、点没点过系统浏览器"。
       signLoginState: (typeof SIGNLOGIN !== 'undefined')
