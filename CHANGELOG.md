@@ -5,7 +5,73 @@
 
 ---
 
-## [0.39.221] - 2026-12-10
+## [0.39.222] - 2026-12-11
+
+**白页判据补完：窗口在、但没有 `url` ⇒ 页面加载了却不进任何路由（`R2-PORT-030`，只报不写）。**
+
+### 现象（2026-12-11 干净 HuLa 真机，接 0.39.221 的黑屏）
+
+`R2-PORT-029` 补上窗口后黑屏消失、`deploy` 也捕到了 `OnPageEnd 200`（`pageLoaded=true`），
+可真机屏幕**纯白**、console 零输出、前端指纹闸与 ArkTS 侧都正常。黑屏（`pageLoaded=false`）
+与白页（`pageLoaded=true` 但内容空）是**两个位**，0.39.221 只收紧了前者。
+
+### 根因
+
+`tauri.conf.json` 的窗口**没有 `url`**：页面确实被 `load_url` 加载进了 WebView（所以 `OnPageEnd` 有），
+却不进任何路由——空地址下业务 JS 一行不跑，渲染就是空白。四个成功移植仓对比：`hula-ohos`
+有 `url: "/login"`（首窗是登录路由），而 `m3u8dl-tauri-ohos` / `note-gen-ohos` **不设 url 也正常**
+⇒ url 属**应用专属**，规则不擅自塞（§4-94 口径：没有真实来源就不许写）。
+
+### Added
+
+- **`R2-PORT-030`**（`src/port/windows.cj`，只报不写）：`windowUrlGapOf(confText)` 用 JSON 解析读
+  `app.windows` **数组**，对缺 `url` 键的窗口用 `label` 点名（没有 label 用序号）；空数组归 029、
+  对象写法 / 无 `windows` 键 / 解析失败一律返回空串（不误报）。`windowUrlGapOutcome` 产出 guide 提示，
+  `needsHuman=false`（agent 自己能照参照仓判，不该计进 A3）。
+- `t2h:deploy` 落档与返回体增 **`windowUrlGap`**；当 `pageLoaded=true` 且缺口非空时，
+  `verdict.nextStep` 追加指路「若屏幕纯白：照成功移植仓补 url 后 **build 重编 .so**」——
+  **不判失败**（不设 url 也正常的工程不能被它改红）。
+- 单测：缺 url 点名 / 有 url 静默 / 空数组不重复报 / 无键与坏 JSON 不适用 / 多窗口只点缺的那个 /
+  清单登记为 detectOnly。
+
+### Docs
+
+- 坑清单续号 **§4-293**（`tauri.conf.json` 编译期嵌入：只跑 `hap` 不重编不生效）、
+  **§4-294**（cargo 对 git 依赖只按 `rev` 记指纹：改 fork 源码必须删 `.fingerprint/<crate>-*`）、
+  **§4-295**（白页 = 窗口无 url，三条判据与处置）；条数 279 → **282**、编号 → 1…295
+  （AGENTS / README ×2 / CONTRIBUTING / `.github` 模板 / 飞轮文档同步）。
+- 规则表 29 → **30 条**（README / 飞轮文档的范围串与条数同步）。
+
+### 环境（构建工具链）
+
+- **仓颉 SDK 1.2.0 → 1.2.1**（用户实测：1.2.0 编出的 exe 在别的电脑上运行会崩）。
+  官方包 SHA256 校验通过，装回原路径 `D:\Program Files (x86)\Cangjie`（`CANGJIE_HOME` 不变），旧版删除。
+- **运行时 DLL 按 1.2.1 重收**（`scripts/collect-runtime-dlls.sh --clean`：46 个新拷、闭包自检通过），
+  并重打 `dist/lingqu-0.39.222-win-x64`（48 个 DLL、闭包自检通过）。旧产物目录里的 DLL 还是 1.2.0 的——
+  **换 SDK 后不重收，就等于把两代运行时混在一起发出去**，这是"换台机器崩"的高危点。
+- **stdx 同批升到 1.2.1.1**（用户追加要求）：桌面版与鸿蒙版官方包 SHA256 均校验一致，
+  旧树改名留底后替换（`package.json` → `cjc_version=1.2.1 / version=1.2.1.1`），
+  清缓存全量重编复核。
+- **内置 cjh 1.6.24 → 1.6.25**（官方标题就是「SDK 1.2.1 重打：修复 1.2.0 产物执行即崩溃」）：
+  vendored 换成官方 selfcontained 包（zip `66e10135…`、exe `53e620a8…`、linux `e00464e1…`），
+  **随行 `libcangjie-runtime` / `libboundscheck` 一并换**（SDK 换版带出来的；openssl 两件未变），
+  `src/cjh_host.cj` 的 6 个 SHA256 常量同步；实测 `cjh v1.6.25` + `--mock` → `FINAL-DONE`。
+  端到端：重打包后在独立路径 + 干净 PATH 用 `run.bat` 起，`ui_report` 显示
+  `cjhBin=...\vendor\cjh\win-x64\cjh.exe`、`cjhState=running`、`wsState=connected` ⇒ AI 引擎已用新包跑起来。
+- 实测：包拷到独立路径、干净 PATH 下 `run.bat` 起得来（进程存活、`ui_report` 有完整版面）。
+  **未在第二台机器实测**；鸿蒙侧（`targets/ohos` / `CANGJIE_STDX_OHOS`）本轮未重验。
+
+### 验证
+
+- `cjpm build` **0 warning**；`cjpm test` **TOTAL=812 / FAILED=0 / ERROR=0**（新增 2 例）。
+- 门禁六项全绿：`build-biz:PASS test:PASS check:PASS js-syntax:PASS build-app:PASS build-cli:PASS`
+  （`check` = `com.lingqu.migrator@0.39.222`，骨架已 sync desktop + sync ohos）。
+- 坑清单实测 **282 条**（`grep -cE '^\| *[0-9]+[ab]? *\|'` = 282，与声明一致）。
+- **未做**：真机重跑一整轮 `autoport` 看 `windowUrlGap` 是否在真实白页现场上写出 ——
+  本轮只做到单测与编译；真机复验留给下一轮（样本现场 `E:/test/hula-autoport-clean` 已手工补过 `url`）。
+
+---
+
 
 **`deploy` 不再把"起得来"当成"界面出来了"：`pageLoaded=false` 已判定时不许再报通过。**
 

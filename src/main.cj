@@ -1779,6 +1779,9 @@ public class PortCommand <: CommandHandler {
         // R2-PORT-029（2026-12-10 干净 HuLa 真机）：`app.windows` 为空 ⇒ 鸿蒙侧没有可加载的窗口，
         // 表现为纯黑 + `OnPageBegin/OnPageEnd` 全 0 + wry 的 `load_url` 一次都没被调用。
         result.outcomes.add(windowsOutcome("${srcTauriDir}/tauri.conf.json"))
+        // R2-PORT-030（2026-12-11 干净 HuLa 白页）：窗口在、但**没有 url** ⇒ 页面加载了却不进路由。
+        // 只报不写：url 属应用专属（hula-ohos 用 /login，m3u8dl / note-gen 不设也正常）。
+        result.outcomes.add(windowUrlGapOutcome("${srcTauriDir}/tauri.conf.json"))
         // 桥的双侧检测（0.39.114）：只报不写，见 bridgeSidesOutcome 的注释
         result.outcomes.add(bridgeSidesOutcome(path, srcTauriDir))
         // 未设 SDK 路径时 008 没法生成可用链接器配置——降级为提示（不写坏文件）
@@ -7913,6 +7916,9 @@ public class DeployCommand <: CommandHandler {
         var bundleName = ""
         var ohosDir = ""
         var projName = "unknown"
+        // 0.39.222：窗口缺 url 的缺口（`R2-PORT-030` 的配置侧读数）。白页时它是唯一能自动指认的线索：
+        // 页面已加载（OnPageEnd=1）却不进任何路由 ⇒ 屏幕纯白。只报不判定失败（url 属应用专属）。
+        var windowUrlGap = ""
         if (path.size > 0) {
             projName = sanitizeFileName(projectNameOf(path))
             let tomlPath = cargoTomlPathOf(path)
@@ -7926,6 +7932,13 @@ public class DeployCommand <: CommandHandler {
                     } catch (e: Exception) {
                         let _ = e
                     }
+                }
+                let confPath = "${srcDir}/tauri.conf.json"
+                try {
+                    windowUrlGap = windowUrlGapOf(lenientUtf8(File.readFrom(confPath)))
+                } catch (e: Exception) {
+                    let _ = e
+                    windowUrlGap = ""
                 }
             }
         }
@@ -8102,11 +8115,19 @@ public class DeployCommand <: CommandHandler {
             installStep.failCode)
         // 0.39.221：装得上、起得来 ≠ 界面出来了。`pageLoaded=false`（已判定）时必须降级，
         // 否则就是 2026-12-10 干净 HuLa 那次：八步全绿、屏幕上纯黑。
-        let pageGateNote = pageLoadGateNoteOf(pageLoadedOf(hilogText), hilogOk)
+        let pageLoadedNow = pageLoadedOf(hilogText)
+        let pageGateNote = pageLoadGateNoteOf(pageLoadedNow, hilogOk)
         if (verdict.ok && pageGateNote.size > 0) {
             verdict.ok = false
             verdict.reason = verdict.reason + pageGateNote
             verdict.nextStep = "黑屏/空窗：先确认前端资源进了 .so（前端指纹闸），再看 ArkTS 侧是否有加载错误（hilog 里搜 ERR_ / OnPageBegin）"
+        }
+        // 0.39.222：页面**已加载**但窗口没有 url ⇒ 白页（2026-12-11 干净 HuLa：OnPageEnd=1、截图纯白、
+        // console 零输出）。与上面相反：那条管"没加载"（黑屏/空窗），这条管"加载了但内容空"。
+        // 只给指路、不判失败——url 属应用专属，m3u8dl / note-gen 不设 url 也正常（四仓对比）。
+        if (verdict.ok && pageLoadedNow && windowUrlGap.size > 0) {
+            verdict.nextStep = verdict.nextStep + " ｜ 若屏幕**纯白**（白页）：${windowUrlGap}" +
+                " —— 照同一框架的成功移植仓补 url（首窗要登录态用 \"/login\" 这类根路由）后 build 重编 .so"
         }
         // 启动失败时别一律怪"ability 名写错"：锁屏（10106102）是最常见的一类，
         // 它的处置是"解锁后重试"，跟名字无关（实测误导过一轮，见 FP-014）
@@ -8145,8 +8166,10 @@ public class DeployCommand <: CommandHandler {
             root.put("start", startStep.toJson())
             root.put("hilogHealthy", JsonBool(healthy))
             // 0.39.181：页面是否真的加载完成（OnPageEnd 200）——白屏/起来即退的唯一硬判据
-            root.put("pageLoaded", JsonBool(pageLoadedOf(logText)))
+            root.put("pageLoaded", JsonBool(pageLoadedNow))
             root.put("pageLoadedKnown", JsonBool(hilogOk))
+            // 0.39.222：窗口缺 url 的缺口（R2-PORT-030 的配置侧读数）——白页时唯一能自动指认的线索
+            root.put("windowUrlGap", JsonString(windowUrlGap))
             root.put("hilogLines", JsonInt(Int64(tailLines.size)))
             root.put("verdict", verdict.toJson())
             File.writeTo(outJson, root.toJsonString().toArray())
@@ -8166,6 +8189,7 @@ public class DeployCommand <: CommandHandler {
         res.put("startDetail", JsonString(startStep.detail))
         res.put("hilogHealthy", JsonBool(healthy))
         res.put("hilogLines", JsonInt(Int64(tailLines.size)))
+        res.put("windowUrlGap", JsonString(windowUrlGap))
         res.put("reason", JsonString(verdict.reason))
         res.put("nextStep", JsonString(verdict.nextStep))
         res.put("outJson", JsonString(outJson))

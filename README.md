@@ -10,7 +10,7 @@
 把「照几千字踩坑笔记手工移植一个 Tauri 应用」变成**一条命令 + 一份带证据的迁移报告**；
 而且**踩过的坑会自己长成下一轮的规则、指纹与技能**。
 
-[![Release](https://img.shields.io/badge/release-v0.39.217-00868B)](./CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v0.39.222-00868B)](./CHANGELOG.md)
 [![Tests](https://img.shields.io/badge/tests-806%20passed-2ea44f)](./scripts/test.sh)
 [![Gates](https://img.shields.io/badge/gates-6%2F6%20green-2ea44f)](#-测试与质量)
 [![Language](https://img.shields.io/badge/language-Cangjie%20%2F%20Rust%20%2F%20ArkTS-00868B)](https://cangjie-lang.cn)
@@ -62,12 +62,17 @@
 | **为什么是仓颉** | 外壳（`cj-tauri`）、迁移引擎、AI 引擎（`cjh`）同栈；一个业务包 `src/` 编出桌面与鸿蒙两端产物，没有 Node/Python 运行时依赖 |
 | **特色** | **AI 自动进化飞轮**：经验与未命中错误由 agent 自己落盘，攒够次数后由人裁决进指纹 / 规则 / 技能库，下一轮自动吃上（见 [专章](#-ai-自动进化飞轮本项目的特色)，设计细节见 [`docs/AI自进化飞轮.md`](docs/AI自进化飞轮.md)） |
 | **特色** | **HAP 包自签名机制（纯仓颉实现，全程摆脱 DevEco Studio）**：本地签名链（纯仓颉 AES-128-GCM 解密口令 + 调用 hap-sign-tool）与 AGC 云生成双路线，`sign --auto` 一条命令 → `signed=true` + 真机装机启动——**迁移的最后一公里不依赖任何重型 IDE，一键到真机跑起来** |
-| **现状** | **v0.39.217**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **806 例单测** · **29 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
+| **现状** | **v0.39.222**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **812 例单测** · **30 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
 
 ---
 
 ## 版本现状（新在上，逐版一行）
 
+- **v0.39.222**：两件（**白页判据补完**——干净 HuLa 的"八步全绿却纯白"真因是窗口在、但没有 `url`：页面被加载了却不进任何路由，业务 JS 一行不跑；新增 **`R2-PORT-030`**（只报不写，按 JSON 解析判 `app.windows` 数组里缺 `url` 的窗口并点名 label），`deploy` 落档与返回体增 `windowUrlGap`，页面已加载且缺口非空时在 `nextStep` 指路"若纯白照成功移植仓补 url 后 build 重编"——**不判失败**，因为 m3u8dl / note-gen 不设 url 也正常；坑清单续号 §4-293/294/295 入库（配置编译期嵌入 / git 依赖只按 rev 记指纹 / 白页=窗口无 url），条数 279 → **282**、编号 → 1…295。单测 812）
+- **v0.39.221**：一件（**`deploy` 不再把"起得来"当"界面出来了"**——`pageLoaded=false`（已判定没捕到 `OnPageEnd`）时 `verdict.ok` 必须降级为不通过；三态口径：`pageLoadedKnown=false` 仍不说话，不许把"没测到"写成"没通过"。这次"八步全绿却黑屏"就是旧判据放过去的）
+- **v0.39.220**：一件（**飞轮从"建议"改成"闸"**——`flywheelClosureGateOf`：失败 ≥1 步且 `.lingqu/notes/` 为空 ⇒ 收口结论强制挂"未收口"，不许报"已完成"）
+- **v0.39.219**：一件（**干净 HuLa 真机启动即闪退的真因**——`R2-PORT-024` 从来没有写回分支：决策写 `applied`、`configuration.rs` 一字未动 ⇒ 鸿蒙仍走 `resource_dir()` ⇒ panic ⇒ `panic=abort` 变 SIGABRT；补写回 + 结构性回归测试：022/023/024 必须有 `o.id ==` 分支）
+- **v0.39.218**：三件（**干净 HuLa 源在界面里跑完 8/8**；**飞轮测成硬读数**——228 行 trace 里 `notes`/`diagnose`/`pr` 调用 0 次；开发树 `lingqu-cli` 补运行时 DLL 并入门禁第 ⑤ 闸）
 - **v0.39.217**：一件（**开发契约体积治理**——`AGENTS.md` 里 263 KB 的踩坑清单每轮会话都被整份注入提示词（占全文 94.4%），现迁到 `docs/踩坑清单.md` **按需查**：`AGENTS.md` **278,663 → 21,861 字节（−92%）**，§4 改为「三条检索式 + 必查 12 条 + 新坑往哪放」索引，尾部被埋的沉淀层级与文档同步清单提升为正式 §5；**踩坑编号一个不改**（全仓 800+ 处 `§4-xxx` 引用继续有效），重复号的后几条改号 285–289 并在行首标〔原编号 N〕，166/220 两条断头正文原样保留并标注；同批同步 15 处「清单位置 / 条数」声明（274 → **276 条**）。验证：276 条逐条比对**0 条缺失/改动**，八节标题齐全、残留踩坑表格行 **0**。单测仍 806）
 - **v0.39.216**：两修一增（**真机补测把两处「判据自己造数据」挖出来**——① 事件清单的假项：`parseEvents` 用裸子串匹配，`once(` 命中 `src/cover.rs` 的 `raw.rsplit_once("url=")`，于是"事件"名叫 `url=`，那项 `events` 永远只能 unknown；现改词边界 `markerIndexIn` + `once(` 只认 `.once(` + 事件名形态闸 `eventNameOkOf`，rust-music-3 重扫 `events: []`、`verify` 不再出现该项；② `platform-api` 全落地被写成 `limit`、报告据此报「受平台限制」中风险，现判 `pass`，rust-music-3 `verify` 5/5=100%、风险中→低；③ 新增 `LINGQU_UI_PROBE=signlogin` 自检与 `ui_report.signLoginProbe/signLoginProbeFail`，真机实测命令行 `sign --login` 写的 `~/.lingqu/sign/login-url.json` 能在 ⑤ 屏上屏：`signLoginSource=file`、`signLoginProbe=1`）
 - **v0.39.215**：三件（**判据与通道脱节收口**——① `probe --event`：`verify` 的「后端事件回投」只认 `probe.json` 的 `event:<名称>`，而 `probe` 以前只写功能名 ⇒ 那条判据**没有生产者**、永远 unknown；现在 `probe --path . --event <事件名> --click-file <按钮文本文件> --expect-log-file <期望日志行文件>` 点一次、日志出现那一行才判 pass，事件模式**必须**带日志证据（只按了按钮证明不了事件回来了），键名与校验收成纯函数 `probeEntryKeyOf`/`probeEventArgsErrorOf`；② **登录链接落档** `~/.lingqu/sign/login-url.json`：`sign --login` 常由 agent 在后台跑，链接只打在它 stdout 里、**人看不到**，现在 `agcLogin` 一算出 URL 就写盘、应用 ⑤ 屏读同一份文件显示「命令行正在等你登录」+ 可点按钮，`loginUrlFileVerdictOf` 15 分钟 TTL 防死链，`ui_report` 增 `signLoginSource`；③ **README 对外数字停在三周前**：徽章 `v0.39.130`/`649 passed`、门禁说明 `470 例 / 50 个测试文件`、质量表 `719 例`、架构图 `43 条命令`/`753 例`、踩坑清单 `119 条`、最后更新 `2026-12-07` 全部按实测更正，历史版本段落的当轮读数原样保留）
@@ -359,7 +364,7 @@ rust-music 迁移中，右侧 AI 助手面板正在落笔经验（`hashline_edit
 | 能力 | 状态 | 证据 |
 |---|---|---|
 | **8 步迁移流水线**：扫描 → 依赖矩阵 → 规则改造 → 交叉编译 → HAP 装配 → 签名 → 真机部署 → 真机验证（+ 报告 / 断点续迁 / 批量矩阵） | ✅ 全部落地 | `t2h:scan/deps/port/build/hap/sign/deploy/verify/report/resume/batch` |
-| **规则改造**（确定性，幂等可回滚） | ✅ 29 条规则 | `R2-PORT-001…029`（含 0.39.53 的 015：自动注掉 hvigorfile 的 tauri 钩子，修 `00308018`；0.39.99 的 016：`reqwest` 关 `default-tls` 改 rustls，修 `Could not find directory of OpenSSL`；0.39.114 的 017：桥两侧检测——Rust `call_arkts("x")` 与 ArkTS `case "x"` **只报不写**，命名要判断，不替人改；0.39.187 的 020：桌面专属段 `not(any(android,ios))` 收窄掉 OHOS——`screenshots→libwayshot→nix 0.26` 在 OHOS 上必炸；0.39.190 的 021：注掉 `EntryAbility` 里 `super` 之前的 `getUIContext()`——它在 webview 模式抛异常、async 里被吞 ⇒ `super` 执行不到 ⇒ `loadContent` 不调用 ⇒ **整窗黑屏且不崩、无日志**；0.39.211 的 028：`reqwest` 的 TLS 后端换 rustls——`reqwest_dav` 的 `default = ["reqwest/default"]` ⇒ `native-tls ⇒ openssl-sys`，交叉编译必报 `Could not find directory of OpenSSL`（换后端、不摘 WebDAV）；0.39.191 的 022/023/024 是**鸿蒙启动期三连环**：`tauri_plugin_http` init 返回 EPERM ⇒ 只在桌面注册、日志 `TargetKind::LogDir` 在鸿蒙不可写 ⇒ 改沙箱 `Folder`、配置走 `resource_dir()` 返回 `resource not find` ⇒ 并入内嵌 yaml 分支——三条都按"只改认得出的形状"落地，认不出就跳过并说明） |
+| **规则改造**（确定性，幂等可回滚） | ✅ 30 条规则 | `R2-PORT-001…030`（含 0.39.53 的 015：自动注掉 hvigorfile 的 tauri 钩子，修 `00308018`；0.39.99 的 016：`reqwest` 关 `default-tls` 改 rustls，修 `Could not find directory of OpenSSL`；0.39.114 的 017：桥两侧检测——Rust `call_arkts("x")` 与 ArkTS `case "x"` **只报不写**，命名要判断，不替人改；0.39.187 的 020：桌面专属段 `not(any(android,ios))` 收窄掉 OHOS——`screenshots→libwayshot→nix 0.26` 在 OHOS 上必炸；0.39.190 的 021：注掉 `EntryAbility` 里 `super` 之前的 `getUIContext()`——它在 webview 模式抛异常、async 里被吞 ⇒ `super` 执行不到 ⇒ `loadContent` 不调用 ⇒ **整窗黑屏且不崩、无日志**；0.39.211 的 028：`reqwest` 的 TLS 后端换 rustls——`reqwest_dav` 的 `default = ["reqwest/default"]` ⇒ `native-tls ⇒ openssl-sys`，交叉编译必报 `Could not find directory of OpenSSL`（换后端、不摘 WebDAV）；0.39.191 的 022/023/024 是**鸿蒙启动期三连环**：`tauri_plugin_http` init 返回 EPERM ⇒ 只在桌面注册、日志 `TargetKind::LogDir` 在鸿蒙不可写 ⇒ 改沙箱 `Folder`、配置走 `resource_dir()` 返回 `resource not find` ⇒ 并入内嵌 yaml 分支——三条都按"只改认得出的形状"落地，认不出就跳过并说明；0.39.221 的 029：`app.windows` 为空就补一条窗口——鸿蒙靠配置窗口驱动页面加载，空数组 = 真机**纯黑**且 `load_url` 一次都不被调用；0.39.222 的 030：窗口在、但缺 `url` ⇒ 真机**白页**（`OnPageEnd=1`、截图纯白）——**只报不写**，url 属应用专属，照成功移植仓决定） |
 | **错误指纹库**（命中不调模型） | ✅ 30 条 | `FP-001…FP-032`（**008/009 是空位，从未存在**，不补编以保留编号可追溯性；027/028/029 是鸿蒙启动三连环：`http` 插件 EPERM、`log` 的 `LogDir` 不可写、配置走 `resource_dir`；030/031 是"桌面分支被收窄后引用点没跟着门控"：`keyring` 不在鸿蒙图里仍被裸调、`#[command]` 全平台分支都被 cfg 掉而 `use`/注册点还在；032 = 签名材料口令解不开 `11014003`），`t2h:diagnose` 命中即给修法 |
 | **HAP 装配 + 闸门** | ✅ 真机 15 MB 级产物 | 点名校验 `lib<module>.so`、前端指纹闸（`.so` 内嵌 AssetKey ↔ `dist/`） |
 | **HAP 包自签名（路线 A：AGC 云生成 + 本地签名链）** | ✅ 真机打通，**全程摆脱 DevEco Studio** | **纯仓颉 AES-128-GCM 解密签名口令 + hap-sign-tool 本地签名链**（`compiler/sign_*.cj`），`sign --auto` 一条命令 → `signed=true` + `install bundle successfully`——签名两态自动判定（debug/release）+ 上架前强提醒 |
@@ -400,7 +405,7 @@ export DEEPSEEK_API_KEY=sk-xxx      # 或 OPENAI_API_KEY / DASHSCOPE_API_KEY / C
 ```bash
 lingqu-cli scan   --path <工程>            # 五类清单 + 评分 + 覆盖率（C1/C2/C3）
 lingqu-cli deps   --path <工程>            # Cargo 依赖 → OHOS 兼容矩阵 + 替代建议
-lingqu-cli port   --path <工程>            # 29 条规则改造（幂等 / 可回滚 / 决策可审计）
+lingqu-cli port   --path <工程>            # 30 条规则改造（幂等 / 可回滚 / 决策可审计）
 lingqu-cli build  --path <工程>            # 交叉编译 + .so 前端指纹闸
 lingqu-cli hap    --path <工程>            # HAP 装配（点名校验 lib<module>.so）
 lingqu-cli sign   --auto --path <工程>     # AGC 自动签名（唯一人工介入：浏览器授权一次）
@@ -446,7 +451,7 @@ bash packaging/package-win.sh            # 常规目录包（DLL 按导入闭包
 | **界面可自动断言** | `t2h:ui_report` 回投版面指标（grid 列宽 / 当前屏 / JS 错误数 / 面板状态 / 200+ 字段）落 `.lingqu/ui-report.{json,log}` | 没有视觉也能证明版面对；本轮两个截图也是这么验的（像素体检：239/300 种颜色，非空白） |
 | **落档即证据** | 每步判定写 `<工程>/.lingqu/<步骤>/<工程>.json`，失败要把闸门第一条 `failures` 贴出来 | 报告、风险分级、断点板、矩阵全部只读落档，不猜 |
 | **真机口径不靠退出码** | `hdc` 失败也返回 0 → 只按输出文本判（`install bundle successfully` / `start ability successfully`）；界面是否真画出来用 `uitest dumpLayout` 断言 | 白屏、锁屏、异签名装机这些历史坑都是这么定位的 |
-| **踩坑清单** | `docs/踩坑清单.md` **279 条**（原 `AGENTS.md` §4，**按需查**、不进提示词），每条写"现象 → 根因 → 正确做法"，并要求同批进文档 | 近几轮新增 §4-274~289（权限搬运的窗口作用域 / 移出后的幂等判据 / `firstError` 取带码那条 / 登录要活在活进程里） |
+| **踩坑清单** | `docs/踩坑清单.md` **282 条**（原 `AGENTS.md` §4，**按需查**、不进提示词），每条写"现象 → 根因 → 正确做法"，并要求同批进文档 | 近几轮新增 §4-274~295（权限搬运的窗口作用域 / 移出后的幂等判据 / `firstError` 取带码那条 / `tauri.conf.json` 编译期嵌入 / git 依赖只按 rev 记指纹 / 白页=窗口无 url） |
 
 **单测当场抓出的真 bug（0.39.55，都能过编译、跑起来必错）**
 
@@ -579,7 +584,7 @@ lingqu-cli notes --action export --path .                                # 整�
 | [`docs/任务书规范.md`](docs/任务书规范.md) | **改 `src/autoport.cj` 的任务书时**（18 个必备小节与触发条件、缺了会怎样、能力该写进哪一层、怎么验收"给全了"） |
 | [`docs/经验入库规则.md`](docs/经验入库规则.md) | **改 `pitfalls.md` / 指纹库 / 规则库之前**（三条件 + 三追问、四段→三段映射与示例、反例、PR 清单） |
 | [`AGENTS.md`](AGENTS.md) | **改代码前必读**：门禁、架构契约、编码规范、**§4 索引（必查 12 条 + 检索式）** |
-| [`docs/踩坑清单.md`](docs/踩坑清单.md) | **遇到报错原文/具体症状时按需查**：279 条踩坑（原 `AGENTS.md` §4，编号不变），**不进提示词** |
+| [`docs/踩坑清单.md`](docs/踩坑清单.md) | **遇到报错原文/具体症状时按需查**：282 条踩坑（原 `AGENTS.md` §4，编号不变），**不进提示词** |
 | [`CHANGELOG.md`](CHANGELOG.md) | 每个版本做了什么（现象 → 根因 → 处置，含实测证据） |
 | [`docs/进度记录.md`](docs/进度记录.md) | 每轮做了什么、验证到什么程度、下一步 |
 | [`docs/会话交接.md`](docs/会话交接.md) | 换会话 / 换机器怎么接（30 分钟上手） |

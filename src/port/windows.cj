@@ -1,5 +1,8 @@
 package lingqu.port
 
+import std.collection.*
+import stdx.encoding.json.*
+
 /**
  * R2-PORT-029：`app.windows` 为空 ⇒ 补一条窗口（2026-12-10 干净 HuLa 真机实测）。
  *
@@ -64,4 +67,122 @@ public func reapplyWindowsOf(confPath: String): String {
         return ""
     }
     return windowsFixOf(before)
+}
+
+/**
+ * R2-PORT-030：窗口**在**、但没有 `url` ⇒ 真机**白页**（2026-12-11 干净 HuLa 真机实测，只报不写）。
+ *
+ * 现场：`R2-PORT-029` 补上窗口后，黑屏没了、页面也加载了（`OnPageEnd=1`），屏幕却**纯白**——
+ * 窗口没有 `url` ⇒ 页面进了 WebView 但不进任何路由，业务 JS 一行没跑。
+ *
+ * **为什么只报不写**：四个成功移植仓的对比证明 url 属**应用专属**——
+ * `hula-ohos` 有 `url: "/login"`（首窗是登录路由），而 `m3u8dl-tauri-ohos` / `note-gen-ohos`
+ * 不设 url 也正常。擅自塞一个 url 会把"能跑的工程"改坏（§4-94 同族：没有真实来源就不许写）。
+ *
+ * 判据一律走 JSON 解析（不做字符串扫描，url 里的括号/转义不会骗过它）：
+ *   `app.windows` 是数组，其中任一窗口对象**没有 `url` 键** ⇒ 用 label 点名返回缺口；
+ *   空数组（029 的事）/ 没有 windows 键 / 对象写法 / 解析失败 ⇒ 返回空串（不适用，不误报）。
+ */
+public func windowUrlGapOf(confText: String): String {
+    if (confText.size == 0) {
+        return ""
+    }
+    try {
+        let root = JsonValue.fromStr(confText)
+        match (root.kind()) {
+            case JsonKind.JsObject => ()
+            case _ => return ""
+        }
+        // 缺键时 getOrThrow 抛异常，由外层 catch 统一回落成"不适用"（不造缺口）
+        let appVal = root.asObject().get("app").getOrThrow()
+        match (appVal.kind()) {
+            case JsonKind.JsObject => ()
+            case _ => return ""
+        }
+        let winsVal = appVal.asObject().get("windows").getOrThrow()
+        // 旧版 `"windows": { label: {...} }` 是对象写法：本判据不覆盖（返回空串，不许猜）
+        match (winsVal.kind()) {
+            case JsonKind.JsArray => ()
+            case _ => return ""
+        }
+        let wins = winsVal.asArray()
+        var gaps = ArrayList<String>()
+        var i: Int64 = 0
+        while (i < wins.size()) {
+            let w = wins[i]
+            match (w.kind()) {
+                case JsonKind.JsObject =>
+                    var hasUrl = false
+                    match (w.asObject().get("url")) {
+                        case Some(_) => hasUrl = true
+                        case None => hasUrl = false
+                    }
+                    if (!hasUrl) {
+                        let label = windowJsonStrOf(w, "label")
+                        if (label.size > 0) {
+                            gaps.add("窗口 \"${label}\" 没有 url")
+                        } else {
+                            gaps.add("第 ${i + 1} 个窗口没有 url")
+                        }
+                    }
+                case _ => ()
+            }
+            i++
+        }
+        var text = ""
+        for (g in gaps) {
+            if (text.size > 0) {
+                text += "、"
+            }
+            text += g
+        }
+        return text
+    } catch (e: Exception) {
+        let _ = e
+        return ""
+    }
+}
+
+/** 取对象里的字符串字段（不是对象/不是字符串/没有该键 ⇒ 空串） */
+func windowJsonStrOf(v: JsonValue, key: String): String {
+    match (v.kind()) {
+        case JsonKind.JsObject =>
+            var field: Option<JsonValue> = None
+            match (v.asObject().get(key)) {
+                case Some(x) => field = Some(x)
+                case None => return ""
+            }
+            let f = field.getOrThrow()
+            match (f.kind()) {
+                case JsonKind.JsString => return f.asString().getValue()
+                case _ => return ""
+            }
+        case _ => return ""
+    }
+}
+
+/**
+ * R2-PORT-030 的产出：只报不写（`applied=false`，不改用户文件）。
+ *
+ * `needsHuman=false`：这一条 agent **自己能判**（照同一框架的成功移植仓决定 url），
+ * 不该计进 A3 人工介入——计进去等于把"我们没说明白"算成"人必须来一趟"。
+ */
+public func windowUrlGapOutcome(confPath: String): RuleOutcome {
+    let o = RuleOutcome("R2-PORT-030", false, "", "", "")
+    o.tier = T_GUIDE
+    let text = readFixTextOf(confPath)
+    if (text.size == 0) {
+        o.note = "读不到 tauri.conf.json——不适用"
+        return o
+    }
+    let gap = windowUrlGapOf(text)
+    if (gap.size == 0) {
+        o.note = "窗口都带 url（或没有 windows 数组）——不适用"
+        return o
+    }
+    o.note = "${gap}：页面会加载、但不进任何路由 ⇒ 真机表现为**白页**" +
+        "（2026-12-11 干净 HuLa 实测：`OnPageEnd=1`、截图纯白、console 零输出）。" +
+        "url 属**应用专属**，不擅自塞——照同一框架的成功移植仓决定：首窗要登录态用 \"/login\" 这类根路由，" +
+        "m3u8dl-tauri-ohos / note-gen-ohos 不设 url 也正常。改完必须 build 重编 .so（tauri.conf.json 是编译期嵌入）"
+    return o
 }

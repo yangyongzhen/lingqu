@@ -73,6 +73,7 @@ public func portRules(): ArrayList<PortRule> {
     out.add(PortRule("R2-PORT-027", "桌面专属能力 crate（rfd/clipboard-rs/keyring/notify-rust/global-hotkey…）提示套 ArkTS 桥模板（只报不写）", true))
     out.add(PortRule("R2-PORT-028", "reqwest 的 TLS 后端换成 rustls（reqwest_dav 的 default 特性会开 reqwest/default ⇒ native-tls ⇒ openssl-sys；换后端不摘依赖）", false))
     out.add(PortRule("R2-PORT-029", "`app.windows` 为空 ⇒ 补一条窗口（鸿蒙靠配置窗口驱动页面加载；空数组 = 真机黑屏，且 load_url 一次都不会被调用）", false))
+    out.add(PortRule("R2-PORT-030", "窗口在但没有 url ⇒ 白页风险（只报不写：url 属应用专属，照成功移植仓决定，不擅自塞）", true))
     return out
 }
 
