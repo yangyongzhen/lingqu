@@ -180,3 +180,15 @@ public func testSpawnDecisionThreeStates(): Unit {
     // 边界：端口空着时 healthy 无意义（没人在听就不存在"健康"），仍必须是 spawn
     @Assert(spawnDecisionName(spawnDecisionOf(false, true)), "spawn")
 }
+
+/* ---------- 跳过 SHA256 校验的开关判定（§4-296 排查期的逃生门） ---------- */
+
+@Test
+public func testCjhVerifyBypassOf(): Unit {
+    // 默认不跳：空值与 "0" 都走正常校验
+    @Assert(cjhVerifyBypassOf(""), false)
+    @Assert(cjhVerifyBypassOf("0"), false)
+    // 显式设置才跳（主路径 + 任意非零值）
+    @Assert(cjhVerifyBypassOf("1"), true)
+    @Assert(cjhVerifyBypassOf("true"), true)
+}

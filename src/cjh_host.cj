@@ -742,27 +742,74 @@ public func sha256FileHex(p: String): String {
  * 来路不明的同名文件不该被静默执行。校验失败只留一行 stderr 并回 false，
  * 上层据此报「引擎不可用」，绝不解包也不执行。
  */
+/**
+ * 「跳过 SHA256 校验」的判定（纯函数，便于单测）：`LINGQU_CJH_SKIP_VERIFY` 非空且不为 "0"。
+ *
+ * 为什么默认仍校验：这份二进制是「能跑 shell、能读写工作区」的 agent 引擎，
+ * 来路不明的同名文件不该被静默执行（§2.3）。这个开关是给排查期用的逃生门——
+ * 校验被环境因素（如 OpenSSL 加载不到）卡死、而用户明确要求先跑起来时，
+ * 由**用户显式设置**才生效，不设不跳。
+ */
+public func cjhVerifyBypassOf(envValue: String): Bool {
+    return envValue.size > 0 && envValue != "0"
+}
+
+/** 跳过校验时的最低门槛：主二进制在位即可（DLL 缺失会在拉起时报更清楚的错） */
+func bypassOk(dir: String): Bool {
+    let p = dir + cjhPathSep() + cjhBinName()
+    if (!fileReadable(p)) {
+        cjhEvidenceLog("LINGQU_CJH_SKIP_VERIFY 已设，但找不到 ${p}，仍判不可用")
+        return false
+    }
+    cjhEvidenceLog("LINGQU_CJH_SKIP_VERIFY 已设：跳过 SHA256 校验，直接用 ${p}")
+    return true
+}
+
+/**
+ * cjh 发现链的证据落盘：eprintln 在 GUI 产物里到不了任何日志（§4-14），
+ * 而「没找到可用的 cjh」的事后核对全靠它——所以每条关键结论同时追加到
+ * `<工作目录>/.lingqu/cjh-resolve.log`，一行一个证据点（带时刻）。
+ */
+func cjhEvidenceLog(line: String): Unit {
+    eprintln("[lingqu] ${line}")
+    try {
+        let dir = getWorkingDirectory().toString() + cjhPathSep() + ".lingqu"
+        if (!exists(Path(dir))) {
+            Directory.create(Path(dir), recursive: true)
+        }
+        let p = dir + cjhPathSep() + "cjh-resolve.log"
+        let f = File(Path(p), OpenMode.Append)
+        f.write("${DateTime.now()} ${line}\n".toArray())
+        f.close()
+    } catch (e: Exception) {
+        let _ = e
+    }
+}
+
 @When[os == "Windows"]
 public func cjhVendorVerified(dir: String): Bool {
+    if (cjhVerifyBypassOf(firstNonEmptyEnv(["LINGQU_CJH_SKIP_VERIFY"]))) {
+        return bypassOk(dir)
+    }
     for (entry in CJH_VENDOR_FILES) {
         let name = entry[0]
         let want = entry[1]
         let p = dir + cjhPathSep() + name
         if (!fileReadable(p)) {
-            eprintln("[lingqu] vendor 缺文件：${p}")
+            cjhEvidenceLog("vendor 缺文件：${p}")
             return false
         }
         let got = sha256FileHex(p)
         if (got == "") {
             // 算不了 ≠ 内容不符：新机器上更常见的是"OpenSSL 没预加载到"
-            eprintln("[lingqu] 无法校验 ${p}：SHA256 算不了（缺 libcrypto-3-x64.dll / OpenSSL 未预加载）")
+            cjhEvidenceLog("无法校验 ${p}：SHA256 算不了（缺 libcrypto-3-x64.dll / OpenSSL 未预加载）")
             return false
         }
         if (got != want) {
             // 0.39.158：这条校验既用于 vendor，也用于"部署目录副本"（cjhDeployAndStart 会拿它验
             // %LOCALAPPDATA%\lingqu\cjh）。原来一律写 "vendor SHA256 不符"，实测时被它误导
             // 去查随包二进制（其实随包是对的，错的是 11-02 那份旧部署副本）⇒ 把路径打出来。
-            eprintln("[lingqu] 二进制 SHA256 不符：${p} expected=${want} got=${got}")
+            cjhEvidenceLog("二进制 SHA256 不符：${p} expected=${want} got=${got}")
             return false
         }
     }
@@ -776,14 +823,17 @@ let CJH_LINUX_SHA: String = "e00464e141a26e8c3c89b1ccc52f791e697ac0b3b3f561d0e9e
 @When[os != "Windows"]
 public func cjhVendorVerified(dir: String): Bool {
     // Linux/其它类 Unix：单文件二进制，同样要过 SHA256——理由与 Windows 侧一致
+    if (cjhVerifyBypassOf(firstNonEmptyEnv(["LINGQU_CJH_SKIP_VERIFY"]))) {
+        return bypassOk(dir)
+    }
     let p = dir + cjhPathSep() + cjhBinName()
     if (!fileReadable(p)) {
-        eprintln("[lingqu] vendor 缺文件：${p}")
+        cjhEvidenceLog("vendor 缺文件：${p}")
         return false
     }
     let got = sha256FileHex(p)
     if (got != CJH_LINUX_SHA) {
-        eprintln("[lingqu] 二进制 SHA256 不符：${p} expected=${CJH_LINUX_SHA} got=${got}")
+        cjhEvidenceLog("二进制 SHA256 不符：${p} expected=${CJH_LINUX_SHA} got=${got}")
         return false
     }
     return true
@@ -858,22 +908,22 @@ func cjhBinPathResolve(): String {
     let fromEnv = firstNonEmptyEnv(["LINGQU_CJH"])
     if (fromEnv.size > 0 && fileReadable(fromEnv)) {
         // 成功路径也要留一行证据：排查"引擎没起来"时，先看它用的是哪个二进制
-        eprintln("[lingqu] cjh: 用 LINGQU_CJH 指定的${fromEnv}")
+        cjhEvidenceLog("cjh: 用 LINGQU_CJH 指定的${fromEnv}")
         return fromEnv
     }
     let install = installBinPath()
     if (install.size > 0 && installBinUsable(fileReadable(install), cjhVendorVerified(cjhInstallDir()))) {
-        eprintln("[lingqu] cjh: 用部署目录里的${install}（SHA256 校验通过）")
+        cjhEvidenceLog("cjh: 用部署目录里的${install}（SHA256 校验通过）")
         return install
     }
     if (install.size > 0 && fileReadable(install)) {
         // 有副本但内容不符：**不执行**，但必须把"为什么不执行"说清楚，否则现场只剩"引擎缺失"没法查
-        eprintln("[lingqu] cjh: 部署目录副本与随包清单不符，跳过 ${install}（多半是升级前的旧引擎残留）")
+        cjhEvidenceLog("cjh: 部署目录副本与随包清单不符，跳过 ${install}（多半是升级前的旧引擎残留）")
     }
     let vendor = cjhVendorDir()
     if (cjhVendorVerified(vendor)) {
         let p = vendor + cjhPathSep() + cjhBinName()
-        eprintln("[lingqu] cjh: 用随包引擎 ${p}")
+        cjhEvidenceLog("cjh: 用随包引擎 ${p}")
         return p
     }
     // 真·单文件产物：vendor/ 根本不在盘上，cjh（+3 个运行时 DLL）是 **PE 资源**，
@@ -882,10 +932,10 @@ func cjhBinPathResolve(): String {
     let extracted = extractEmbeddedCjh()
     if (shouldUseExtracted(extracted, cjhVendorVerified(cjhInstallDir()))) {
         let p = installBinPath()
-        eprintln("[lingqu] cjh: 用内嵌释放的引擎 ${p}（释放 ${extracted} 个文件）")
+        cjhEvidenceLog("cjh: 用内嵌释放的引擎 ${p}（释放 ${extracted} 个文件）")
         return p
     }
-    eprintln("[lingqu] cjh: 随包引擎不可用，查过的目录 = ${vendor}（可用 LINGQU_HOME / LINGQU_CJH_HOME / LINGQU_CJH 覆盖）")
+    cjhEvidenceLog("cjh: 随包引擎不可用，查过的目录 = ${vendor}（可用 LINGQU_HOME / LINGQU_CJH_HOME / LINGQU_CJH 覆盖）")
     return ""
 }
 
@@ -1774,6 +1824,12 @@ public func knownBinPath(usedBin: String, owned: Bool, fromEnv: String, envReada
  * 单文件产物里这些文件是 PE 资源（RT_RCDATA），编不进静态库、也不在导入表里，
  * 只能运行期写盘再用绝对路径拉起。普通构建没有内嵌资源，本函数返回 0（**不是错误**）。
  * 幂等：目标已在且大小一致时框架会跳过，所以每次启动都可以调。
+ *
+ * **释放 ≠ 可用（0.39.223 用户实测）**：装机目录里躺着旧版副本时，框架只按
+ * "大小一致"跳过重写——同体积的旧文件（甚至换版前的旧 cjh）会一直占着位置，
+ * 用户看到的就是"新包不更新随包资源"。所以释放完先校验，不过就**清掉旧副本
+ * 重放一遍**（与 resolveCliExe 对随包 CLI 的"校验不过 → 删 → 重放"同一条纪律，
+ * §4-33：成对的产出↔消费只能有一个构造点）。
  */
 public func extractEmbeddedCjh(): Int64 {
     let dir = cjhInstallDir()
@@ -1788,7 +1844,51 @@ public func extractEmbeddedCjh(): Int64 {
         eprintln("[lingqu] 建安装目录失败：${dir}（${e}）")
         return 0
     }
-    return extractEmbeddedAssets(dir)
+    let n = extractEmbeddedAssets(dir)
+    if (n <= 0) {
+        return n
+    }
+    // 关键顺序（0.39.223 日志钉死）：校验要算 SHA256，而 digest 的失败会被运行时缓存——
+    // 所以必须先把 OpenSSL 预加载做完（幂等），再做"校验 → 清旧重放"。
+    preloadOpensslLibs()
+    if (cjhVendorVerified(dir)) {
+        return n
+    }
+    // 释放出来的内容与随包清单不符 ⇒ 装机目录里是旧版残留（框架按大小跳过了它）。
+    // 清掉随包清单里的文件再放一遍；删不掉（比如 cjh.exe 正被占用）就如实留痕，让校验裁决。
+    cjhEvidenceLog("释放后校验不过 ⇒ 装机目录里有旧版残留，清掉重放：${dir}")
+    removeCjhPackFiles(dir)
+    let m = extractEmbeddedAssets(dir)
+    return m
+}
+
+/** 删掉装机目录里随包清单点名的文件（幂等，删不掉不炸——留给校验裁决） */
+func removeCjhPackFiles(dir: String): Unit {
+    let names = cjhPackFileNames()
+    for (name in names) {
+        let p = dir + cjhPathSep() + name
+        try {
+            if (exists(Path(p))) {
+                remove(Path(p))
+            }
+        } catch (e: Exception) {
+            eprintln("[lingqu] 清旧副本失败：${p}（${e}）")
+        }
+    }
+}
+
+@When[os == "Windows"]
+func cjhPackFileNames(): Array<String> {
+    var out = ArrayList<String>()
+    for (entry in CJH_VENDOR_FILES) {
+        out.add(entry[0])
+    }
+    return out.toArray()
+}
+
+@When[os != "Windows"]
+func cjhPackFileNames(): Array<String> {
+    return [cjhBinName()]
 }
 
 /**
@@ -1818,7 +1918,21 @@ public func shouldUseExtracted(extracted: Int64, verified: Bool): Bool {
 // 候选目录：单文件释放出来的安装目录 → 仓内 vendor（开发/便携包）→ `LINGQU_CJH` 所在目录。
 
 /** 预加载结果：`preloaded:<目录>` / `no-openssl`（两个候选目录里都没有这两个 DLL） */
+var gOpensslPreloadDone: Bool = false
+
+/**
+ * 预加载 OpenSSL（幂等）：只在第一次真正执行，之后直接回缓存的结论。
+ *
+ * 为什么必须幂等（0.39.223 日志钉死）：运行时对裸名加载的失败**有缓存**——
+ * 第一次 `digest` 发生在预加载之前时，加载失败被记下，之后即使 LoadLibrary 成功
+ * 也永远 `Can not load openssl library`。所以任何 digest 之前都必须已预加载过，
+ * 而预加载本身又必须只做一次（重复 LoadLibrary 无害，但结论要一致）。
+ */
 public func preloadOpensslLibs(): String {
+    if (gOpensslPreloadDone) {
+        return gOpensslNote
+    }
+    gOpensslPreloadDone = true
     let cands = ArrayList<String>()
     let inst = cjhInstallDir()
     if (inst.size > 0) {
@@ -1836,10 +1950,18 @@ public func preloadOpensslLibs(): String {
             // libssl 依赖 libcrypto，先 crypto 后 ssl（顺序反了在部分 OpenSSL 发行版上会失败）
             let okC = preloadEmbeddedLibrary(crypto)
             let okS = preloadEmbeddedLibrary(ssl)
-            eprintln("[lingqu] OpenSSL 预加载：${d}（crypto=${okC} ssl=${okS}）")
+            cjhEvidenceLog("OpenSSL 预加载：${d}（crypto=${okC} ssl=${okS}）")
+            // digest 自测（0.39.223）：LoadLibrary 成功 ≠ 裸名解析能命中已加载模块；
+            // 预加载完立刻算一次真实哈希，把"预加载生效与否"钉进证据日志。
+            let probe = sha256FileHex(crypto)
+            if (probe == "") {
+                cjhEvidenceLog("digest 自测失败：预加载后 SHA256 仍算不了 ⇒ 裸名加载没命中已加载模块（之后所有校验都会瘫）")
+            } else {
+                cjhEvidenceLog("digest 自测通过：sha256(libcrypto) 前 12 位 = ${probe[0..12]}")
+            }
             return "preloaded:${d}"
         }
     }
-    eprintln("[lingqu] 找不到 libcrypto-3-x64.dll / libssl-3-x64.dll —— ws 握手会失败（RAND_bytes）")
+    cjhEvidenceLog("找不到 libcrypto-3-x64.dll / libssl-3-x64.dll —— ws 握手会失败（RAND_bytes）")
     return "no-openssl"
 }

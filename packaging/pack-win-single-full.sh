@@ -187,6 +187,25 @@ ASSET_COUNT=$((ASSET_COUNT + 1))
 ASSET_ID=$((ASSET_ID + 1))
 printf '};\n' >> "$MAP_HDR"
 [ "$ASSET_COUNT" -gt 0 ] || die "pack-assets.txt 里没有有效条目"
+
+# ---------- ①b-防呆：vendor 五件套必须与 CJH_VENDOR_FILES 逐项对齐 ----------
+# 现场（0.39.222 单文件包不可用）：打包时 vendor 里还是旧版 cjh，而 src/cjh_host.cj 的
+# CJH_VENDOR_FILES 已是新版哈希 ⇒ 运行期释放出来 SHA256 校验不过 ⇒「没找到可用的 cjh」。
+# 判据（§4-33 同族）：随包清单与校验常量必须同源核对——打包期就对，别等用户装机才发现。
+CJH_HOST_SRC="$ROOT/src/cjh_host.cj"
+while IFS= read -r line; do
+    line="$(printf '%s' "$line" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+    case "$line" in '' | '#'*) continue ;; esac
+    case "$line" in vendor/cjh/*)
+        name="$(basename "$line")"
+        want="$(sed -n "s/.*(\"$name\", \"\([0-9a-f]\{64\}\)\").*/\1/p" "$CJH_HOST_SRC" | head -1)"
+        [ -n "$want" ] || die "在 $CJH_HOST_SRC 的 CJH_VENDOR_FILES 里找不到「$name」——新加了文件就两处一起改（AGENTS §2.3 同一条纪律）"
+        got="$(sha256sum "$ROOT/$line" | awk '{print $1}')"
+        [ "$got" = "$want" ] || die "随包文件与校验常量不符：$line expected=$want got=$got ——多半是升了 cjh 版本只改了一边，先对齐 vendor 与 CJH_VENDOR_FILES 再打包"
+        echo "      ✔ $name 哈希与 CJH_VENDOR_FILES 一致"
+        ;;
+esac
+done < packaging/pack-assets.txt
 echo "      随包资源 $ASSET_COUNT 个；WebView2Loader ${LOADER_BYTES} 字节"
 
 # windres 是原生 Windows 程序，要用相对路径 + cd 进去（认 MSYS 的 /e/... 会报 no such file）
