@@ -124,20 +124,40 @@ public func testCompareAssetsDetectsStaleSo(): Unit {
 
 @Test
 public func testAssetFingerprintGate(): Unit {
-    // 干净：两边一致 → 通过
-    @Assert(checkAssetFingerprintGate(0, 0, 3).passed, true)
+    // 干净：两边一致 → 通过（distCount 是 0.39.224 新增的"有没有东西可比"）
+    @Assert(checkAssetFingerprintGate(3, 0, 0, 3).passed, true)
+    // 0.39.224：dist/ 里一条产物都没有 ⇒ 这次比对等于没测 ⇒ 不许通过，且要直指"编译时 dist 不存在"
+    let noDist = checkAssetFingerprintGate(0, 0, 0, 0)
+    @Assert(noDist.passed, false)
+    @Assert(noDist.failures[0].contains("编译时 dist 还不存在"), true)
     // .so 里压根没有前端资源（frontendDist 没配 / 纯 Rust 库）→ 失败并说清原因
-    let none = checkAssetFingerprintGate(0, 0, 0)
+    let none = checkAssetFingerprintGate(3, 0, 0, 0)
     @Assert(none.passed, false)
     @Assert(none.failures[0].contains("没有内嵌前端资源"), true)
     // 旧 .so（stale）→ 失败，文案要能直接指导动作（重编）
-    let stale = checkAssetFingerprintGate(1, 0, 3)
+    let stale = checkAssetFingerprintGate(3, 1, 0, 3)
     @Assert(stale.passed, false)
     @Assert(stale.failures[0].contains("重编"), true)
     // 新 dist 没打包（missing）→ 失败
-    let missing = checkAssetFingerprintGate(0, 2, 3)
+    let missing = checkAssetFingerprintGate(3, 0, 2, 3)
     @Assert(missing.passed, false)
     @Assert(missing.failures[0].contains("dist/"), true)
+}
+
+/** 0.39.224：`AssetDiff.ok()` 不许在"没东西可比"时报 true（假绿，实测把 agent 带偏过） */
+@Test
+public func testAssetDiffOkRequiresDistSide(): Unit {
+    let empty = AssetDiff()
+    @Assert(empty.ok(), false)
+    let noDist = compareAssetKeys(ArrayList<String>(), ArrayList<String>())
+    @Assert(noDist.distCount, 0)
+    @Assert(noDist.ok(), false)
+    // 有 dist、两边一致 → 才是真通过
+    let dist = ArrayList<String>()
+    dist.add("assets/index-A.js")
+    let same = compareAssetKeys(dist, dist)
+    @Assert(same.distCount, 1)
+    @Assert(same.ok(), true)
 }
 
 /*
@@ -206,8 +226,8 @@ public func testCompareEntryKeysPresence(): Unit {
     @Assert(absent.missingInSo[0], "index.html")
     @Assert(absent.ok(), false)
     // 有匹配时闸通过（embedded 数按"命中的入口"算）
-    @Assert(checkAssetFingerprintGate(Int64(d.staleInSo.size), Int64(d.missingInSo.size),
-        Int64(d.matched.size)).passed, true)
+    @Assert(checkAssetFingerprintGate(d.distCount, Int64(d.staleInSo.size),
+        Int64(d.missingInSo.size), Int64(d.matched.size)).passed, true)
 }
 
 @Test

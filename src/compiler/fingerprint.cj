@@ -239,14 +239,31 @@ public class AssetDiff {
     public var staleInSo: ArrayList<String> = ArrayList<String>()
     /** 只在 `dist/` 里：新前端产物没进 `.so` → 同样说明 `.so` 是旧的 */
     public var missingInSo: ArrayList<String> = ArrayList<String>()
+    /**
+     * 0.39.224：`dist/` 侧参与比对的产物条数。为 0 表示**没东西可比**（编译时 `dist/` 还不存在或为空）。
+     *
+     * 现场（2026-12-12 界面全流程）：`.so` 编于 21:24、`dist/` 21:27 才生成，落档里
+     * `assetDiff.ok=true`（matched 0 / missing 0 / stale 0）——看着像"一致"，于是 agent 去翻
+     * `gates.cj` 怀疑判据，而不是去重编。按 §4-63：**没测到 ≠ 通过**，这种必须 `ok=false`。
+     */
+    public var distCount: Int64 = 0
 
     public func ok(): Bool {
+        if (this.distCount == 0) {
+            return false
+        }
         return this.staleInSo.size == 0 && this.missingInSo.size == 0
     }
 
     public func toJson(): JsonObject {
         var o = JsonObject()
         o.put("ok", JsonBool(this.ok()))
+        o.put("distCount", JsonInt(this.distCount))
+        // 空比对必须自己说清为什么不是"通过"（否则读档的人只会看到 ok=false 却不知因由）
+        if (this.distCount == 0) {
+            o.put("note", JsonString("`dist/` 里没有前端产物：编译时 dist 还不存在/为空，" +
+                "这次比对等于没测（先跑前端构建，再 touch tauri.conf.json 后重编）"))
+        }
         o.put("matched", intJson(this.matched))
         o.put("staleInSo", intJson(this.staleInSo))
         o.put("missingInSo", intJson(this.missingInSo))
@@ -272,6 +289,7 @@ func intJson(items: ArrayList<String>): JsonArray {
  */
 public func compareAssetKeys(embedded: ArrayList<String>, distKeys: ArrayList<String>): AssetDiff {
     let d = AssetDiff()
+    d.distCount = Int64(distKeys.size)
     for (k in embedded) {
         if (distKeys.contains(k)) {
             d.matched.add(k)
@@ -378,6 +396,7 @@ public func binaryContainsKey(data: Array<UInt8>, key: String): Bool {
  */
 public func compareEntryKeys(data: Array<UInt8>, entryKeys: ArrayList<String>): AssetDiff {
     let d = AssetDiff()
+    d.distCount = Int64(entryKeys.size)
     for (k in entryKeys) {
         if (binaryContainsKey(data, k)) {
             d.matched.add(k)

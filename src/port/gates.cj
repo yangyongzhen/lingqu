@@ -208,8 +208,20 @@ public func mergeGates(reports: ArrayList<GateReport>): GateReport {
 // 判据（两个方向都要看）：
 //   staleCount > 0   → `.so` 里记的前端产物在 `dist/` 已不存在（旧 .so 带旧前端）
 //   missingCount > 0 → `dist/` 有新产物没进 `.so`（新前端没打包）
-public func checkAssetFingerprintGate(staleCount: Int64, missingCount: Int64, embeddedCount: Int64): GateReport {
+public func checkAssetFingerprintGate(distCount: Int64, staleCount: Int64, missingCount: Int64,
+    embeddedCount: Int64): GateReport {
     let rep = GateReport()
+    if (distCount == 0) {
+        // 0.39.224：`dist/` 侧一条产物都没有 ⇒ 这次比对等于**没测**（旧实现这时报
+        // `assetDiff.ok=true`，看着像"一致"，把 agent 引去怀疑判据而不是去重编——
+        // 2026-12-12 界面全流程实测就是这么绕进去的）。先说清"什么时候编的"。
+        rep.fail("前端指纹闸：`dist/` 里没有前端产物——**编译时 dist 还不存在/为空**，" +
+            "`.so` 里当然没有内嵌资源（这次的比对等于没测）。处置顺序：" +
+            "① 先跑前端构建（`pnpm build` / `npm run build`，产物要落进 `tauri.conf.json` 的 `frontendDist`）；" +
+            "② `touch src-tauri/tauri.conf.json` 触发 tauri 的 build script 重跑（只改 `lib.rs` 不会重嵌前端）；" +
+            "③ 重跑 `lingqu-cli build --path .`。工程若本就没有前端（纯 Rust 库）则本项不适用")
+        return rep
+    }
     if (embeddedCount == 0) {
         // `.so` 里压根没扫到前端资源：可能是 frontendDist 没配、或产的是纯 Rust 库。
         // 0.39.165：这里**必须给出可照做的命令**——旧文案只反问「frontendDist 配了吗？顺序对吗？」，

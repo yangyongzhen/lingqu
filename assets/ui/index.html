@@ -4439,7 +4439,11 @@ withBridge(function(tauri){
     AIP.started = Date.now();
     AIP.autoReported = false;   // 新一轮开始：自动出报告要重新触发（0.39.54）
     window.__autoReport = null;
-    var budget = 40;
+    // 0.39.224：预算不许写死。原来固定 40，而 `t2h:autoport_start` 会把 40 写回 cjh 的
+    // `maxIterations`，于是用户/agent 抬过的预算一重起就被打回去——2026-12-12 界面全流程实测：
+    // 首轮 41/40 耗尽时 agent 已把 4 个编译错修到 errors=0，只差一次重编，白等一轮。
+    // 现在沿用引擎现值（读不到才回落 cjh 默认 40），与「设置」里看到的数字一致。
+    var budget = (CJ.maxIterations || 40);
     invoke('t2h:autoport_start', { path: p, budget: budget, minutes: 40, scope: scope }).then(function(r){
       r = r || {};
       if (r.ok !== true) {

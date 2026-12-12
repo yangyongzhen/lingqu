@@ -379,6 +379,8 @@ func collectVerifyInput(projName: String, projPath: String): ChecklistInput {
             // 结论与以前一致（不追溯推翻历史样本）。
             inp.pageLoadedKnown = boolFieldOf(dep, "pageLoadedKnown")
             inp.pageLoaded = boolFieldOf(dep, "pageLoaded")
+            // 0.39.224：窗口缺 url（R2-PORT-030）⇒ launch 项不许判 pass（渲染未证实）
+            inp.windowUrlGap = capStrFieldOf(dep, "windowUrlGap", "")
         case None => ()
     }
 

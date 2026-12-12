@@ -1410,3 +1410,31 @@ public func platformLandedNoteDistinguishesGapFromUnjudgeable(): Unit {
     @Assert(ok3, true)
     @Assert(n3.contains("3 处非 Rust"), true)
 }
+
+/**
+ * 0.39.224：窗口缺 `url` ⇒ launch 项记 **unknown**（渲染未证实），不许再判 pass。
+ *
+ * 现场（2026-12-12 界面全流程）：`pageLoaded=true`、截图也采到了、`deploy.verdict.ok=true`，
+ * 真机屏幕纯白，而 `verify` 给「可用率 83%」。旧口径的 `launch` 项明写
+ * 「截图为空白页也算通过」⇒ 白页不降任何分数。按 §4-63 记 unknown：不进可用率分母，
+ * 但报告里点名，且缺口原文要能被看见。
+ */
+@Test
+public func testLaunchUnknownWhenWindowHasNoUrl(): Unit {
+    let paintWhite = greenInput()
+    paintWhite.pageLoadedKnown = true
+    paintWhite.pageLoaded = true
+    paintWhite.windowUrlGap = "窗口 \"main\" 没有 url"
+    let items = buildChecklist(paintWhite)
+    let launch = itemOf(items, "launch")
+    @Assert(launch.verdict, "unknown")
+    @Assert(launch.note.contains("未证实"), true)
+    // 窗口有 url（或缺口的旧落档没有这个键）⇒ 回到 pass，不许把历史样本一起推翻
+    let okInput = greenInput()
+    okInput.pageLoadedKnown = true
+    okInput.pageLoaded = true
+    @Assert(itemOf(buildChecklist(okInput), "launch").verdict, "pass")
+    // 纯函数边界：空缺口不说话
+    @Assert(launchRenderUnprovenNoteOf(""), "")
+    @Assert(launchRenderUnprovenNoteOf("窗口 \"main\" 没有 url").contains("/login"), true)
+}

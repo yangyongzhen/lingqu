@@ -157,6 +157,11 @@ public class ChecklistInput {
     /** 0.39.181：hilog 里是否捕到了 OnPageEnd（页面加载完成）。known=false 表示没采到（旧落档/无日志） */
     public var pageLoadedKnown: Bool = false
     public var pageLoaded: Bool = false
+    /**
+     * 0.39.224：deploy 落档里的窗口缺口（`R2-PORT-030` 的读数）。非空 ⇒ 页面加载了却可能不进任何路由，
+     * **渲染未证实**（白页风险）。旧落档没有这个键 ⇒ 空串，结论与以前一致（不追溯推翻历史样本）。
+     */
+    public var windowUrlGap: String = ""
     /** 证据采集结果：截图张数、faultlog 里的崩溃记录数 */
     public var screenshotCount: Int64 = 0
     public var crashCount: Int64 = 0
@@ -1629,6 +1634,21 @@ public func deviceDependentCheckIds(): Array<String> {
 }
 
 /**
+ * 0.39.224：窗口没有 `url` 时 launch 项的话术（纯函数，便于单测钉住）。
+ *
+ * 现场（2026-12-12 界面全流程）：`pageLoaded=true`、截图也采到了、`deploy.verdict.ok=true`，
+ * 真机屏幕却是纯白——`windowUrlGap` 早写着「窗口 "main" 没有 url」。旧口径这一项直接 `pass`，
+ * 于是「可用率 83%」与「真机纯白」并存。按 §4-63 记 `unknown`（不进分母，但报告里点名）。
+ */
+public func launchRenderUnprovenNoteOf(windowUrlGap: String): String {
+    if (windowUrlGap.size == 0) {
+        return ""
+    }
+    return "渲染**未证实**（${windowUrlGap}）：页面已加载但窗口没有 url，屏幕可能纯白——" +
+        "照同一框架的成功移植仓补 url（首窗要登录态用 \"/login\" 这类根路由）后 build 重编 .so，再复验"
+}
+
+/**
  * 从输入生成功能清单。
  *
  * 清单是**推导**出来的，不是手写死的：命令/事件/插件/前端/平台 API 的条数决定有没有这一项，
@@ -1675,6 +1695,12 @@ public func buildChecklist(inp: ChecklistInput): ArrayList<CheckItem> {
     } else if (inp.screenshotCount == 0) {
         launch.verdict = "unknown"
         launch.note = "缺截图证据（点「采集证据」）"
+    } else if (inp.windowUrlGap.size > 0) {
+        // 0.39.224：页面加载了、截图也采到了，但窗口没有 url ⇒ 屏幕可能纯白 ⇒ **渲染未证实**。
+        // 旧口径这里直接 pass，于是「可用率 83%」能和「真机纯白」并存（2026-12-12 界面全流程实测）。
+        // 按 §4-63：没测到 ≠ 通过，记 unknown（不进可用率分母，但报告里点名）。
+        launch.verdict = "unknown"
+        launch.note = launchRenderUnprovenNoteOf(inp.windowUrlGap)
     } else {
         launch.verdict = "pass"
         // 0.39.180：把口径说死——白屏/起来即退不会被这条发现，别拿 pass 当"界面正常"。

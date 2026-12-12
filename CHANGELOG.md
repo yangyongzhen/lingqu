@@ -5,6 +5,46 @@
 
 ---
 
+## [0.39.224] - 2026-12-12
+
+**四条「判据口径」缺口一起修：八步全绿却白屏、`assetDiff` 假绿、预算写死。**
+
+> 起点是 2026-12-12 的真机全流程实测（干净 HuLa `git archive 0ce2a98`，全程界面驱动、不点任何按钮）：
+> 八步 **8/8**、可用率 **83%**、报告已出、人工介入 0，**真机屏幕却是纯白**；补一个 `url` 后立刻恢复。
+> 落档里其实早写着 `windowUrlGap = 窗口 "main" 没有 url`——说明缺的不是能力，是**判据没拿它改结论**（§4-63）。
+
+### Fixed
+
+- **`deploy` 收口：页面已加载但窗口没有 `url` ⇒ 结论挂「渲染未证实」并落档 `renderUnproven=true`**
+  （`src/compiler/deploy.cj` 新增纯函数 `renderUnprovenNoteOf`）。
+  旧实现只把缺口塞进 `nextStep`，于是「八步全绿 + 可用率 83%」能和「屏幕纯白」并存。
+  **不判失败**——`url` 属应用专属，四仓对比里 `m3u8dl` / `note-gen` 不设也正常，判失败会造假红。
+- **`verify` 的 `launch` 项：`windowUrlGap` 非空时记 `unknown`（渲染未证实），不再判 `pass`**
+  （`ChecklistInput.windowUrlGap` + 纯函数 `launchRenderUnprovenNoteOf`）。旧口径明写
+  「截图为空白页也算通过」⇒ 白页不降任何分数。旧落档没有这个键 ⇒ 空串，历史样本结论不变。
+- **`AssetDiff` 假绿**：新增 `distCount`，`ok()` 要求 `distCount > 0`——编译时 `dist/` 还不存在时
+  「matched 0 / missing 0 / stale 0」不再报 `ok=true`（现场：`.so` 21:24 编、`dist/` 21:27 才生成，
+  agent 因此去翻 `gates.cj`/`fingerprint.cj` 怀疑判据，而不是去重编）。`toJson` 附带 `note` 说明"这次比对等于没测"。
+- **`checkAssetFingerprintGate` 增 `distCount` 形参**：`dist/` 为空时直指
+  「**编译时 dist 还不存在/为空**」并给出三步处置（前端构建 → `touch tauri.conf.json` → 重编）。
+
+### Changed
+
+- **界面 `startAiPort` 的轮次预算不再写死 40**：改为 `(CJ.maxIterations || 40)`，沿用引擎现值。
+  旧实现固定 40，而 `t2h:autoport_start` 会把它写回 cjh 的 `maxIterations` ⇒ 抬过的预算每轮重起就被打回；
+  实测首轮 **41/40** 耗尽时 agent 已把 4 个编译错修到 `errors=0`，只差一次重编。
+
+### 验证
+
+- 门禁六项全绿：`cjpm build` 0 warning · `cjpm test` **TOTAL=820 / FAILED=0 / ERROR=0**（新增 4 例）·
+  `cj-tauri check` `com.lingqu.migrator@0.39.224` · 页面脚本语法 · `targets/desktop` 0 warning · `cli` 0 warning。
+- 新增用例：`testRenderUnprovenNoteThreeStates`（deploy 三态）、`testLaunchUnknownWhenWindowHasNoUrl`、
+  `testAssetDiffOkRequiresDistSide`、`testAutoportBudgetComesFromEngineSetting`，并把
+  `testAssetFingerprintGate` 扩成含「dist 为空」的分支。
+- **未验**：四条改动都还没有再用一轮真机全流程复跑（本轮读数来自改动前的现场）；真机侧只验到"补 url 后界面恢复"。
+
+---
+
 ## [0.39.223] - 2026-12-11
 
 **界面上现在能看到版本号：顶栏 `v0.39.223` + 左栏 `v0.39.223 · cj-tauri 2.3.5`。**

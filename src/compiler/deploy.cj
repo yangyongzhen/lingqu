@@ -500,3 +500,26 @@ public func pageLoadGateNoteOf(pageLoaded: Bool, pageLoadedKnown: Bool): String 
     return "，但页面没有加载完成（hilog 里没有 OnPageEnd）——装得上、起得来不等于界面出来了"
 }
 
+/**
+ * 0.39.224：页面**已加载**、但窗口没有 `url` ⇒ **渲染未证实**（白页风险）。
+ *
+ * 现场（2026-12-12 干净 HuLa，界面驱动全流程）：`pageLoaded=true`、`verdict.ok=true`、
+ * 「全部通过（8 步）」+「可用率 83%」，真机屏幕却是**纯白**；`windowUrlGap` 早写着
+ * 「窗口 "main" 没有 url」。旧实现只把这句话塞进 `nextStep`，没有任何东西拿它改结论
+ * ⇒ 「八步全绿」与「屏幕纯白」并存。
+ *
+ * 为什么不判失败：`url` 属应用专属，四仓对比里 `m3u8dl-tauri-ohos` / `note-gen-ohos`
+ * **不设 url 也正常**——判失败会制造假红。按 §4-63 的三态口径，这是**第三态「未证实」**：
+ * 结论后面必须挂出来，`renderUnproven` 落档为 true，`verify` 的 `launch` 项据此记 `unknown`。
+ */
+public func renderUnprovenNoteOf(pageLoaded: Bool, windowUrlGap: String): String {
+    if (!pageLoaded) {
+        return ""
+    }
+    if (windowUrlGap.size == 0) {
+        return ""
+    }
+    return "，但**渲染未证实**：${windowUrlGap}" +
+        "——页面已加载却不进任何路由，屏幕可能纯白（白页）"
+}
+

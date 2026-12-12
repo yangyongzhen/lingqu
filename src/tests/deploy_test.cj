@@ -288,3 +288,25 @@ public func testPageLoadGateNoteThreeStates(): Unit {
     @Assert(note.contains("OnPageEnd"), true)
     @Assert(note.contains("界面"), true)
 }
+
+/**
+ * 0.39.224：页面已加载、但窗口没有 `url` ⇒ **渲染未证实**（第三态，§4-63）。
+ *
+ * 现场（2026-12-12 界面全流程）：`pageLoaded=true`、`verdict.ok=true`、「全部通过（8 步）」+
+ * 「可用率 83%」，真机屏幕**纯白**；`windowUrlGap` 早写着「窗口 "main" 没有 url」，
+ * 旧实现只把它塞进 `nextStep`，没有任何东西拿它改结论。不判失败（url 属应用专属），
+ * 但结论必须挂出来——三个态都要钉住，尤其是"未测不说话"这条。
+ */
+@Test
+public func testRenderUnprovenNoteThreeStates(): Unit {
+    // 页面是否加载都没判定（未测）⇒ 不说话：不许把"没测到"写成"白页"
+    @Assert(renderUnprovenNoteOf(false, "窗口 \"main\" 没有 url"), "")
+    // 页面加载了、窗口也有 url ⇒ 不说话
+    @Assert(renderUnprovenNoteOf(true, ""), "")
+    // 加载了但窗口没 url ⇒ 必须说话，并点名缺口原文与「渲染未证实」
+    let note = renderUnprovenNoteOf(true, "窗口 \"main\" 没有 url")
+    @Assert(note.contains("渲染未证实"), true)
+    @Assert(note.contains("窗口 \"main\" 没有 url"), true)
+    // 白页风险要说清"屏幕可能纯白"，别让人以为只是配置瑕疵
+    @Assert(note.contains("纯白"), true)
+}

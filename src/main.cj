@@ -511,7 +511,7 @@ public func autoportEnvMissingDetailOf(items: Array<EnvCheck>, scope: String): S
  * （`src/tests/version_test.cj`：漂了门禁就红，不靠"记得改"）。
  * 发版时 `cjpm.toml` / `cj-tauri.toml` / CHANGELOG / 这里共四处一起改（§6 从三处扩到四处）。
  */
-public let LINGQU_APP_VERSION: String = "0.39.223"
+public let LINGQU_APP_VERSION: String = "0.39.224"
 
 public class EnvCommand <: CommandHandler {
     public init() {}
@@ -3376,8 +3376,9 @@ public class BuildCommand <: CommandHandler {
                 soPathFinal, hasCdylibCrateType(cargoTomlText)))
         }
         if (soPathFinal != "" && assetError == "") {
-            gateReports.add(checkAssetFingerprintGate(Int64(assetDiff.staleInSo.size),
-                Int64(assetDiff.missingInSo.size), Int64(embeddedKeys.size)))
+            gateReports.add(checkAssetFingerprintGate(Int64(assetDiff.distCount),
+                Int64(assetDiff.staleInSo.size), Int64(assetDiff.missingInSo.size),
+                Int64(embeddedKeys.size)))
         }
         let gates = mergeGates(gateReports)
 
@@ -8140,8 +8141,13 @@ public class DeployCommand <: CommandHandler {
         }
         // 0.39.222：页面**已加载**但窗口没有 url ⇒ 白页（2026-12-11 干净 HuLa：OnPageEnd=1、截图纯白、
         // console 零输出）。与上面相反：那条管"没加载"（黑屏/空窗），这条管"加载了但内容空"。
-        // 只给指路、不判失败——url 属应用专属，m3u8dl / note-gen 不设 url 也正常（四仓对比）。
-        if (verdict.ok && pageLoadedNow && windowUrlGap.size > 0) {
+        // 0.39.224：不再只写 nextStep——2026-12-12 界面全流程实测「八步 8/8 + 可用率 83%」与纯白并存，
+        // 就是这里放过去的。三态口径（§4-63：没测到 ≠ 通过）：不判失败（url 属应用专属，
+        // m3u8dl / note-gen 不设也正常），但结论必须挂「渲染未证实」并落档 renderUnproven=true。
+        let renderNote = renderUnprovenNoteOf(pageLoadedNow, windowUrlGap)
+        let renderUnproven = renderNote.size > 0
+        if (verdict.ok && renderUnproven) {
+            verdict.reason = verdict.reason + renderNote
             verdict.nextStep = verdict.nextStep + " ｜ 若屏幕**纯白**（白页）：${windowUrlGap}" +
                 " —— 照同一框架的成功移植仓补 url（首窗要登录态用 \"/login\" 这类根路由）后 build 重编 .so"
         }
@@ -8186,6 +8192,8 @@ public class DeployCommand <: CommandHandler {
             root.put("pageLoadedKnown", JsonBool(hilogOk))
             // 0.39.222：窗口缺 url 的缺口（R2-PORT-030 的配置侧读数）——白页时唯一能自动指认的线索
             root.put("windowUrlGap", JsonString(windowUrlGap))
+            // 0.39.224：渲染未证实（第三态，§4-63）——不判失败，但结论与 verify 都要看得见
+            root.put("renderUnproven", JsonBool(renderUnproven))
             root.put("hilogLines", JsonInt(Int64(tailLines.size)))
             root.put("verdict", verdict.toJson())
             File.writeTo(outJson, root.toJsonString().toArray())
@@ -8206,6 +8214,7 @@ public class DeployCommand <: CommandHandler {
         res.put("hilogHealthy", JsonBool(healthy))
         res.put("hilogLines", JsonInt(Int64(tailLines.size)))
         res.put("windowUrlGap", JsonString(windowUrlGap))
+        res.put("renderUnproven", JsonBool(renderUnproven))
         res.put("reason", JsonString(verdict.reason))
         res.put("nextStep", JsonString(verdict.nextStep))
         res.put("outJson", JsonString(outJson))
