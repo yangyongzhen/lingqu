@@ -40,13 +40,34 @@ func cfgExcludesOhosOf(t: String): Bool {
         t.contains("target_env = \"ohos\"") || t.contains("target_env=\"ohos\"")
 }
 
-/** 这一行 cfg 是否本身就是在**排除** linux（`not(target_os = "linux")` 不算缺口） */
+/**
+ * 这一行 cfg 本身就在**排除** linux（不算缺口）。
+ *
+ * 认两种写法：① 明确取反 linux / unix（`not(target_os = "linux")`、`not(unix)`）；
+ * ② 整体取反里含 linux（`not(any(target_os = "macos", windows, target_os = "linux"))`——
+ * cc-switch 试运行实测的第二类）。
+ *
+ * 不认"`not(` + `unix`"这种粗判：`all(not(test), unix)` 是"非测试的 unix 分支"，
+ * 在鸿蒙上照样成立（鸿蒙是 unix），仍是缺口。
+ */
 func cfgExcludesLinuxOf(t: String): Bool {
-    if (!t.contains("not(")) {
+    if (t.contains("not(target_os = \"linux\")") || t.contains("not(target_os=\"linux\")") ||
+        t.contains("not(unix)")) {
+        return true
+    }
+    return t.contains("not(") && t.contains("linux")
+}
+
+/**
+ * 只对测试构建生效的 cfg（`cfg(test)` / `all(test, unix)`）⇒ 与产物无关，不该报。
+ *
+ * `not(test)` 是"非测试"，不算 test-only（那才是产物要编的）。
+ */
+func cfgIsTestOnlyOf(t: String): Bool {
+    if (!t.contains("test")) {
         return false
     }
-    return (t.contains("not(target_os = \"linux\")") || t.contains("not(target_os=\"linux\")") ||
-        t.contains("unix"))
+    return !t.contains("not(test)")
 }
 
 /**
@@ -61,7 +82,7 @@ public func linuxGateGapsInFileOf(rel: String, text: String): ArrayList<String> 
     var i = 0
     while (i < lines.size) {
         let t = lines[i].trimAscii()
-        if (t.startsWith("#[cfg(") && !cfgExcludesOhosOf(t) && !cfgExcludesLinuxOf(t)) {
+        if (t.startsWith("#[cfg(") && !cfgExcludesOhosOf(t) && !cfgExcludesLinuxOf(t) && !cfgIsTestOnlyOf(t)) {
             let linuxGated = t.contains("target_os = \"linux\"") || t.contains("target_os=\"linux\"") ||
                 t.contains("unix")
             if (linuxGated) {

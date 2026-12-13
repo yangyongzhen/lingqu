@@ -41,6 +41,15 @@ public func testLinuxGateGapsReportsMissingOhosExclusion(): Unit {
     // ⑤ 文件不碰 Linux 专属 crate ⇒ 一条都不报（防噪音）
     let plain = "use std::fs::File;\n#[cfg(target_os = \"linux\")]\nfn z() {}\n"
     @Assert(linuxGateGapsInFileOf("x.rs", plain).size, 0)
+    // ⑥ `not(any(…, target_os = "linux"))` 本身就在排除 linux ⇒ 不报（cc-switch 试运行实测的误报）
+    let notAny = "use gtk::prelude::*;\n#[cfg(not(any(target_os = \"macos\", windows, target_os = \"linux\")))]\nfn w() {}\n"
+    @Assert(linuxGateGapsInFileOf("x.rs", notAny).size, 0)
+    // ⑦ test-only 的 cfg 与产物无关 ⇒ 不报
+    let testOnly = "use gtk::prelude::*;\n#[cfg(all(test, unix))]\nfn t() {}\n"
+    @Assert(linuxGateGapsInFileOf("x.rs", testOnly).size, 0)
+    // ⑧ 但 `all(not(test), unix)` 是**产物要编**的分支 ⇒ 要报
+    let nonTest = "use gtk::prelude::*;\n#[cfg(all(not(test), unix))]\nfn u() {}\n"
+    @Assert(linuxGateGapsInFileOf("x.rs", nonTest).size, 1)
 }
 
 @Test

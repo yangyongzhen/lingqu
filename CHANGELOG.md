@@ -30,6 +30,23 @@
   020 收窄了依赖、源码没跟上，就是这次"依赖被摘、引用还在"的连锁报错。
 - 门面文档同步到 **31 条**：`README.md`（现状行 / 能力表 / CLI 示例）、`docs/AI自进化飞轮.md`（架构图 / 规则表）。
 
+### 同日修正（试运行实测后收紧误报）
+
+在 cc-switch 上跑 `port`（**不加 `--apply`**，只读）拿到真实点名后，发现两类误报，已收紧：
+
+| 误报 | 为什么不该报 | 处置 |
+|---|---|---|
+| `#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]` | 整体取反里已经排除了 linux | `cfgExcludesLinuxOf` 认 `not(` 里含 linux 的写法 |
+| `#[cfg(all(test, unix))]` | 只对测试构建生效，与产物无关 | 新增 `cfgIsTestOnlyOf`（`not(test)` 不算 test-only） |
+
+顺带纠正一条自己写反的粗判：`all(not(test), unix)` 是"非测试的 unix 分支"——鸿蒙也是 unix，
+**仍是缺口**，不许因为出现 `not(` 就放过（这一条是被 `testLinuxGateGapsReportsMissingOhosExclusion`
+的第 ⑧ 条边界抓到的）。
+
+**收紧后的真实读数（cc-switch，试运行）**：点名 **20 → 18 处**，两类误报消失，并且模块级也点出来了：
+`lib.rs: \`mod agy_config;\` 没有 cfg 门控，而 agy_config.rs 引用了 xcb`、
+`lib.rs: \`mod tray_panel;\` 没有 cfg 门控，而 tray_panel.rs 引用了 gtk`。
+
 ### 验证
 
 - 新增 4 个用例：`testLinuxOnlyHintDetectsDesktopStack`、`testLinuxGateGapsReportsMissingOhosExclusion`
