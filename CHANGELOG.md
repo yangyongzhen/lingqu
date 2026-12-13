@@ -41,7 +41,25 @@
 - 新增用例：`testRenderUnprovenNoteThreeStates`（deploy 三态）、`testLaunchUnknownWhenWindowHasNoUrl`、
   `testAssetDiffOkRequiresDistSide`、`testAutoportBudgetComesFromEngineSetting`，并把
   `testAssetFingerprintGate` 扩成含「dist 为空」的分支。
-- **未验**：四条改动都还没有再用一轮真机全流程复跑（本轮读数来自改动前的现场）；真机侧只验到"补 url 后界面恢复"。
+
+### 真机复验（2026-12-13，判据链路生效）
+
+用改动后的 CLI（`cli/target/release/bin/main.exe`，2026-12-13 00:11 构建）在样本
+`E:/test/hula-autoport-0312` 上复验，真机 `5VFUN26310G06052`（USB）：
+
+| 现场 | 命令 | 读数 |
+|---|---|---|
+| 主窗口**撤掉** `url`（配置备份后改，验完逐字节还原） | `deploy` | `windowUrlGap="窗口 \"main\" 没有 url"`、**`renderUnproven=true`**、`verdict.ok=true`（不判失败）；`reason` 追加「渲染未证实…屏幕可能纯白」、`nextStep` 带「补 url 后 build 重编 .so」 |
+| 同上（落档） | — | `.lingqu/deploy/hula-autoport-0312.json` 同步写入 `renderUnproven` / `windowUrlGap` |
+| 同上 | `verify` | **`launch` 项 `unknown`**（旧口径这里直接 `pass`），note =「渲染未证实（窗口 "main" 没有 url）…」；`stats` = total 7 / pass 4 / fail 1 / unknown 2、可用率 80% |
+| 还原 `url` 后复跑 | `deploy` | `windowUrlGap=""`、**`renderUnproven=false`**、`reason` 回到原始文案（规则安静、幂等）；`tauri.conf.json` md5 与备份一致 |
+
+**未验（如实）**：这一轮**没有重编 `.so`**，而 `tauri.conf.json` 是编译期嵌进 `.so` 的（§4-293）
+⇒ 设备上跑的仍是带 `/login` 的旧产物，屏幕**渲染正常**。所以本轮坐实的是**判据链路**
+（配置读数 → 落档 → `verify` 结论），不是「屏幕纯白时结论不再纯绿」的屏幕级复现——后者要再跑一轮
+`build` → `hap` → `deploy`（约几分钟到十几分钟，需两次重编以还原现场）。`assetDiff.distCount`、
+指纹闸 `distCount` 与界面预算三处同样**只有单测**：`assetDiff`/闸要在下一次 `build` 时才产生读数，
+预算要在界面全流程里看 `maxIterations` 沿用。
 
 ---
 
