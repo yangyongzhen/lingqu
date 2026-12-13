@@ -42,24 +42,44 @@
   `testAssetDiffOkRequiresDistSide`、`testAutoportBudgetComesFromEngineSetting`，并把
   `testAssetFingerprintGate` 扩成含「dist 为空」的分支。
 
-### 真机复验（2026-12-13，判据链路生效）
+### 真机复验（2026-12-13）：屏幕级白页端到端复现 + 还原，判据不再放它过去
 
 用改动后的 CLI（`cli/target/release/bin/main.exe`，2026-12-13 00:11 构建）在样本
-`E:/test/hula-autoport-0312` 上复验，真机 `5VFUN26310G06052`（USB）：
+`E:/test/hula-autoport-0312` 上跑了两轮，真机 `5VFUN26310G06052`（USB）。配置先备份、验完逐字节还原
+（`tauri.conf.json` md5 `5770f22d0fe0cdc7629371bce5a54656` 前后一致）。
 
-| 现场 | 命令 | 读数 |
-|---|---|---|
-| 主窗口**撤掉** `url`（配置备份后改，验完逐字节还原） | `deploy` | `windowUrlGap="窗口 \"main\" 没有 url"`、**`renderUnproven=true`**、`verdict.ok=true`（不判失败）；`reason` 追加「渲染未证实…屏幕可能纯白」、`nextStep` 带「补 url 后 build 重编 .so」 |
-| 同上（落档） | — | `.lingqu/deploy/hula-autoport-0312.json` 同步写入 `renderUnproven` / `windowUrlGap` |
-| 同上 | `verify` | **`launch` 项 `unknown`**（旧口径这里直接 `pass`），note =「渲染未证实（窗口 "main" 没有 url）…」；`stats` = total 7 / pass 4 / fail 1 / unknown 2、可用率 80% |
-| 还原 `url` 后复跑 | `deploy` | `windowUrlGap=""`、**`renderUnproven=false`**、`reason` 回到原始文案（规则安静、幂等）；`tauri.conf.json` md5 与备份一致 |
+**第一轮：撤掉主窗口 `url` 并重编 `.so`（`tauri.conf.json` 编译期嵌入，§4-293）⇒ 真·白页**
 
-**未验（如实）**：这一轮**没有重编 `.so`**，而 `tauri.conf.json` 是编译期嵌进 `.so` 的（§4-293）
-⇒ 设备上跑的仍是带 `/login` 的旧产物，屏幕**渲染正常**。所以本轮坐实的是**判据链路**
-（配置读数 → 落档 → `verify` 结论），不是「屏幕纯白时结论不再纯绿」的屏幕级复现——后者要再跑一轮
-`build` → `hap` → `deploy`（约几分钟到十几分钟，需两次重编以还原现场）。`assetDiff.distCount`、
-指纹闸 `distCount` 与界面预算三处同样**只有单测**：`assetDiff`/闸要在下一次 `build` 时才产生读数，
-预算要在界面全流程里看 `maxIterations` 沿用。
+| 环节 | 读数 |
+|---|---|
+| `build` | `exitCode=0` / `errorCount=0` / **`assetDiff.ok=true` + `distCount=447` + `matched=447`**（新字段首次有真机读数）/ `gates.passed=true`；`.so` 09:40 重编 |
+| `hap` | `signed=true` / `gates.passed=true` / `.so` 已拷入 `entry/libs/arm64-v8a` |
+| `deploy` | `windowUrlGap="窗口 \"main\" 没有 url"`、**`renderUnproven=true`**、`pageLoaded=true`、`verdict.ok=true`（按设计不判失败）；落档同步写入 |
+| 真机屏幕 | **纯白**：内容区（去状态栏/导航条）**近白像素 100.0%**（同一设备还原后的对照值 **2.17%**） |
+| `verify` | **`launch` = `unknown`**（旧口径 `pass`），note =「渲染未证实（窗口 "main" 没有 url）…」 |
+
+⇒ 12-12 那次「八步全绿 + 可用率 83% + 屏幕纯白」不会再无声通过：`deploy` 结论挂「渲染未证实」、
+`verify` 的 `launch` 不再判 `pass`。
+
+**第二轮：补回 `url` 重编 + 重打 HAP + 重装 ⇒ 还原**
+
+| 环节 | 读数 |
+|---|---|
+| `build` / `hap` | 各 `exitCode=0`、`gates.passed=true` |
+| `deploy`（起启后立刻抓 hilog） | `renderUnproven=false`、但 `pageLoaded=false` ⇒ `ok=false`「页面没有加载完成」 |
+| 同上，界面渲染完复跑 | **`ok=true`、`renderUnproven=false`、`windowUrlGap=""`**；截图内容区近白 2.17%（与基线 2.15% 同档，界面正常） |
+
+**顺带两条过程事实**（下次接续要知道）：
+
+1. **`deploy` 的 `pageLoaded` 有时序敏感**：`aa start` 之后立刻抓 40 行 hilog 可能还没出现 `OnPageEnd`，
+   于是 `ok=false`；同一现场等页面渲染完复跑即 `ok=true`。判据本身没错，但"刚启就判"会误报一次。
+2. **`verify` 的 `frontend` 项仍是假绿**（本轮新发现，**未改**）：`src/verify/verify.cj:1868-1871` 的判据是
+   `assetOk && screenshotCount > 0 ⇒ pass`，证据文案直接写「真机截图可见界面」——而白页那张截图
+   100% 纯白，它照样 `pass`。与 `launch` 旧口径（「截图为空白页也算通过」）同族：**截图存在 ≠ 界面可见**，
+   至少应记 `unknown` 并把 `windowUrlGap` 纳入。
+
+**仍未验**：界面全流程复跑（预算是否沿用 `maxIterations`、`ui_report` 侧重读）；换机实测单文件 exe；
+鸿蒙侧 `targets/ohos` 的 build/HAP。
 
 ---
 
