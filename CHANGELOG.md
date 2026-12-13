@@ -5,7 +5,33 @@
 
 ---
 
-## [0.39.224] - 2026-12-12
+## [0.39.225] - 2026-12-13
+
+**`verify` 的 `frontend` 项不再拿"截图存在"当"界面可见"——白页的假绿堵上（与 0.39.224 的 `launch` 同族）。**
+
+> 现场（2026-12-13 屏幕级白页复验）：撤掉窗口 `url` 重编后，真机屏幕纯白（内容区近白像素 **100%**），
+> `deploy.renderUnproven=true`、`verify.launch=unknown` 都对了，但 `frontend` 项仍判 **`pass`**，
+> 证据还写「真机截图可见界面」。判据是 `assetOk && screenshotCount > 0`——**采到证据 ≠ 证据成立**（§4-63）。
+
+### Fixed
+
+- **`verify` 的 `frontend` 项**（`src/verify/verify.cj`）：`ChecklistInput.windowUrlGap` 非空 ⇒ 记 `unknown`，
+  note 点明「前端资源进包了，但**渲染未证实**（窗口 "main" 没有 url）：截图采到了不等于界面可见」并给出
+  补 url 后 `build` 重编的处置。窗口有 `url`（或旧落档没有这个键）⇒ 口径不变，历史样本结论不推翻。
+- **证据文案不再撒谎**：`真机截图可见界面` → `真机截图 N 张（截图存在 ≠ 界面可见）`。
+  截图只能证明"采到了证据"，不能证明"界面出来了"——白页的截图照样采得到。
+
+### 验证
+
+- 新增用例 `testFrontendUnknownWhenWindowHasNoUrl`：先跑成红（`fe.verdict: "pass"` ≠ `"unknown"`）再改到绿；
+  同时钉住"证据里不许出现「可见界面」"与「窗口有 url 时仍 pass」两条边界。
+- 门禁六项全绿：`cjpm build` 0 warning · `cjpm test` **TOTAL=821 / FAILED=0 / ERROR=0**（820 → 821）·
+  `cj-tauri check` `com.lingqu.migrator@0.39.225` · 页面脚本语法 · `targets/desktop` 0 warning ·
+  `cli` 0 warning + 运行时 DLL 闭包自检。
+- 版本变更后派生骨架已重跑 `cj-tauri sync desktop` + `sync ohos`（否则门禁 ③ 报骨架漂移）。
+- **未验**：这条判据只在单测层验过，**没有再回真机跑一轮白页**（上一轮的白页现场已还原；重跑要再撤 `url`
+  并重编两次）。判据读的是 `windowUrlGap`，来源与 0.39.224 已真机验过的 `deploy` 落档同一个键。
+
 
 **四条「判据口径」缺口一起修：八步全绿却白屏、`assetDiff` 假绿、预算写死。**
 

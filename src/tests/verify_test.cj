@@ -1438,3 +1438,33 @@ public func testLaunchUnknownWhenWindowHasNoUrl(): Unit {
     @Assert(launchRenderUnprovenNoteOf(""), "")
     @Assert(launchRenderUnprovenNoteOf("窗口 \"main\" 没有 url").contains("/login"), true)
 }
+
+/**
+ * 0.39.225：**截图存在 ≠ 界面可见**。
+ *
+ * 现场（2026-12-13 屏幕级白页复验）：撤掉窗口 `url` 重编后真机屏幕纯白（内容区近白像素 100%），
+ * `deploy.renderUnproven=true`、`verify.launch=unknown` 都对了，但 `frontend` 项仍判 `pass`——
+ * 判据是 `assetOk && screenshotCount > 0`，证据文案还直接写「真机截图可见界面」。
+ * 这与 `launch` 的旧口径（「截图为空白页也算通过」）是同一族假绿（§4-63）：
+ * **采到了证据 ≠ 证据证明了你说的那件事**。
+ *
+ * 处置口径：`windowUrlGap` 非空 ⇒ 渲染未证实 ⇒ 该条记 `unknown`；截图只能记作
+ * 「截图 N 张（不证明界面可见）」，不许再声称可见。
+ */
+@Test
+public func testFrontendUnknownWhenWindowHasNoUrl(): Unit {
+    let blank = greenInput()
+    blank.windowUrlGap = "窗口 \"main\" 没有 url"
+    let fe = itemOf(buildChecklist(blank), "frontend")
+    @Assert(fe.verdict, "unknown")
+    @Assert(fe.note.contains("窗口 \"main\" 没有 url"), true)
+    var claimsVisible = false
+    for (e in fe.evidence) {
+        if (e.contains("可见界面")) {
+            claimsVisible = true
+        }
+    }
+    @Assert(claimsVisible, false)
+    // 窗口有 url（或旧落档没有这个键）⇒ 仍是 pass，不推翻历史样本
+    @Assert(itemOf(buildChecklist(greenInput()), "frontend").verdict, "pass")
+}

@@ -1866,11 +1866,21 @@ public func buildChecklist(inp: ChecklistInput): ArrayList<CheckItem> {
             fe.evidence.add("AssetKey 双向比对一致")
         }
         if (inp.screenshotCount > 0) {
-            fe.evidence.add("真机截图可见界面")
+            // 0.39.225：截图只能证明"采到了证据"，不能证明"界面可见"——白页的截图照样采得到。
+            fe.evidence.add("真机截图 ${inp.screenshotCount} 张（截图存在 ≠ 界面可见）")
         }
-        fe.verdict = if (inp.assetOk && inp.screenshotCount > 0) { "pass" } else { "unknown" }
-        if (fe.verdict == "unknown") {
-            fe.note = "缺截图或指纹证据"
+        // 0.39.225：**截图存在 ≠ 界面可见**（§4-63）。窗口缺 `url` ⇒ 渲染未证实：
+        // 2026-12-13 屏幕级复验里真机内容区近白 100%，本项仍凭 `screenshotCount > 0` 判 `pass`
+        // 并写「真机截图可见界面」——与 `launch` 旧口径（「截图为空白页也算通过」）同一族假绿。
+        if (inp.windowUrlGap.size > 0) {
+            fe.verdict = "unknown"
+            fe.note = "前端资源进包了，但**渲染未证实**（${inp.windowUrlGap}）：截图采到了不等于界面可见——" +
+                "照同一框架的成功移植仓补 url（首窗要登录态用 \"/login\" 这类根路由）后 build 重编 .so，再复验"
+        } else {
+            fe.verdict = if (inp.assetOk && inp.screenshotCount > 0) { "pass" } else { "unknown" }
+            if (fe.verdict == "unknown") {
+                fe.note = "缺截图或指纹证据"
+            }
         }
         items.add(fe)
     }
