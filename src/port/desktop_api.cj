@@ -326,23 +326,74 @@ func gapsNoteOf(head: String, gaps: ArrayList<String>, fix: String): String {
 }
 
 /**
- * R2-PORT-032 的产出：桌面 API 的调用点没排除鸿蒙（只报不写）。
+ * 鸿蒙 tauri fork 里**整个模块/方法都不存在**的那一类（2026-12-13 cc-switch 实测）。
  *
- * `needsHuman=false`：这一条 agent 自己能改（加 `#[cfg(not(target_env = "ohos"))]` 或换降级实现）。
+ * 与"插件已移出依赖段、只需成对门控"不同：这些不是 `#[cfg(desktop)]` 能拆开的，
+ * 而是 fork 压根没实现（托盘/菜单在鸿蒙没有对应能力）⇒ 必须**整块门控 + 同签名 no-op + 登记平台限制**。
  */
+public func desktopApiMissingWholeModuleTokens(): Array<String> {
+    return [
+        "tauri::tray", "tauri::menu", "tray_by_id(",
+        ".unminimize(", ".maximizable(", ".set_decorations(", ".set_fullscreen("
+    ]
+}
+
+/** 这个特征是不是"整个模块/方法在 fork 里都没有" */
+public func desktopApiMissingWholeModuleOf(token: String): Bool {
+    for (t in desktopApiMissingWholeModuleTokens()) {
+        if (t == token) {
+            return true
+        }
+    }
+    return false
+}
+
+/**
+ * 纯函数：**按特征给处置**（这是这轮最值钱的沉淀——两类必须分开，否则 agent 会一直"补 cfg"补不动）。
+ *
+ * 现场：cc-switch 剩的 10 个错误全是 `tauri::tray` / `tauri::menu` / `tray_by_id` / `unminimize` /
+ * `maximizable` —— agent 反复加 `#[cfg(not(target_env = "ohos"))]` 却仍在原地，因为**模块不存在**，
+ * 光门控 use 不解决"整个托盘子系统在鸿蒙没有"。
+ */
+public func desktopApiFixHintOf(token: String): String {
+    if (desktopApiMissingWholeModuleOf(token)) {
+        return "鸿蒙 tauri fork 里 **`${token}` 整个模块/方法都不存在**（不是 `#[cfg(desktop)]` 能拆的）⇒ " +
+            "把 `mod` / `impl` / 整段函数与调用点**一起**门控 `#[cfg(not(target_env = \"ohos\"))]`，" +
+            "鸿蒙分支留**同签名 no-op**（返回 `None` / 空实现），并把该能力登记为**平台限制**" +
+            "（托盘在鸿蒙没有对应物，属限制、不算 bug，A3 不计人工介入）"
+    }
+    return "`${token}` 属**依赖段已移出**的桌面插件：`use` 与调用点**成对**加 " +
+        "`#[cfg(not(target_env = \"ohos\"))]`，鸿蒙侧留同签名降级实现（返回 `Err` 或固定沙箱路径），" +
+        "保证命令仍注册、不出现 command not found"
+}
+
 public func desktopApiGateOutcome(srcDir: String): RuleOutcome {
     let o = RuleOutcome("R2-PORT-032", false, "", "", "")
     o.tier = T_GUIDE
     let gaps = rustGateGapsUnder(srcDir, false)
-    let note = gapsNoteOf("鸿蒙没有这些桌面 API，但调用点没门控：",
-        gaps,
-        "把该条目（`fn` / `impl` / `use`）与调用点一起加 `#[cfg(not(target_env = \"ohos\"))]`，" +
-            "鸿蒙侧留同签名降级实现（返回 Err 或固定沙箱路径），保证命令仍注册、" +
-            "不出现 command not found（2026-12-13 cc-switch：这一类 22 条，占当时 25 个错误的 88%）")
-    if (note.size == 0) {
+    if (gaps.size == 0) {
         o.note = "桌面 API 的调用点都门控过（或工程没用这些 API）——不适用"
         return o
     }
+    // 按特征分类给处置：**整模块缺失**（托盘/菜单）与**依赖已移出**（dialog 等）修法完全不同，
+    // 混成一句"加 cfg 门控"会害 agent 在托盘上原地打转（2026-12-13 cc-switch 实测）。
+    var hints = ""
+    for (tk in desktopApiTokens()) {
+        var n: Int64 = 0
+        for (g in gaps) {
+            if (g.contains(tk)) {
+                n += 1
+            }
+        }
+        if (n > 0) {
+            hints += "（本类 ${n} 处）${desktopApiFixHintOf(tk)}；"
+        }
+    }
+    let note = gapsNoteOf("鸿蒙没有这些桌面 API，但调用点没门控：",
+        gaps,
+        "按下表**分类处置**，别一律只补 cfg：" + hints +
+            "（2026-12-13 cc-switch：这一类 22 条，占当时 25 个错误的 88%；其中托盘/菜单那 10 条" +
+            "只补 cfg 完全不动，必须整块门控 + no-op + 登记平台限制）")
     o.note = note
     return o
 }

@@ -43,6 +43,41 @@
   必须 `run_on_main_thread` 投递；要返回值就不能 fire-and-forget（ArkTS 写 `.tmp` 再 rename，
   Rust 轮询，避免读到半截 JSON）。
 
+## 整个模块在 fork 里没有（托盘 / 菜单这一族）
+
+**判定**：报错是 `E0432 unresolved import 'tauri::tray'` / `'tauri::menu'`，
+或 `E0599 no method named 'tray_by_id' / 'unminimize' / 'maximizable' / 'set_decorations'`。
+这不是"依赖段里多写了一个 crate"，而是**鸿蒙的 tauri fork 里整个模块都没实现**。
+
+**关键区别**（2026-12-13 cc-switch 实测，agent 在这一族上反复"补 cfg"原地打转十余轮）：
+
+| 形状 | 处置 |
+|---|---|
+| 依赖段已移出、**模块还在**（如 `tauri_plugin_dialog`） | `use` 与调用点**成对**加 `#[cfg(not(target_env = "ohos"))]`，鸿蒙侧留同签名**降级实现**（返回 `Err` 或固定沙箱路径），保证命令仍注册 |
+| **整个模块/方法在 fork 里没有**（`tauri::tray`、`tauri::menu`、`tray_by_id`、`unminimize`、`maximizable`、`set_decorations`） | 只门控 `use` **不解决问题**：必须把 `mod` / `impl` / 整段函数与调用点**一起**门控，鸿蒙分支留**同签名 no-op**，并把该能力登记为**平台限制** |
+
+**no-op 写法**（托盘在鸿蒙没有对应能力，别造假的实现）：
+
+```rust
+// src/lib.rs —— 模块级门控（托盘子系统整体不进鸿蒙构建）
+#[cfg(not(target_env = "ohos"))]
+mod tray;
+#[cfg(not(target_env = "ohos"))]
+mod tray_panel;
+
+// 需要在鸿蒙上仍存在的入口：同签名 no-op，调用方不用改
+#[cfg(target_env = "ohos")]
+pub fn setup_tray(_app: &tauri::AppHandle) -> Option<tauri::tray::TrayIcon> { None }
+
+// 调用点：查托盘状态这类"有就更新、没有就算了"的语义，鸿蒙分支直接跳过
+#[cfg(not(target_env = "ohos"))]
+if let Some(tray) = app.tray_by_id("main") { tray.set_tooltip(Some(text))?; }
+```
+
+**登记口径**：托盘/菜单/窗口装饰在鸿蒙属**平台限制（limit）**，不算 bug、**不计 A3 人工介入**；
+但"静默砍掉却写已适配"仍算移植失败（见下一节）。窗口类的 `maximizable` / `set_decorations`
+有的版本只是 `#[cfg(desktop)]` 门控（可拆链），先按 `R2-PORT-032` 的提示分清是"模块缺失"还是"cfg 门控"。
+
 ## 降级（limit）的登记口径
 
 - 三层都走不通**才能**降级，且回答得出"为什么走不通"；

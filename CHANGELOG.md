@@ -5,7 +5,35 @@
 
 ---
 
-## [0.39.228] - 2026-12-13
+## [0.39.229] - 2026-12-13
+
+**「鸿蒙整模块缺失（托盘/菜单）」这一族沉淀到三层：规则给分类处置、技能给 no-op 写法、任务书保它每轮必读。**
+
+> 现场（2026-12-13 cc-switch）：错误数从 25 降到 10 之后**卡住不动**——剩下的 10 条全是
+> `E0432 unresolved import 'tauri::tray'|'tauri::menu'`（3 条）与
+> `E0599 no method 'tray_by_id'|'unminimize'|'maximizable'`（7 条）。agent 反复"补 `#[cfg(not(target_env = "ohos"))]`"
+> **十余轮原地打转**，因为这些不是"依赖段多写了一个 crate"，而是**鸿蒙的 tauri fork 里整个模块都没实现**：
+> 光门控 `use` 不解决"整个托盘子系统在鸿蒙没有对应能力"。
+
+### Changed
+
+- **规则层 `R2-PORT-032` 分类处置**（`src/port/desktop_api.cj`，只报不写）：note 不再一律说"加 cfg 门控"，
+  而是按命中的特征分别给处置——
+  - **整模块/方法缺失**（`desktopApiMissingWholeModuleTokens()`：`tauri::tray` / `tauri::menu` /
+    `tray_by_id(` / `.unminimize(` / `.maximizable(` / `.set_decorations(` / `.set_fullscreen(`）⇒
+    **整块门控 + 鸿蒙同签名 no-op + 登记平台限制**（不算 bug、不计 A3）；
+  - **依赖段已移出但模块还在**（如 `tauri_plugin_dialog`）⇒ `use` 与调用点**成对**门控 + 同签名降级实现。
+  纯函数 `desktopApiFixHintOf(token)` / `desktopApiMissingWholeModuleOf(token)`，各带用例。
+
+### Added
+
+- **技能层**：`skills/t2h-ohos-port/references/plugin-adaptation.md` 新增一节
+  「整个模块在 fork 里没有（托盘 / 菜单这一族）」——判定用的报错形状、两类形状的处置对照表、
+  **no-op 写法示例**（模块级门控 / 同签名 no-op / 调用点跳过）、登记口径（limit 不计 A3，
+  但"静默砍功能写已适配"仍算移植失败）。
+- **任务书层**：`## 插件不满足：三层适配优先于降级` 里补 `①b 先分清两种形状，别一律补 cfg`
+  ——给出两类的报错特征与各自处置，并指向 `R2-PORT-032` 的 note（agent 每轮必读，不靠它自己想起来查技能）。
+
 
 **让 agent 自己收得了尾：任务书补三节行为纪律 + 两条"桌面 API 门控"规则。**
 

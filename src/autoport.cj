@@ -715,6 +715,16 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "`#[cfg(desktop)]` 门控（`center`/`maximizable`/`decorations`…），照 `#[cfg(not(target_env = \"ohos\"))]` "
     d += "拆链即可，**别把\"方法不存在\"当成\"平台没有\"**；能力实在缺就在 fork（github.com/yangyongzhen/tauri / "
     d += "openharmony-ability）建 `fix/<工程>-<问题>` 分支补，patch rev 钉住。\n"
+    // 0.39.229（2026-12-13 cc-switch）：agent 在托盘这一族上反复"补 cfg"原地打转十余轮——
+    // 因为 E0432 tauri::tray / E0599 tray_by_id 不是"依赖段多写一个 crate"，而是 fork 里整个模块没有。
+    d += "  ①b **先分清两种形状，别一律补 cfg**：\n"
+    d += "     · `E0432 unresolved import tauri::tray|tauri::menu`、`E0599 no method tray_by_id|unminimize|"
+    d += "maximizable|set_decorations` ⇒ **鸿蒙 fork 里整个模块/方法不存在**：只门控 `use` 不动，必须把 "
+    d += "`mod` / `impl` / 整段函数与调用点**一起**门控 `#[cfg(not(target_env = \"ohos\"))]`，鸿蒙分支留"
+    d += "**同签名 no-op**（返回 `None` / 空实现），并把该能力登记为**平台限制**（不算 bug、不计 A3）；\n"
+    d += "     · `tauri_plugin_dialog` 这类**依赖段已移出、模块还在** ⇒ `use` 与调用点**成对**门控 + "
+    d += "同签名降级实现（返回 `Err` 或固定沙箱路径），保证命令仍注册；\n"
+    d += "     `R2-PORT-032` 的 note 会按特征把两类处置分别列出来，照它做别自己猜。\n"
     d += "  ② **平台条件编译补丁**：依赖层的差异用 `cfg(target_env = \"ohos\")` 依赖段、`[patch.crates-io]`、"
     d += "特性替换解决（同 R2-PORT-005/006/016 的口径——换等价实现，**顺手关掉的默认特性要补回来**）。\n"
     d += "  ③ **API → ArkWeb/鸿蒙系统能力映射**：原生能力（选文件/分享/开应用）用 `ohos_bridge.rs` + ArkTS "

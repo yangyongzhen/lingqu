@@ -68,6 +68,24 @@ public func testHalfGateDetectsDefinitionWithoutCallSites(): Unit {
  * hula 样本恰好 ASCII 为主 ⇒ 侥幸没暴露）。
  */
 @Test
+public func testDesktopApiFixHintSplitsTwoFamilies(): Unit {
+    // ① 整模块缺失（托盘/菜单）：必须"整块门控 + no-op + 登记平台限制"
+    for (tk in ["tauri::tray", "tauri::menu", "tray_by_id(", ".unminimize(", ".maximizable("]) {
+        @Assert(desktopApiMissingWholeModuleOf(tk), true)
+        let h = desktopApiFixHintOf(tk)
+        @Assert(h.contains("整个模块/方法都不存在"), true)
+        @Assert(h.contains("no-op"), true)
+        @Assert(h.contains("平台限制"), true)
+    }
+    // ② 依赖已移出的插件（dialog）：成对门控 + 同签名降级实现
+    @Assert(desktopApiMissingWholeModuleOf("tauri_plugin_dialog"), false)
+    let d = desktopApiFixHintOf("tauri_plugin_dialog")
+    @Assert(d.contains("成对"), true)
+    @Assert(d.contains("降级"), true)
+    @Assert(d.contains("command not found"), true)
+}
+
+@Test
 public func testChineseCommentsDoNotBreakDecoding(): Unit {
     // ① 中文注释 + 桌面 API 调用 ⇒ 报缺口，且绝不抛异常
     let zh = "// 这里的中文注释很长：配置库目录、home 目录、路径解析都在这个文件里\n" +
