@@ -62,7 +62,7 @@
 | **为什么是仓颉** | 外壳（`cj-tauri`）、迁移引擎、AI 引擎（`cjh`）同栈；一个业务包 `src/` 编出桌面与鸿蒙两端产物，没有 Node/Python 运行时依赖 |
 | **特色** | **AI 自动进化飞轮**：经验与未命中错误由 agent 自己落盘，攒够次数后由人裁决进指纹 / 规则 / 技能库，下一轮自动吃上（见 [专章](#-ai-自动进化飞轮本项目的特色)，设计细节见 [`docs/AI自进化飞轮.md`](docs/AI自进化飞轮.md)） |
 | **特色** | **HAP 包自签名机制（纯仓颉实现，全程摆脱 DevEco Studio）**：本地签名链（纯仓颉 AES-128-GCM 解密口令 + 调用 hap-sign-tool）与 AGC 云生成双路线，`sign --auto` 一条命令 → `signed=true` + 真机装机启动——**迁移的最后一公里不依赖任何重型 IDE，一键到真机跑起来** |
-| **现状** | **v0.39.227**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **829 例单测** · **31 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
+| **现状** | **v0.39.227**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **829 例单测** · **33 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
 
 ---
 
@@ -369,7 +369,7 @@ rust-music 迁移中，右侧 AI 助手面板正在落笔经验（`hashline_edit
 | 能力 | 状态 | 证据 |
 |---|---|---|
 | **8 步迁移流水线**：扫描 → 依赖矩阵 → 规则改造 → 交叉编译 → HAP 装配 → 签名 → 真机部署 → 真机验证（+ 报告 / 断点续迁 / 批量矩阵） | ✅ 全部落地 | `t2h:scan/deps/port/build/hap/sign/deploy/verify/report/resume/batch` |
-| **规则改造**（确定性，幂等可回滚） | ✅ 31 条规则 | `R2-PORT-001…031`（含 0.39.53 的 015：自动注掉 hvigorfile 的 tauri 钩子，修 `00308018`；0.39.99 的 016：`reqwest` 关 `default-tls` 改 rustls，修 `Could not find directory of OpenSSL`；0.39.114 的 017：桥两侧检测——Rust `call_arkts("x")` 与 ArkTS `case "x"` **只报不写**，命名要判断，不替人改；0.39.187 的 020：桌面专属段 `not(any(android,ios))` 收窄掉 OHOS——`screenshots→libwayshot→nix 0.26` 在 OHOS 上必炸；0.39.190 的 021：注掉 `EntryAbility` 里 `super` 之前的 `getUIContext()`——它在 webview 模式抛异常、async 里被吞 ⇒ `super` 执行不到 ⇒ `loadContent` 不调用 ⇒ **整窗黑屏且不崩、无日志**；0.39.211 的 028：`reqwest` 的 TLS 后端换 rustls——`reqwest_dav` 的 `default = ["reqwest/default"]` ⇒ `native-tls ⇒ openssl-sys`，交叉编译必报 `Could not find directory of OpenSSL`（换后端、不摘 WebDAV）；0.39.191 的 022/023/024 是**鸿蒙启动期三连环**：`tauri_plugin_http` init 返回 EPERM ⇒ 只在桌面注册、日志 `TargetKind::LogDir` 在鸿蒙不可写 ⇒ 改沙箱 `Folder`、配置走 `resource_dir()` 返回 `resource not find` ⇒ 并入内嵌 yaml 分支——三条都按"只改认得出的形状"落地，认不出就跳过并说明；0.39.221 的 029：`app.windows` 为空就补一条窗口——鸿蒙靠配置窗口驱动页面加载，空数组 = 真机**纯黑**且 `load_url` 一次都不被调用；0.39.222 的 030：窗口在、但缺 `url` ⇒ 真机**白页**（`OnPageEnd=1`、截图纯白）——**只报不写**，url 属应用专属，照成功移植仓决定；0.39.227 的 031：应用**源码**里的 Linux 专属门控（`cfg(target_os = "linux")` / `cfg(unix)` / 无门控的 `mod`）没排鸿蒙——鸿蒙的 `target_os` 也是 `linux`，于是拉进 gtk / webkit2gtk / `tauri::tray` 一族，cc-switch 实测 77 个错误里 23 个 `gtk`；**只报不写**，点名到 `文件:行`） |
+| **规则改造**（确定性，幂等可回滚） | ✅ 33 条规则 | `R2-PORT-001…033`（含 0.39.53 的 015：自动注掉 hvigorfile 的 tauri 钩子，修 `00308018`；0.39.99 的 016：`reqwest` 关 `default-tls` 改 rustls，修 `Could not find directory of OpenSSL`；0.39.114 的 017：桥两侧检测——Rust `call_arkts("x")` 与 ArkTS `case "x"` **只报不写**，命名要判断，不替人改；0.39.187 的 020：桌面专属段 `not(any(android,ios))` 收窄掉 OHOS——`screenshots→libwayshot→nix 0.26` 在 OHOS 上必炸；0.39.190 的 021：注掉 `EntryAbility` 里 `super` 之前的 `getUIContext()`——它在 webview 模式抛异常、async 里被吞 ⇒ `super` 执行不到 ⇒ `loadContent` 不调用 ⇒ **整窗黑屏且不崩、无日志**；0.39.211 的 028：`reqwest` 的 TLS 后端换 rustls——`reqwest_dav` 的 `default = ["reqwest/default"]` ⇒ `native-tls ⇒ openssl-sys`，交叉编译必报 `Could not find directory of OpenSSL`（换后端、不摘 WebDAV）；0.39.191 的 022/023/024 是**鸿蒙启动期三连环**：`tauri_plugin_http` init 返回 EPERM ⇒ 只在桌面注册、日志 `TargetKind::LogDir` 在鸿蒙不可写 ⇒ 改沙箱 `Folder`、配置走 `resource_dir()` 返回 `resource not find` ⇒ 并入内嵌 yaml 分支——三条都按"只改认得出的形状"落地，认不出就跳过并说明；0.39.221 的 029：`app.windows` 为空就补一条窗口——鸿蒙靠配置窗口驱动页面加载，空数组 = 真机**纯黑**且 `load_url` 一次都不被调用；0.39.222 的 030：窗口在、但缺 `url` ⇒ 真机**白页**（`OnPageEnd=1`、截图纯白）——**只报不写**，url 属应用专属，照成功移植仓决定；0.39.227 的 031：应用**源码**里的 Linux 专属门控（`cfg(target_os = "linux")` / `cfg(unix)` / 无门控的 `mod`）没排鸿蒙——鸿蒙的 `target_os` 也是 `linux`，于是拉进 gtk / webkit2gtk / `tauri::tray` 一族，cc-switch 实测 77 个错误里 23 个 `gtk`；**只报不写**，点名到 `文件:行`；0.39.228 的 032/033：桌面 API（`tauri_plugin_dialog` / `tauri::tray` / `tray_by_id` / `.dialog()` / `maximizable`…）的**调用点**没门控、以及"定义被门控调用点还在"（cc-switch 实测 25 个错误里 22 个属这两族）） |
 | **错误指纹库**（命中不调模型） | ✅ 30 条 | `FP-001…FP-032`（**008/009 是空位，从未存在**，不补编以保留编号可追溯性；027/028/029 是鸿蒙启动三连环：`http` 插件 EPERM、`log` 的 `LogDir` 不可写、配置走 `resource_dir`；030/031 是"桌面分支被收窄后引用点没跟着门控"：`keyring` 不在鸿蒙图里仍被裸调、`#[command]` 全平台分支都被 cfg 掉而 `use`/注册点还在；032 = 签名材料口令解不开 `11014003`），`t2h:diagnose` 命中即给修法 |
 | **HAP 装配 + 闸门** | ✅ 真机 15 MB 级产物 | 点名校验 `lib<module>.so`、前端指纹闸（`.so` 内嵌 AssetKey ↔ `dist/`） |
 | **HAP 包自签名（路线 A：AGC 云生成 + 本地签名链）** | ✅ 真机打通，**全程摆脱 DevEco Studio** | **纯仓颉 AES-128-GCM 解密签名口令 + hap-sign-tool 本地签名链**（`compiler/sign_*.cj`），`sign --auto` 一条命令 → `signed=true` + `install bundle successfully`——签名两态自动判定（debug/release）+ 上架前强提醒 |
@@ -410,7 +410,7 @@ export DEEPSEEK_API_KEY=sk-xxx      # 或 OPENAI_API_KEY / DASHSCOPE_API_KEY / C
 ```bash
 lingqu-cli scan   --path <工程>            # 五类清单 + 评分 + 覆盖率（C1/C2/C3）
 lingqu-cli deps   --path <工程>            # Cargo 依赖 → OHOS 兼容矩阵 + 替代建议
-lingqu-cli port   --path <工程>            # 31 条规则改造（幂等 / 可回滚 / 决策可审计）
+lingqu-cli port   --path <工程>            # 33 条规则改造（幂等 / 可回滚 / 决策可审计）
 lingqu-cli build  --path <工程>            # 交叉编译 + .so 前端指纹闸
 lingqu-cli hap    --path <工程>            # HAP 装配（点名校验 lib<module>.so）
 lingqu-cli sign   --auto --path <工程>     # AGC 自动签名（唯一人工介入：浏览器授权一次）

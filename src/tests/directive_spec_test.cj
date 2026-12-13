@@ -53,7 +53,10 @@ public func testClausesAreWellFormed(): Unit {
     // 0.39.130：18 → 19（「插件不满足：三层适配优先于降级」，外部反馈采纳）；
     // 19 → 20（「鸿蒙知识库（MCP 工具）」，cjh 1.6.13 接入华为开发者知识库后补"何时该查"纪律）
     // 20 → 21（0.39.143 之后的条款）；21 → 22（「已入库经验（跨工程，先看这里）」，0.39.150）
-    @Expect(clauses.size, 22)
+    // 22 → 25（0.39.228 三条行为纪律：「回退纪律」/「cfg 门控要连调用点」/「编译节奏」，
+    //        现场来自 2026-12-13 cc-switch：21 文件整批撤 ⇒ 25 错反弹 77 错、三条只门控定义、
+    //        632 次 bash 只编 4 次）
+    @Expect(clauses.size, 25)
     let seen = ArrayList<String>()
     for (c in clauses) {
         @Assert(c.section.size > 0)

@@ -5,7 +5,44 @@
 
 ---
 
-## [0.39.227] - 2026-12-13
+## [0.39.228] - 2026-12-13
+
+**让 agent 自己收得了尾：任务书补三节行为纪律 + 两条"桌面 API 门控"规则。**
+
+> 起点是用户的问题：「为何它不能主动完成？」用 cc-switch 一整天的 trace 量化后，答案分成三层：
+> ① **产品缺陷**（预算被打回 40、GUI 被当 CLI、无单实例）——0.39.224/0.226 已修，但当时跑的是旧包；
+> ② **任务书缺纪律**：632 次 bash 只编了 4 次（≈158:1）、21 个文件整批撤（25 错反弹到 77 错）、
+> 只门控定义不门控调用点（三处 `cannot find function`）；
+> ③ **可确定性判定的活还在烧 agent 轮次**：25 个错误里 22 个是"桌面 API 调用点没门控"这一族。
+
+### Added
+
+- **任务书三节**（`src/autoport.cj`，并以 `directiveClauses()` 同源登记、`docs/任务书规范.md` §3 同步）：
+  - `## 回退纪律`：只退刚改的那一步，用可数判据（门控文件数 / `errorCount`）复核；**整批撤是禁止动作**；
+  - `## cfg 门控要连调用点`：定义与调用点成对；桌面插件移出依赖段后 `use` / `.dialog()` / `tray_by_id()` /
+    `maximizable()` / `unminimize()` 都要成对门控，鸿蒙侧留同签名降级实现；
+  - `## 编译节奏`：一次只改一类错误、改完就编、只认落档；连续 8 次调用没有新落档就强制编译。
+- **`R2-PORT-032`**（`src/port/desktop_api.cj`，只报不写）：桌面 API 的**调用点**没排除鸿蒙 ⇒ 点名 `文件:行`；
+  按"最近的 cfg 属性是否 `not(target_env = "ohos")`"判定，注释里的示例不算。
+- **`R2-PORT-033`**（同上，只报不写）：**门控只做了一半**——定义被 `not(ohos)` 掉、同文件里还有未门控的引用
+  ⇒ 点名（cc-switch 三条：`get_home_dir` / `CONFIG_LIBRARY_DIR` / `paths_from_dirs`）。
+- 门面文档同步到 **33 条**：`README.md`、`docs/AI自进化飞轮.md`。
+
+### 验证
+
+- 新增 7 个用例：`testLinuxOnlyHintDetectsDesktopStack` 之外，本版加了
+  `testDesktopApiHitOf`、`testDesktopApiGateGapsRespectOhosCfg`（含"已门控不报""注释不算""`all(...)` 也认"三条边界）、
+  `testHalfGateDetectsDefinitionWithoutCallSites`（含 `fn` 与 `const` 两种定义、以及"根本没门控不归它管"）、
+  `testDesktopApiTokensAreStable`；任务书三节由 `directive_spec_test` 的清单同源断言兜住（22 → **25 条**）。
+- 门禁六项全绿：`cjpm build` 0 warning · `cjpm test` **TOTAL=833 / FAILED=0 / ERROR=0**（829 → 833）·
+  `cj-tauri check` `com.lingqu.migrator@0.39.228` · 页面脚本语法 · `targets/desktop` 0 warning ·
+  `cli` 0 warning + 运行时 DLL 闭包自检。版本变更后已重跑 `sync desktop` + `sync ohos`。
+- **一轮里踩了三个自己的坑（都已修）**：`for p in prefixes {` 缺括号；`nearestCfgAboveOf` 先"遇到 `fn` 就停"
+  （函数上方的 cfg 找不到）、后"一直往上找"（把**上一条目**的 cfg 当成本条目的，`CONFIG_LIBRARY_DIR` 漏报）；
+  引用判定只认 `name(`/`name::`，漏掉裸标识符整行引用。⇒ 规则的判据同样必须被用例钉住。
+- **未验**：032/033 还没在 cc-switch 上跑 `port` 取真实点名（`port --apply` 会动用户工程），
+  也没统计这两条在真机上能消掉多少错误。
+
 
 **新增 `R2-PORT-031`（只报不写）：应用源码里的 Linux 专属门控没排鸿蒙 ⇒ 点名到 `文件:行`。**
 

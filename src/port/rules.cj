@@ -75,6 +75,8 @@ public func portRules(): ArrayList<PortRule> {
     out.add(PortRule("R2-PORT-029", "`app.windows` 为空 ⇒ 补一条窗口（鸿蒙靠配置窗口驱动页面加载；空数组 = 真机黑屏，且 load_url 一次都不会被调用）", false))
     out.add(PortRule("R2-PORT-030", "窗口在但没有 url ⇒ 白页风险（只报不写：url 属应用专属，照成功移植仓决定，不擅自塞）", true))
     out.add(PortRule("R2-PORT-031", "应用源码里的 Linux 专属门控（cfg(target_os=\"linux\") / cfg(unix) / 无门控的 mod）没有排除鸿蒙（not(target_env=\"ohos\")）⇒ 鸿蒙上拉 gtk / webkit2gtk / tauri::tray 一族（只报不写）", true))
+    out.add(PortRule("R2-PORT-032", "桌面 API 的调用点没排除鸿蒙（tauri_plugin_dialog / tauri::tray / tray_by_id / .dialog() / maximizable / unminimize…）⇒ 鸿蒙上 E0432/E0599 连锁（只报不写）", true))
+    out.add(PortRule("R2-PORT-033", "cfg 门控只做了一半：定义被 not(ohos) 掉、调用点还在 ⇒ E0425/E0433 cannot find function（只报不写）", true))
     return out
 }
 

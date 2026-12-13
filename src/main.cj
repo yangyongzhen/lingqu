@@ -511,7 +511,7 @@ public func autoportEnvMissingDetailOf(items: Array<EnvCheck>, scope: String): S
  * （`src/tests/version_test.cj`：漂了门禁就红，不靠"记得改"）。
  * 发版时 `cjpm.toml` / `cj-tauri.toml` / CHANGELOG / 这里共四处一起改（§6 从三处扩到四处）。
  */
-public let LINGQU_APP_VERSION: String = "0.39.227"
+public let LINGQU_APP_VERSION: String = "0.39.228"
 
 public class EnvCommand <: CommandHandler {
     public init() {}
@@ -1798,6 +1798,10 @@ public class PortCommand <: CommandHandler {
         // R2-PORT-031（0.39.227）：应用**源码**里的 Linux 专属门控没排除鸿蒙。020 只管 Cargo 依赖段，
         // 源码跟不上就变成"依赖被摘、引用还在"的连锁报错（cc-switch 实测 77 个错误里 23 个 gtk）。
         result.outcomes.add(linuxGateGapOutcome(ohosRustSrcDir))
+        // R2-PORT-032/033（0.39.228）：桌面 API 的**调用点**没门控 / 门控只做了一半。
+        // cc-switch 实测：25 个错误里 22 个是这一类（7 条 use + 15 条调用 + 3 条"定义没了调用还在"）。
+        result.outcomes.add(desktopApiGateOutcome(ohosRustSrcDir))
+        result.outcomes.add(halfGateOutcome(ohosRustSrcDir))
         // 桥的双侧检测（0.39.114）：只报不写，见 bridgeSidesOutcome 的注释
         result.outcomes.add(bridgeSidesOutcome(path, srcTauriDir))
         // 未设 SDK 路径时 008 没法生成可用链接器配置——降级为提示（不写坏文件）

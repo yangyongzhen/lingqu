@@ -270,6 +270,15 @@ public func directiveClauses(): ArrayList<DirectiveClause> {
         "不把冒烟单列，业务功能失败会被算进移植通过率（§4-63 第三态）"))
     out.add(DirectiveClause("## 纪律", DIRECTIVE_WHEN_ALWAYS,
         "平台限制≠失败、未验证≠通过、禁全盘搜索——不写就会谎报或挂死（2026-11-07 事故）"))
+    out.add(DirectiveClause("## 回退纪律", DIRECTIVE_WHEN_ALWAYS,
+        "2026-12-13 cc-switch 实测：agent 把 21 个文件整批撤掉，连自己改好的 19 处 ohos 门控一起扔了 ⇒ " +
+            "错误从 25 反弹到 77。回退必须只退这一步，并用可数判据（门控文件数 / errorCount）复核"))
+    out.add(DirectiveClause("## cfg 门控要连调用点", DIRECTIVE_WHEN_ALWAYS,
+        "同轮三条 `cannot find function` 全是「定义被 cfg 掉、调用点还在」：只门控一半就会变成 E0425/E0433，" +
+            "而且会把已通过的错误换成一族新的"))
+    out.add(DirectiveClause("## 编译节奏", DIRECTIVE_WHEN_ALWAYS,
+        "同轮 632 次 bash 只编了 4 次（≈158:1），轮次烧在读源码、落档不动；" +
+            "不写死「改一类编一次」，agent 会把整轮花在调查上"))
     out.add(DirectiveClause("## 插件不满足：三层适配优先于降级", DIRECTIVE_WHEN_ALWAYS,
         "外部反馈（2026-11-20）：轻易降级就丢原软件功能特性；不写清适配路径，agent 撞到无对应物的插件只会降级"))
     out.add(DirectiveClause("## 平台 API 降级落地", DIRECTIVE_WHEN_ALWAYS,
@@ -660,6 +669,42 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "  就不要写状态报告式收尾——那是顾问的行为，八步会一直停在原地（2026-12-06 实测）。\n"
     d += "- 单条命令要能自己结束：别写会长时间挂住的扫描/交互式命令；"
     d += "估算超过 2 分钟的命令先说明理由再跑。\n\n"
+
+    // 0.39.228（2026-12-13 cc-switch 实测三条）：
+    //   ① agent 把 21 个文件整批撤掉，连自己改好的 19 处 ohos 门控一起扔了 ⇒ 错误 25 → 77；
+    //   ② 三条 `cannot find function` 全是"定义被 cfg 掉、调用点还在"（只门控了一半）；
+    //   ③ 632 次 bash 只编了 4 次（≈158:1），轮次烧在读源码上，落档不动。
+    // 三条都是**行为纪律**，写死在任务书里比每条各做一个规则更省轮次（规则只认得出形状）。
+    d += "## 回退纪律：只退一步，别整批撤\n"
+    d += "- **改动变糟时，只回退刚改的那一步**：`lingqu-cli build` 的落档里有 `baselineErrors`，\n"
+    d += "  `errorCount` 比它大 ⇒ 先只看**这一轮**改了哪几个文件，把那几个撤回去再编；\n"
+    d += "- **整批撤（`git checkout -- src`、覆盖整棵 `src/`）是禁止动作**：已验证过的修法会一起被扔掉。\n"
+    d += "  2026-12-13 cc-switch 实测：21 个文件整批撤 ⇒ 错误从 **25 反弹到 77**，工具当场报「改了反而更糟」；\n"
+    d += "- 回退前先记基线：`grep -rl 'not(target_env = \"ohos\")' src-tauri/src | wc -l` 之类能一秒钟数清的\n"
+    d += "  判据（门控文件数 / 错误数），撤完立刻用同一个判据复核，确认没把好的改动一起撤掉；\n"
+    d += "- 有快照就照快照还原**目标那一版**（先 `ls .lingqu/_snapshot*` 看清每份是哪一代），\n"
+    d += "  不要凭印象挑一份覆盖。\n\n"
+
+    d += "## cfg 门控要连调用点（定义与调用点成对）\n"
+    d += "- 鸿蒙上 `target_os` **也是 `linux`**、`unix` 也成立，所以 `#[cfg(target_os = \"linux\")]` / `cfg(unix)`\n"
+    d += "  门控的桌面代码照样会被编进来；要给它们补 `not(target_env = \"ohos\")`（`R2-PORT-031` 会点名）；\n"
+    d += "- **只门控一半是最常见的自我伤害**：把 `fn` / `const` / `mod` / `use` 门控掉、调用点留着，\n"
+    d += "  编译就变成 `cannot find function X in this scope` / `cannot find module Y`（E0425/E0433）。\n"
+    d += "  2026-12-13 cc-switch 三条正是这样（`get_home_dir` / `CONFIG_LIBRARY_DIR` / `paths_from_dirs`）：\n"
+    d += "  改一处门控，就顺手把**同一文件里它的调用点**一起看一遍，成对处理；\n"
+    d += "- 桌面专属插件（`tauri_plugin_dialog`、`tauri::tray`、`tauri::menu`）移出鸿蒙依赖段之后，\n"
+    d += "  `use`、`.dialog()`、`tray_by_id()`、`maximizable()`、`unminimize()` 这些**调用点**都要门控，\n"
+    d += "  鸿蒙侧留同签名降级实现（返回 Err 或固定沙箱路径），保证命令仍注册、不出现 command not found；\n"
+    d += "- 判据：改完再编，`E0425/E0433 cannot find …` 必须消失；若反而新增，八成就门控了定义没门控调用点。\n\n"
+
+    d += "## 编译节奏：改一类编一次，只认落档\n"
+    d += "- **一次只改一类错误**（同一 error code + 同一成因），改完立刻 `lingqu-cli build --path .`；\n"
+    d += "  落档 `exitCode=0` 且 `gates.passed=true` 才算过，`errorCount` 比 `baselineErrors` 涨了就回退这一类；\n"
+    d += "- **不要拿读源码代替编译**：2026-12-13 cc-switch 实测一整轮 **632 次 bash 只编了 4 次**（≈158:1），\n"
+    d += "  轮次全烧在 `sed -n` / `read_file` / `grep` 上，`build` 落档一动不动；\n"
+    d += "- 连续 **8 次**工具调用没有产生新落档 ⇒ 停下来问自己「现在缺的是哪个错误」，然后去编一次；\n"
+    d += "- 编译是分钟级的：先用 `bash_start` 起后台任务，再用 `bash_poll` 等，别用 `| tail` 挂住管道\n"
+    d += "  （管道右端等 EOF，编译留下的子进程会让它一直等，跟 timeout 设多大无关）。\n\n"
 
     // 2026-11-20 外部反馈：tauri→鸿蒙移植遇到鸿蒙侧没有的插件/能力时，不要轻易降级——
     // 降级就丢原软件的功能特性。三层适配路径（差异层 → 条件编译 → API 映射）写进任务书，
