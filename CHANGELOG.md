@@ -5,7 +5,45 @@
 
 ---
 
-## [0.39.226] - 2026-12-13
+## [0.39.227] - 2026-12-13
+
+**新增 `R2-PORT-031`（只报不写）：应用源码里的 Linux 专属门控没排鸿蒙 ⇒ 点名到 `文件:行`。**
+
+> 现场（2026-12-13 cc-switch 一键迁移）：`build` 的错误数在 agent 一轮改动后从 **3 涨到 77**，
+> 工具自己的**回归闸**报了「改了反而更糟」。按文件归类后是同一个族：`E0433 cannot find crate 'gtk'` 23 个、
+> `src/linux_window_geometry.rs` 12 个、`src/tray_panel/wayland_blur.rs` 18 个，外加 `tauri::tray` /
+> `tauri::menu` / `webkit2gtk` 各若干 ——**根因是鸿蒙的 `target_os` 也是 `"linux"`**，
+> 于是 `#[cfg(target_os = "linux")]` / `cfg(unix)` 门控的桌面代码被编进来，连带拉桌面图形栈。
+> `src/lib.rs` 里 `mod linux_window_geometry;` 干脆**没有任何 cfg 门控**；全仓 `cfg(target_os = "linux")` 52 处。
+
+### Added
+
+- **`R2-PORT-031`**（`src/port/ohos_gate.cj`，`main.cj` 接线，只报不写）：
+  - 扫 `src-tauri/src/**/*.rs`，只对**确实引用 Linux 专属 crate**（gtk / webkit2gtk / wayland / xcb /
+    x11rb / smithay）的文件点名——否则每个工程一堆无关 `cfg(unix)`，报出来就是噪音；
+  - 两种形状：① `#[cfg(target_os = "linux")]` / `cfg(unix)` 没有 `not(target_env = "ohos")`（点名 `文件:行`）；
+    ② 无 cfg 门控的 `mod X;` 而 `X` 的模块文件引用了 Linux 专属 crate；
+  - 已写 `not(target_env = "ohos")` 的不报（否则改完还在吵）；`not(target_os = "linux")` 本身在排除 linux，不报。
+- 纯函数 `linuxOnlyHintOf` / `linuxGateGapsInFileOf` / `ungatedModuleDeclsOf` / `dirOfPath`，IO 收口在
+  `linuxGateGapOutcome()`；`needsHuman=false`（agent 自己能改，不占 A3 人工介入）。
+- 与 `R2-PORT-020` 的分工写进注释：**020 管 `Cargo.toml` 的依赖段，031 管源码里的 `mod` / `cfg`**——
+  020 收窄了依赖、源码没跟上，就是这次"依赖被摘、引用还在"的连锁报错。
+- 门面文档同步到 **31 条**：`README.md`（现状行 / 能力表 / CLI 示例）、`docs/AI自进化飞轮.md`（架构图 / 规则表）。
+
+### 验证
+
+- 新增 4 个用例：`testLinuxOnlyHintDetectsDesktopStack`、`testLinuxGateGapsReportsMissingOhosExclusion`
+  （含"已排鸿蒙不报""`not(target_os = "linux")` 不报""不碰 Linux 库不报"三条边界）、
+  `testUngatedModuleDecls`、`testDirOfPath`。
+- 门禁六项全绿：`cjpm build` 0 warning · `cjpm test` **TOTAL=829 / FAILED=0 / ERROR=0**（825 → 829）·
+  `cj-tauri check` `com.lingqu.migrator@0.39.227` · 页面脚本语法 · `targets/desktop` 0 warning ·
+  `cli` 0 warning + 运行时 DLL 闭包自检。版本变更后已重跑 `sync desktop` + `sync ohos`。
+- 过程中修掉两处自己的错：`dirOfPath` 原为包内私有（测试包看不见 ⇒ 编译错），改 `public`；
+  `testUngatedModuleDecls` 里"`cfg` 与 `mod` 之间隔空行"的期望写反了——Rust 里空行不影响属性绑定，
+  实现是对的，用例改成期望 `0`。
+- **未验**：没有在 cc-switch 上真跑 `port --apply` 看它是否点名出那 52 处（要在用户工程上动文件），
+  也没有据此让 agent 重编验证 77 → 0。规则目前只到单测层。
+
 
 **启动守卫：桌面界面被当成 CLI 调用时不再开窗，同机也不再允许第二个界面实例。**
 

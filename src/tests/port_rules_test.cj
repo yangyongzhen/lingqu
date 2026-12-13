@@ -33,6 +33,7 @@ func ruleSourceFilesOf(): Array<String> {
         "src/port/arkts.cj",
         "src/port/ohos_startup.cj",
         "src/port/windows.cj",
+        "src/port/ohos_gate.cj",
         "src/main.cj"
     ]
 }

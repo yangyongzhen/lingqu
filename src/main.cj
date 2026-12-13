@@ -511,7 +511,7 @@ public func autoportEnvMissingDetailOf(items: Array<EnvCheck>, scope: String): S
  * （`src/tests/version_test.cj`：漂了门禁就红，不靠"记得改"）。
  * 发版时 `cjpm.toml` / `cj-tauri.toml` / CHANGELOG / 这里共四处一起改（§6 从三处扩到四处）。
  */
-public let LINGQU_APP_VERSION: String = "0.39.226"
+public let LINGQU_APP_VERSION: String = "0.39.227"
 
 public class EnvCommand <: CommandHandler {
     public init() {}
@@ -1795,6 +1795,9 @@ public class PortCommand <: CommandHandler {
         // R2-PORT-030（2026-12-11 干净 HuLa 白页）：窗口在、但**没有 url** ⇒ 页面加载了却不进路由。
         // 只报不写：url 属应用专属（hula-ohos 用 /login，m3u8dl / note-gen 不设也正常）。
         result.outcomes.add(windowUrlGapOutcome("${srcTauriDir}/tauri.conf.json"))
+        // R2-PORT-031（0.39.227）：应用**源码**里的 Linux 专属门控没排除鸿蒙。020 只管 Cargo 依赖段，
+        // 源码跟不上就变成"依赖被摘、引用还在"的连锁报错（cc-switch 实测 77 个错误里 23 个 gtk）。
+        result.outcomes.add(linuxGateGapOutcome(ohosRustSrcDir))
         // 桥的双侧检测（0.39.114）：只报不写，见 bridgeSidesOutcome 的注释
         result.outcomes.add(bridgeSidesOutcome(path, srcTauriDir))
         // 未设 SDK 路径时 008 没法生成可用链接器配置——降级为提示（不写坏文件）

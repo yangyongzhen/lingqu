@@ -62,12 +62,16 @@
 | **为什么是仓颉** | 外壳（`cj-tauri`）、迁移引擎、AI 引擎（`cjh`）同栈；一个业务包 `src/` 编出桌面与鸿蒙两端产物，没有 Node/Python 运行时依赖 |
 | **特色** | **AI 自动进化飞轮**：经验与未命中错误由 agent 自己落盘，攒够次数后由人裁决进指纹 / 规则 / 技能库，下一轮自动吃上（见 [专章](#-ai-自动进化飞轮本项目的特色)，设计细节见 [`docs/AI自进化飞轮.md`](docs/AI自进化飞轮.md)） |
 | **特色** | **HAP 包自签名机制（纯仓颉实现，全程摆脱 DevEco Studio）**：本地签名链（纯仓颉 AES-128-GCM 解密口令 + 调用 hap-sign-tool）与 AGC 云生成双路线，`sign --auto` 一条命令 → `signed=true` + 真机装机启动——**迁移的最后一公里不依赖任何重型 IDE，一键到真机跑起来** |
-| **现状** | **v0.39.223**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **815 例单测** · **30 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
+| **现状** | **v0.39.227**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **829 例单测** · **31 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
 
 ---
 
 ## 版本现状（新在上，逐版一行）
 
+- **v0.39.227**：一件（**`R2-PORT-031` 源码侧 Linux 专属门控体检**——鸿蒙的 `target_os` 也是 `linux`，`#[cfg(target_os = "linux")]` / `cfg(unix)` / 无门控的 `mod X;` 会把 gtk / webkit2gtk / `tauri::tray` 一族拉进鸿蒙产物（cc-switch 实测 77 个错误里 23 个 `gtk`、18 个 wayland_blur、12 个 linux_window_geometry）；**只报不写**、点名到 `文件:行`；与 020 分工：020 管 `Cargo.toml` 依赖段、031 管源码里的 `mod`/`cfg`。单测 829）
+- **v0.39.226**：一件（**启动守卫**——内置 agent 把打包版 GUI 当 CLI 调用（`main.exe resume --path .`）时多开一个窗口还挂死回合：GUI 收到任何参数即打印「请用 lingqu-cli.exe」并 `exit(2)`、不建窗口；同机第二个实例只提示「已在运行（PID n）」后退出（`LINGQU_ALLOW_MULTI=1` 可并行）；判据全为纯函数。单测 825）
+- **v0.39.225**：一件（**`verify` 的 `frontend` 项不再拿"截图存在"当"界面可见"**——白页那张截图近白 100% 仍判 `pass`；`windowUrlGap` 非空 ⇒ `unknown`，证据文案改为「真机截图 N 张（截图存在 ≠ 界面可见）」。单测 821）
+- **v0.39.224**：四条判据口径（`deploy` 挂「渲染未证实」+ 落档 `renderUnproven`、`verify` 的 `launch` 记 `unknown`、`AssetDiff.ok()` 要求 `distCount>0`、界面预算改 `(CJ.maxIterations || 40)`）；真机复验：纯白页 100% 且两条判据同时成立。单测 820）
 - **v0.39.223**：一件（**界面上显示版本号**——用户实测「界面上没有显示版本号」，而左栏底部其实写着写死的假值「骨架 0.2.0」：§4-94 的老问题。应用版本唯一来源 `LINGQU_APP_VERSION` → `t2h:env.version`，顶栏 `#appVer` 显示 `v0.39.223`、左栏显示 `v… · cj-tauri 2.3.5`（框架版本取自 `system:version`，拿不到显示「—」）；单测钉住常量与 `cjpm.toml` 一致 ⇒ 版本**四处一致**；`ui_report.appVersion` 可断言。单测 815）
 - **v0.39.222**：两件（**白页判据补完**——干净 HuLa 的"八步全绿却纯白"真因是窗口在、但没有 `url`：页面被加载了却不进任何路由，业务 JS 一行不跑；新增 **`R2-PORT-030`**（只报不写，按 JSON 解析判 `app.windows` 数组里缺 `url` 的窗口并点名 label），`deploy` 落档与返回体增 `windowUrlGap`，页面已加载且缺口非空时在 `nextStep` 指路"若纯白照成功移植仓补 url 后 build 重编"——**不判失败**，因为 m3u8dl / note-gen 不设 url 也正常；坑清单续号 §4-293/294/295 入库（配置编译期嵌入 / git 依赖只按 rev 记指纹 / 白页=窗口无 url），条数 279 → **282**、编号 → 1…295。单测 812）
 - **v0.39.221**：一件（**`deploy` 不再把"起得来"当"界面出来了"**——`pageLoaded=false`（已判定没捕到 `OnPageEnd`）时 `verdict.ok` 必须降级为不通过；三态口径：`pageLoadedKnown=false` 仍不说话，不许把"没测到"写成"没通过"。这次"八步全绿却黑屏"就是旧判据放过去的）
@@ -365,7 +369,7 @@ rust-music 迁移中，右侧 AI 助手面板正在落笔经验（`hashline_edit
 | 能力 | 状态 | 证据 |
 |---|---|---|
 | **8 步迁移流水线**：扫描 → 依赖矩阵 → 规则改造 → 交叉编译 → HAP 装配 → 签名 → 真机部署 → 真机验证（+ 报告 / 断点续迁 / 批量矩阵） | ✅ 全部落地 | `t2h:scan/deps/port/build/hap/sign/deploy/verify/report/resume/batch` |
-| **规则改造**（确定性，幂等可回滚） | ✅ 30 条规则 | `R2-PORT-001…030`（含 0.39.53 的 015：自动注掉 hvigorfile 的 tauri 钩子，修 `00308018`；0.39.99 的 016：`reqwest` 关 `default-tls` 改 rustls，修 `Could not find directory of OpenSSL`；0.39.114 的 017：桥两侧检测——Rust `call_arkts("x")` 与 ArkTS `case "x"` **只报不写**，命名要判断，不替人改；0.39.187 的 020：桌面专属段 `not(any(android,ios))` 收窄掉 OHOS——`screenshots→libwayshot→nix 0.26` 在 OHOS 上必炸；0.39.190 的 021：注掉 `EntryAbility` 里 `super` 之前的 `getUIContext()`——它在 webview 模式抛异常、async 里被吞 ⇒ `super` 执行不到 ⇒ `loadContent` 不调用 ⇒ **整窗黑屏且不崩、无日志**；0.39.211 的 028：`reqwest` 的 TLS 后端换 rustls——`reqwest_dav` 的 `default = ["reqwest/default"]` ⇒ `native-tls ⇒ openssl-sys`，交叉编译必报 `Could not find directory of OpenSSL`（换后端、不摘 WebDAV）；0.39.191 的 022/023/024 是**鸿蒙启动期三连环**：`tauri_plugin_http` init 返回 EPERM ⇒ 只在桌面注册、日志 `TargetKind::LogDir` 在鸿蒙不可写 ⇒ 改沙箱 `Folder`、配置走 `resource_dir()` 返回 `resource not find` ⇒ 并入内嵌 yaml 分支——三条都按"只改认得出的形状"落地，认不出就跳过并说明；0.39.221 的 029：`app.windows` 为空就补一条窗口——鸿蒙靠配置窗口驱动页面加载，空数组 = 真机**纯黑**且 `load_url` 一次都不被调用；0.39.222 的 030：窗口在、但缺 `url` ⇒ 真机**白页**（`OnPageEnd=1`、截图纯白）——**只报不写**，url 属应用专属，照成功移植仓决定） |
+| **规则改造**（确定性，幂等可回滚） | ✅ 31 条规则 | `R2-PORT-001…031`（含 0.39.53 的 015：自动注掉 hvigorfile 的 tauri 钩子，修 `00308018`；0.39.99 的 016：`reqwest` 关 `default-tls` 改 rustls，修 `Could not find directory of OpenSSL`；0.39.114 的 017：桥两侧检测——Rust `call_arkts("x")` 与 ArkTS `case "x"` **只报不写**，命名要判断，不替人改；0.39.187 的 020：桌面专属段 `not(any(android,ios))` 收窄掉 OHOS——`screenshots→libwayshot→nix 0.26` 在 OHOS 上必炸；0.39.190 的 021：注掉 `EntryAbility` 里 `super` 之前的 `getUIContext()`——它在 webview 模式抛异常、async 里被吞 ⇒ `super` 执行不到 ⇒ `loadContent` 不调用 ⇒ **整窗黑屏且不崩、无日志**；0.39.211 的 028：`reqwest` 的 TLS 后端换 rustls——`reqwest_dav` 的 `default = ["reqwest/default"]` ⇒ `native-tls ⇒ openssl-sys`，交叉编译必报 `Could not find directory of OpenSSL`（换后端、不摘 WebDAV）；0.39.191 的 022/023/024 是**鸿蒙启动期三连环**：`tauri_plugin_http` init 返回 EPERM ⇒ 只在桌面注册、日志 `TargetKind::LogDir` 在鸿蒙不可写 ⇒ 改沙箱 `Folder`、配置走 `resource_dir()` 返回 `resource not find` ⇒ 并入内嵌 yaml 分支——三条都按"只改认得出的形状"落地，认不出就跳过并说明；0.39.221 的 029：`app.windows` 为空就补一条窗口——鸿蒙靠配置窗口驱动页面加载，空数组 = 真机**纯黑**且 `load_url` 一次都不被调用；0.39.222 的 030：窗口在、但缺 `url` ⇒ 真机**白页**（`OnPageEnd=1`、截图纯白）——**只报不写**，url 属应用专属，照成功移植仓决定；0.39.227 的 031：应用**源码**里的 Linux 专属门控（`cfg(target_os = "linux")` / `cfg(unix)` / 无门控的 `mod`）没排鸿蒙——鸿蒙的 `target_os` 也是 `linux`，于是拉进 gtk / webkit2gtk / `tauri::tray` 一族，cc-switch 实测 77 个错误里 23 个 `gtk`；**只报不写**，点名到 `文件:行`） |
 | **错误指纹库**（命中不调模型） | ✅ 30 条 | `FP-001…FP-032`（**008/009 是空位，从未存在**，不补编以保留编号可追溯性；027/028/029 是鸿蒙启动三连环：`http` 插件 EPERM、`log` 的 `LogDir` 不可写、配置走 `resource_dir`；030/031 是"桌面分支被收窄后引用点没跟着门控"：`keyring` 不在鸿蒙图里仍被裸调、`#[command]` 全平台分支都被 cfg 掉而 `use`/注册点还在；032 = 签名材料口令解不开 `11014003`），`t2h:diagnose` 命中即给修法 |
 | **HAP 装配 + 闸门** | ✅ 真机 15 MB 级产物 | 点名校验 `lib<module>.so`、前端指纹闸（`.so` 内嵌 AssetKey ↔ `dist/`） |
 | **HAP 包自签名（路线 A：AGC 云生成 + 本地签名链）** | ✅ 真机打通，**全程摆脱 DevEco Studio** | **纯仓颉 AES-128-GCM 解密签名口令 + hap-sign-tool 本地签名链**（`compiler/sign_*.cj`），`sign --auto` 一条命令 → `signed=true` + `install bundle successfully`——签名两态自动判定（debug/release）+ 上架前强提醒 |
@@ -406,7 +410,7 @@ export DEEPSEEK_API_KEY=sk-xxx      # 或 OPENAI_API_KEY / DASHSCOPE_API_KEY / C
 ```bash
 lingqu-cli scan   --path <工程>            # 五类清单 + 评分 + 覆盖率（C1/C2/C3）
 lingqu-cli deps   --path <工程>            # Cargo 依赖 → OHOS 兼容矩阵 + 替代建议
-lingqu-cli port   --path <工程>            # 30 条规则改造（幂等 / 可回滚 / 决策可审计）
+lingqu-cli port   --path <工程>            # 31 条规则改造（幂等 / 可回滚 / 决策可审计）
 lingqu-cli build  --path <工程>            # 交叉编译 + .so 前端指纹闸
 lingqu-cli hap    --path <工程>            # HAP 装配（点名校验 lib<module>.so）
 lingqu-cli sign   --auto --path <工程>     # AGC 自动签名（唯一人工介入：浏览器授权一次）
