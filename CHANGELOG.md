@@ -5,7 +5,49 @@
 
 ---
 
-## [0.39.225] - 2026-12-13
+## [0.39.226] - 2026-12-13
+
+**启动守卫：桌面界面被当成 CLI 调用时不再开窗，同机也不再允许第二个界面实例。**
+
+> 现场（2026-12-13 cc-switch 一键迁移）：内置 agent 把**打包版 GUI** 的
+> `dist/lingqu-0.39.223-win-x64-full/main.exe` 当成 CLI 调用——`main.exe resume --path .`、
+> `main.exe --help`（那个目录里只有 GUI，CLI 在 `%LOCALAPPDATA%\lingqu\cjh\lingqu-cli.exe`）。
+> 由此多开了一个灵渠窗口，且 `--help` 那次 **60 秒不返回**、把 agent 的回合挂死。
+> 三个叠加原因：① 两个可执行文件**同名**都叫 `main.exe`；② GUI 不读 argv，收到命令照建窗口；
+> ③ 没有单实例保护，多开的实例还去复用同一个 cjh（8765）。
+
+### Added
+
+- **`src/instance_guard.cj` 启动守卫**（`build()` 一进来就跑 `startupRefusalOf(getCommandLine())`）：
+  - **GUI 拒绝命令行参数**：除程序名外只要还有参数 ⇒ 打印「这是桌面界面（main.exe），命令行请用
+    `lingqu-cli.exe`」并 `exit(2)`，**不建窗口**。判据取最宽的一条（`args.size > 1`）——GUI 本来
+    一个参数都不接受，连打错的子命令（`buidl`）也挡住，否则 agent 打错字又会静默开窗。
+  - **单实例**：`%LOCALAPPDATA%\lingqu\instance.lock` 记自身 pid；启动时锁里的 pid 还活着 ⇒
+    提示「已在运行（PID n）」并 `exit(2)`；pid 已不在（崩溃/被强杀）⇒ 记 `stale` 并接管。
+    并行开多个界面需显式 `LINGQU_ALLOW_MULTI=1`（等值判定，没有默认真值，§4-136）。
+  - 全部判据是**纯函数**（`cliArgHitOf` / `lockPidOf` / `instanceLockVerdictOf` /
+    `guiCliRefusalOf` / `instanceBusyMessageOf`），IO 与进程探测收口在 `acquireSingleInstance()`；
+    写不了锁文件一律放行（辅助文件不该把应用挡在启动阶段）。
+- **`src/cjh_host.cj` 抽出 `lingquLocalDir()`**：`%LOCALAPPDATA%\lingqu` 成为唯一构造点，
+  `cjh/` 与 `instance.lock` 都挂在它下面（§4-33）。
+- **包内 README 消歧**（`packaging/README-full.md`）：顶部加「这个 `main.exe` 是界面，不是命令行」
+  对照表 + 两道保护说明，指名 CLI 绝对路径。
+
+### 备注（API 事实，避免下次再猜）
+
+仓颉 1.1.3 **没有** `getCommandLineArgs()` 全局函数（`Process.current` 已 deprecated）；取 argv 用
+`std.env.getCommandLine()`，自身 pid 用 `std.env.getProcessId()`，退出用 `std.env.exit(code)`。
+本次用最小探针（`cjc probe.cj`）先验证再编码，没按别的语言经验猜。
+
+### 验证
+
+- 新增 4 个用例：`testCliArgHitOnlyMatchesSubcommands`（含遍历 `CLI_COMMANDS` 的同源断言）、
+  `testGuiCliRefusalPointsToCli`、`testInstanceLockVerdictThreeStates`、`testLockPidOfToleratesGarbage`。
+- 门禁六项全绿：`cjpm build` 0 warning · `cjpm test` **TOTAL=825 / FAILED=0 / ERROR=0**（820 → 825）·
+  `cj-tauri check` `com.lingqu.migrator@0.39.226` · 页面脚本语法 · `targets/desktop` 0 warning ·
+  `cli` 0 warning + 运行时 DLL 闭包自检。版本变更后已重跑 `sync desktop` + `sync ohos`。
+- **未验**：没有重新打包后让 agent 再误调一次做端到端复验（判据只到单测层）。
+
 
 **`verify` 的 `frontend` 项不再拿"截图存在"当"界面可见"——白页的假绿堵上（与 0.39.224 的 `launch` 同族）。**
 

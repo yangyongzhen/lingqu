@@ -839,23 +839,46 @@ public func cjhVendorVerified(dir: String): Bool {
     return true
 }
 
-/** 部署后的安装目录；拿不到返回空串（调用方据此如实报错） */
+/**
+ * 本机的灵渠数据根目录（`%LOCALAPPDATA%\lingqu` / `~/.local/share/lingqu`）；拿不到基础变量回空串。
+ *
+ * 0.39.226：抽成唯一构造点——`cjh/`、`instance.lock` 都挂在它下面，各拼一份迟早漂移（§4-33）。
+ */
 @When[os == "Windows"]
-func cjhInstallDir(): String {
+func lingquLocalDir(): String {
     let base = firstNonEmptyEnv(["LOCALAPPDATA", "USERPROFILE"])
     if (base.size == 0) {
         return ""
     }
-    return base + "\\lingqu\\cjh"
+    return base + "\\lingqu"
 }
 
 @When[os != "Windows"]
-func cjhInstallDir(): String {
+func lingquLocalDir(): String {
     let home = firstNonEmptyEnv(["HOME"])
     if (home.size == 0) {
         return ""
     }
-    return home + "/.local/share/lingqu/cjh"
+    return home + "/.local/share/lingqu"
+}
+
+/** 部署后的安装目录；拿不到返回空串（调用方据此如实报错） */
+@When[os == "Windows"]
+func cjhInstallDir(): String {
+    let base = lingquLocalDir()
+    if (base.size == 0) {
+        return ""
+    }
+    return base + "\\cjh"
+}
+
+@When[os != "Windows"]
+func cjhInstallDir(): String {
+    let base = lingquLocalDir()
+    if (base.size == 0) {
+        return ""
+    }
+    return base + "/cjh"
 }
 
 /** 安装目录里的 cjh 可执行文件路径（拿不到安装目录回空串）；**不判存在性**，调用方自己判 */

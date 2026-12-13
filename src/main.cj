@@ -511,7 +511,7 @@ public func autoportEnvMissingDetailOf(items: Array<EnvCheck>, scope: String): S
  * （`src/tests/version_test.cj`：漂了门禁就红，不靠"记得改"）。
  * 发版时 `cjpm.toml` / `cj-tauri.toml` / CHANGELOG / 这里共四处一起改（§6 从三处扩到四处）。
  */
-public let LINGQU_APP_VERSION: String = "0.39.225"
+public let LINGQU_APP_VERSION: String = "0.39.226"
 
 public class EnvCommand <: CommandHandler {
     public init() {}
@@ -8605,6 +8605,14 @@ func argBool(args: JsonObject, key: String, fallback: Bool): Bool {
  * 新命令记得同步 assets/capabilities/default.json，否则前端拿到 command not allowed。
  */
 public func build(): AppSpec {
+    // 0.39.226 启动守卫：① 被当成 CLI 调用（agent 误用打包版 main.exe）⇒ 不开窗直接退出并指路
+    // lingqu-cli.exe；② 同机已有实例 ⇒ 不再开第二个窗口（两个实例抢同一个 cjh，回合会卡死）。
+    // 判据与文案见 src/instance_guard.cj；这里只负责"打印原因 + 退出码 2"（不静默吞掉）。
+    let refusal = startupRefusalOf(getCommandLine())
+    if (refusal.size > 0) {
+        eprintln(refusal)
+        exit(2)
+    }
     return AppSpec()
         .window(WindowConfig("lingqu", 1280, 840))
         // 日志落盘：GUI 产物双击没控制台，报障时一个文件看全

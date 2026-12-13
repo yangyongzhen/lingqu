@@ -11,6 +11,26 @@
 | `assets/`（页面 + 能力清单） | base64 编进 exe，装配期由 `LingquAssetResolver` 解码 |
 | `vendor/cjh/`（AI 引擎 + 3 个运行时 DLL） | 作为 **PE 资源**（RT_RCDATA）随行，首次运行释放到 `%LOCALAPPDATA%\lingqu\cjh` |
 
+## ⚠ 先分清：这个 `main.exe` 是**界面**，不是命令行
+
+**同一个名字 `main.exe` 有两种东西**，AI agent 与脚本最容易在这里踩坑（2026-12-13 cc-switch 迁移实测：
+agent 对着这个 `main.exe` 跑 `resume --path .`，结果多开了一个界面窗口，还把回合卡死）：
+
+| 你想做的事 | 用哪个 | 长什么样 |
+|---|---|---|
+| **打开灵渠界面** | 本目录的 `main.exe`（双击，**不带参数**） | 会弹窗口 |
+| **跑迁移命令**（scan/build/hap/deploy/verify…） | `%LOCALAPPDATA%\lingqu\cjh\lingqu-cli.exe` | 只在终端打印，无窗口 |
+
+```bash
+# 命令行一律走 lingqu-cli.exe（本目录 main.exe 收到命令会直接退出，不再开窗）
+%LOCALAPPDATA%\lingqu\cjh\lingqu-cli.exe resume --path <工程目录>
+%LOCALAPPDATA%\lingqu\cjh\lingqu-cli.exe --help
+```
+
+从 0.39.226 起，本目录的 `main.exe` 有两道保护：① 收到 `--help`/`resume`/`scan` 这类命令行参数时
+**打印指路并退出（exit 2），不建窗口**；② 同机已有灵渠在运行时，再次启动只会提示"已在运行（PID n）"后退出
+（并行开多个界面需要显式设 `LINGQU_ALLOW_MULTI=1`）。
+
 ## 怎么用
 
 双击 `main.exe` 即可（不需要 `run.bat`，也不需要任何环境变量）。
