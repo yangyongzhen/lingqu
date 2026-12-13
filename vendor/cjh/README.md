@@ -7,14 +7,14 @@
 
 | 平台 | 目录 | 产物形态 | 说明 |
 |---|---|---|---|
-| Windows x64 | `win-x64/` | `cjh.exe` + 4 个同目录 DLL | cjh 版本 **v1.6.25**（取自官方 selfcontained 包 `cjh-v1.6.25-windows-x64-selfcontained.zip`；包内 exe 与官方裸附件 `cjh-windows-x64.exe` 同哈希），实测 `--version` → `cjh v1.6.25`、`--mock` → `FINAL-DONE` |
-| Linux x64 | `linux-x64/` | 单个 `cjh` | 静态链接，**没有随行 DLL**（形态与 Windows 不同，这是 cjh 官方分发形态决定的）；v1.6.25（`cjh-v1.6.25-linux-x64.tar.gz`），`--version` 实测 `cjh v1.6.25` |
+| Windows x64 | `win-x64/` | `cjh.exe` + 4 个同目录 DLL | cjh 版本 **v1.6.26**（取自官方 selfcontained 包 `cjh-v1.6.26-windows-x64-selfcontained.zip`；包内 exe 与官方裸附件 `cjh-windows-x64.exe` 同哈希），实测 `--version` → `cjh v1.6.26` |
+| Linux x64 | `linux-x64/` | 单个 `cjh` | 静态链接，**没有随行 DLL**（形态与 Windows 不同，这是 cjh 官方分发形态决定的）；v1.6.26（`cjh-v1.6.26-linux-x64.tar.gz`），`--version` 实测 `cjh v1.6.26` |
 
-来源与核对：AtomGit release [`v1.6.25`](https://atomgit.com/qq8864/cjh/releases/tag/v1.6.25)，
+来源与核对：AtomGit release [`v1.6.26`](https://atomgit.com/qq8864/cjh/releases/tag/v1.6.26)，
 包哈希与官方附件 digest 一致
 （selfcontained zip `66e10135…`、包内 exe `53e620a8…`、linux tar.gz `e1c68463…`、包内 `cjh-linux-x64` `e00464e1…`），解包后六个文件再逐个记进本仓清单。
 
-> **1.6.25 是「SDK 1.2.1 重打」版**：官方说明 v1.6.4 二进制因仓颉 SDK 1.2.0 缺陷**执行即崩溃**，
+> **1.6.26 是「社区 issue 修复版」**：#17 `endRound()` 收尾清 InterruptGate（旧版一次中断后同回合每条 bash 都被判中断）、#18 `POST /api/settings` 未知键显式拒绝 + `webKeepRunningOnDisconnect` 进白名单、#19 会话健康区分 `interrupted`/`corrupted`（断线不再误标损坏）。与 1.6.25 相比**只换了 exe**（4 个随行 DLL 逐字节未变，SDK 仍是 1.2.1）。原 1.6.25 说明：v1.6.4 二进制因仓颉 SDK 1.2.0 缺陷**执行即崩溃**，
 > 本版改用 SDK 1.2.1 + stdx 1.2.1.1 重新构建双平台。与 1.6.24 相比，**随行 DLL 也换了**
 > （`libcangjie-runtime.dll` / `libboundscheck.dll` 由 SDK 换版带出来，openssl 两件仍未变），
 > 所以这次必须**整套灌**（`--source ...-selfcontained.zip`），不能只换 exe。

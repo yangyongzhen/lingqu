@@ -5,7 +5,34 @@
 
 ---
 
-## [0.39.229] - 2026-12-13
+## [0.39.230] - 2026-12-13
+
+**随包 cjh 1.6.25 → 1.6.26：上游把我提的三个 issue（#17/#18/#19）全修了。**
+
+> 这三个 issue 是盯 cc-switch 迁移时实测出来的（详见 `docs/抢先体验-cjh-issue` 那几条回馈记录）：
+> **#17** 一次中断之后同回合**每条 bash** 都被判中断（`InterruptGate` 只在 `beginRound()` 清，
+> 一回合内反复"自杀"——现场累计 43 次「已中断（用户中断/看门狗），会话已重建」）；
+> **#18** `POST /api/settings` 对未知键静默返回 `ok`，导致 `web.keep_running_on_disconnect` 无法通过 API 打开；
+> **#19** 宿主断线就把会话标 `corrupted`（`defects: 2`），`resume_session` 接不回长任务上下文。
+
+### Changed
+
+- **`vendor/cjh/` 升到 v1.6.26**：Windows `cjh.exe` 换成 `566db00c…`（14,567,936 B），
+  Linux `cjh` 换成 `b04f22a4…`（19,478,880 B）；**4 个随行 DLL 逐字节未变**（SDK 仍是 1.2.1），
+  `SHA256SUMS` 重算后与上游发布说明逐项一致。
+- **`src/cjh_host.cj`**：`CJH_VENDOR_FILES` 的 `cjh.exe` 条目与 `CJH_LINUX_SHA` 同步到 1.6.26 哈希，
+  注释写明"这一版只换 exe、DLL 没动"（下次升级别再误以为要全换）。
+- **`vendor/cjh/README.md`**：版本口径与来源链接改到 v1.6.26，并写清它修的是哪三个 issue。
+- 旧版二进制留档在 仓外留档 `E:/tmp/cjh-bak-1.6.25/`（两份都留，便于回退比对）。
+
+### 验证
+
+- 新 exe 实跑 `--version` → `cjh v1.6.26`（官方修过"exe 执行即崩"，这一步必看）。
+- 下载产物与发布说明哈希逐项对齐：`win.zip 653e1e07…`、`linux.tar.gz 9f626da9…`、
+  `cjh-linux-x64 b04f22a4…`、`cjh-windows-x64.exe 566db00c…`。
+- 门禁见下一节读数；**未验**：三个 issue 的实际行为（中断后 bash 是否恢复、settings 未知键是否 4xx、
+  断线后会话是否 `interrupted` 而非 `corrupted`）要在 cc-switch 下一轮真跑里才能坐实。
+
 
 **「鸿蒙整模块缺失（托盘/菜单）」这一族沉淀到三层：规则给分类处置、技能给 no-op 写法、任务书保它每轮必读。**
 
