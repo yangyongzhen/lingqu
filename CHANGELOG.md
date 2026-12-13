@@ -30,8 +30,13 @@
 - 新 exe 实跑 `--version` → `cjh v1.6.26`（官方修过"exe 执行即崩"，这一步必看）。
 - 下载产物与发布说明哈希逐项对齐：`win.zip 653e1e07…`、`linux.tar.gz 9f626da9…`、
   `cjh-linux-x64 b04f22a4…`、`cjh-windows-x64.exe 566db00c…`。
-- 门禁见下一节读数；**未验**：三个 issue 的实际行为（中断后 bash 是否恢复、settings 未知键是否 4xx、
-  断线后会话是否 `interrupted` 而非 `corrupted`）要在 cc-switch 下一轮真跑里才能坐实。
+- **换上新引擎后逐条复验三个 issue（实测，不再是"未验"）**：
+  - **#18 未知键**：`POST /api/settings {"noSuchKeyXyz":123}` → `{"ok": false, "error": "不支持的配置键: noSuchKeyXyz（支持的字段见 GET /api/settings）"}`（旧版是静默 `{"ok": true}`）；
+  - **#18 断线续跑可配**：`POST {"webKeepRunningOnDisconnect": true}` → `{"ok": true}`，回读 **`True`**（旧版回读恒 `false`）；
+  - **#19 会话健康语义**：`/api/sessions` 现在给 `s1797172559.880.8 | interrupted True | corrupted False | defects 3`
+    ——被打断的会话标 `interrupted` 而**不再是 `corrupted`**（旧版是 `corrupted: true` + 仅 `defects: 2`，无 `interrupted` 字段）。
+- **仍未验**：**#17**（一次中断后同回合后续 bash 是否恢复）需要"跑着一条命令时中断、再让 agent 继续"的现场，
+  本轮没造；`vendor` 二进制与 `CJH_VENDOR_FILES` 的一致性由打包脚本的 ①b 防呆与门禁覆盖（已过）。
 
 
 **「鸿蒙整模块缺失（托盘/菜单）」这一族沉淀到三层：规则给分类处置、技能给 no-op 写法、任务书保它每轮必读。**
