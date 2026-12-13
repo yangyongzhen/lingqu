@@ -134,19 +134,37 @@ func isIdentByteOf(c: Byte): Bool {
 /**
  * 这一行里有没有**按词边界**出现的 `word`。
  *
- * 为什么要按边界：只认 `name(` / `name::` 会漏掉 `CONFIG_LIBRARY_DIR` 这种**裸标识符整行引用**
- * （0.39.228 用例 ④ 就是这么红的）；反过来只做子串匹配又会把 `name_extra` 当成 `name`。
+ * 为什么要按边界：只认 `name(` / `name::` 会漏掉 `CONFIG_LIBRARY_DIR` 这种**裸标识符整行引用**；
+ * 反过来只做子串匹配又会把 `name_extra` 当成 `name`。
+ *
+ * **实现必须全程按字节比较**（0.39.228 现场）：源文件里有中文注释时，在 `String` 上按字节下标切片
+ * （`line[i..i+n]`）会切在多字节字符中间，Cangjie 直接抛
+ * `IllegalArgumentException: Invalid utf8 byte sequence`，整个 `port` 挂掉
+ * （cc-switch 的 `claude_desktop_config.rs` 就是这么把 `port` 打死的）。
  */
 public func hasWordOf(line: String, word: String): Bool {
-    if (word.size == 0 || line.size < word.size) {
+    if (word.size == 0) {
         return false
     }
     let b = line.toArray()
+    let w = word.toArray()
+    if (b.size < w.size) {
+        return false
+    }
     var i = 0
-    while (i + word.size <= line.size) {
-        if (line[i..(i + word.size)] == word) {
+    while (i + w.size <= b.size) {
+        var k = 0
+        var matched = true
+        while (k < w.size) {
+            if (b[i + k] != w[k]) {
+                matched = false
+                break
+            }
+            k += 1
+        }
+        if (matched) {
             let beforeOk = i == 0 || !isIdentByteOf(b[i - 1])
-            let afterIdx = i + word.size
+            let afterIdx = i + w.size
             let afterOk = afterIdx >= b.size || !isIdentByteOf(b[afterIdx])
             if (beforeOk && afterOk) {
                 return true
@@ -177,7 +195,9 @@ func itemNameOf(line: String): String {
                 end += 1
             }
             if (end > 0) {
-                return rest[0..end]
+                // 从**字节**构造名字（标识符全是 ASCII，边界一定安全）；
+                // 不写 `rest[0..end]`——那是按字节切 String，遇到多字节字符会抛 utf8 异常
+                return String.fromUtf8(b[0..end])
             }
             return ""
         }

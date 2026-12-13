@@ -28,9 +28,28 @@
   ⇒ 点名（cc-switch 三条：`get_home_dir` / `CONFIG_LIBRARY_DIR` / `paths_from_dirs`）。
 - 门面文档同步到 **33 条**：`README.md`、`docs/AI自进化飞轮.md`。
 
-### 验证
+### 同日修正二（0.39.228 现场）：`port` 在含中文注释的源码上崩溃
 
-- 新增 7 个用例：`testLinuxOnlyHintDetectsDesktopStack` 之外，本版加了
+新增 032/033 后在 cc-switch 上试运行，`port` 直接失败：
+
+```
+执行 t2h:port 失败：IllegalArgumentException: Invalid utf8 byte sequence.
+```
+
+**根因不是文件编码**：`hasWordOf` 用 `line[i..i+n]` 做子串比较——Cangjie 的 `String` 切片按**字节**下标，
+遇到多字节字符就会切在字符中间并抛 `IllegalArgumentException`。hula 样本的源码以 ASCII 为主，
+所以侥幸没暴露；cc-switch 的 `claude_desktop_config.rs`（135 KB、含中文注释）第一次就把它打死了。
+逐文件二分定位（`Cargo.toml` + 单个 `.rs` 逐个试）确认触发文件。
+
+处置：`hasWordOf` 改为**全程字节数组比较**（`toArray()` 逐字节比，不再切片）；`itemNameOf` 的返回值
+也改成从字节构造（`String.fromUtf8(b[0..end])`）。新增用例
+`testChineseCommentsDoNotBreakDecoding` 钉住三件事：中文注释 + 桌面 API ⇒ 照常报缺口、中文注释里的
+裸标识符引用照常认、`hasWordOf` 对多字节文本不抛。
+
+**真机/真工程读数（修复后同一工程）**：`port` exit=0，三条规则都点出来了——
+`R2-PORT-031` **7 处**、`R2-PORT-032` **36 处**、`R2-PORT-033` **25 处**。
+⚠ 32/33 的点名数比当时的 25 个编译错误多，属**宽口径**（宁多报不漏报），agent 仍需按清单逐条复核。
+
   `testDesktopApiHitOf`、`testDesktopApiGateGapsRespectOhosCfg`（含"已门控不报""注释不算""`all(...)` 也认"三条边界）、
   `testHalfGateDetectsDefinitionWithoutCallSites`（含 `fn` 与 `const` 两种定义、以及"根本没门控不归它管"）、
   `testDesktopApiTokensAreStable`；任务书三节由 `directive_spec_test` 的清单同源断言兜住（22 → **25 条**）。
