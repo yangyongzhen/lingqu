@@ -679,14 +679,15 @@ func cjhBinName(): String {
  */
 @When[os == "Windows"]
 let CJH_VENDOR_FILES: Array<(String, String)> = [
-    // cjh v1.6.26（selfcontained 五件套：exe + 4 DLL）
-    // 1.6.26 是**社区 issue 修复版**（#17 `endRound()` 收尾清 InterruptGate、#18 settings 未知键显式拒绝
-    // + `webKeepRunningOnDisconnect` 进白名单、#19 会话健康区分 `interrupted`/`corrupted`）——与 1.6.25 相比：
-    //   · `cjh.exe` 换了（566db00c…，官方附件 `cjh-windows-x64.exe` 同哈希，14,567,936 B）；
+    // cjh v1.6.27（selfcontained 五件套：exe + 4 DLL）
+    // 1.6.27 是**后台任务生命周期**修复版（#20 `ContinuationPolicy.needsContinuation` 增 `hasUnfinishedBgTask`
+    // 判据——`bash_start` 后没收割后台任务就强制续跑，不再允许模型纯文本交卷；#21 `shutdownBackgroundTasks`
+    // 先 `harvestAll` 再 `killAll`——无头 `--mode json` 下已完成的任务不再被误杀成"被取消"）。与 1.6.26 相比：
+    //   · `cjh.exe` 换了（570213d0…，官方附件 `cjh-windows-x64.exe` 同哈希，14,569,984 B）；
     //   · **随行 4 个 DLL 逐字节未变**（SDK 仍是 1.2.1：libcangjie-runtime 837b012f… / libboundscheck 73f0e691…），
     //     所以这一版只换 exe 就够，但清单照旧逐项点名核对（缺一个就会「窗口照起、https 全灭」）。
-    // 实测新 exe 在这套 DLL 下 `--version` → `cjh v1.6.26`。
-    ("cjh.exe", "566db00c2be7121328b62335edfe795211b4d839ffb1509cd89d9eca6d918ea1"),
+    // 实测新 exe 在这套 DLL 下 `--version` → `cjh v1.6.27`。
+    ("cjh.exe", "570213d011b503071367676b569ecfea2428005cae1989f7f939eab3e391d1de"),
     ("libcangjie-runtime.dll", "837b012f1a4fea2bc45e3042489c920e154d62405ba1f23c0ba45edf802365d7"),
     ("libboundscheck.dll", "73f0e691bdb231754e0c62429f50674f2b8f98ba7605260204d88c102f015433"),
     ("libssl-3-x64.dll", "bbaf8a8c37b4cfdd7fe5feee9ff1d0072078f430bb5ef2b3da38a600f4039b03"),
@@ -816,9 +817,9 @@ public func cjhVendorVerified(dir: String): Bool {
     return true
 }
 
-/** Linux 版随包二进制的 SHA256：单文件、静态链接，没有随行 DLL（与 Windows 形态不同）。1.6.26（社区 issue 修复版） */
+/** Linux 版随包二进制的 SHA256：单文件、静态链接，没有随行 DLL（与 Windows 形态不同）。1.6.27（后台任务生命周期修复版） */
 @When[os != "Windows"]
-let CJH_LINUX_SHA: String = "b04f22a4837aebfd977d1017f94004f407b609a27960e9ee67b13d55b946d415"
+let CJH_LINUX_SHA: String = "945146ff69f04326fde0a31ad818bff825209e5d9cb63fdb4dc33c7f97eb6f0e"
 
 @When[os != "Windows"]
 public func cjhVendorVerified(dir: String): Bool {

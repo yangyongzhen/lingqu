@@ -7,17 +7,20 @@
 
 | 平台 | 目录 | 产物形态 | 说明 |
 |---|---|---|---|
-| Windows x64 | `win-x64/` | `cjh.exe` + 4 个同目录 DLL | cjh 版本 **v1.6.26**（取自官方 selfcontained 包 `cjh-v1.6.26-windows-x64-selfcontained.zip`；包内 exe 与官方裸附件 `cjh-windows-x64.exe` 同哈希），实测 `--version` → `cjh v1.6.26` |
-| Linux x64 | `linux-x64/` | 单个 `cjh` | 静态链接，**没有随行 DLL**（形态与 Windows 不同，这是 cjh 官方分发形态决定的）；v1.6.26（`cjh-v1.6.26-linux-x64.tar.gz`），`--version` 实测 `cjh v1.6.26` |
+| Windows x64 | `win-x64/` | `cjh.exe` + 4 个同目录 DLL | cjh 版本 **v1.6.27**（取自官方 selfcontained 包 `cjh-v1.6.27-windows-x64-selfcontained.zip`；包内 exe 与官方裸附件 `cjh-windows-x64.exe` 同哈希），实测 `--version` → `cjh v1.6.27` |
+| Linux x64 | `linux-x64/` | 单个 `cjh` | 静态链接，**没有随行 DLL**（形态与 Windows 不同，这是 cjh 官方分发形态决定的）；v1.6.27（`cjh-v1.6.27-linux-x64.tar.gz`），`--version` 实测 `cjh v1.6.27` |
 
-来源与核对：AtomGit release [`v1.6.26`](https://atomgit.com/qq8864/cjh/releases/tag/v1.6.26)，
-包哈希与官方附件 digest 一致
-（selfcontained zip `66e10135…`、包内 exe `53e620a8…`、linux tar.gz `e1c68463…`、包内 `cjh-linux-x64` `e00464e1…`），解包后六个文件再逐个记进本仓清单。
+来源与核对：AtomGit release [`v1.6.27`](https://atomgit.com/qq8864/cjh/releases/tag/v1.6.27)，
+包哈希与 `SHA256SUMS-v1.6.27.txt` 逐项一致
+（selfcontained zip `5053ef7c…`、包内 exe `570213d0…`、linux tar.gz `efbdf9ac…`、包内 `cjh-linux-x64` `945146ff…`），解包后六个文件再逐个记进本仓清单。
 
-> **1.6.26 是「社区 issue 修复版」**：#17 `endRound()` 收尾清 InterruptGate（旧版一次中断后同回合每条 bash 都被判中断）、#18 `POST /api/settings` 未知键显式拒绝 + `webKeepRunningOnDisconnect` 进白名单、#19 会话健康区分 `interrupted`/`corrupted`（断线不再误标损坏）。与 1.6.25 相比**只换了 exe**（4 个随行 DLL 逐字节未变，SDK 仍是 1.2.1）。原 1.6.25 说明：v1.6.4 二进制因仓颉 SDK 1.2.0 缺陷**执行即崩溃**，
-> 本版改用 SDK 1.2.1 + stdx 1.2.1.1 重新构建双平台。与 1.6.24 相比，**随行 DLL 也换了**
+> **1.6.27 是「后台任务生命周期兜底」修复版**：#20 `ContinuationPolicy.needsContinuation` 增
+> `hasUnfinishedBgTask` 判据——`bash_start` 后未收割后台任务时强制续跑，不再允许模型纯文本交卷；
+> #21 `shutdownBackgroundTasks` 先 `harvestAll` 再 `killAll`——无头 `--mode json` 下已完成的任务不再被误杀成"被取消"。
+> 与 1.6.26 相比**只换了 exe**（4 个随行 DLL 逐字节未变，SDK 仍是 1.2.1）。1.6.26 说明：v1.6.4 二进制因仓颉 SDK 1.2.0 缺陷**执行即崩溃**，
+> 1.6.25 改用 SDK 1.2.1 + stdx 1.2.1.1 重新构建双平台。与 1.6.24 相比，**随行 DLL 也换了**
 > （`libcangjie-runtime.dll` / `libboundscheck.dll` 由 SDK 换版带出来，openssl 两件仍未变），
-> 所以这次必须**整套灌**（`--source ...-selfcontained.zip`），不能只换 exe。
+> 所以 1.6.25 那次必须**整套灌**（`--source ...-selfcontained.zip`），不能只换 exe。
 
 Windows 那四个 DLL 是**按名字 `dlopen`/`LoadLibrary` 加载**的，不在导入表里，缺一个的症状很隐蔽：
 
@@ -53,10 +56,10 @@ cd vendor/cjh && sha256sum -c SHA256SUMS
 ```bash
 # Windows 产物（exe + 4 DLL）：直接喂 cjh 仓 dist/ 下的官方发布包即可
 # 1.6.25 起建议用 selfcontained 包——随行 DLL 也随 SDK 换版
-./tools/vendor-cjh.sh --source <cjh>/dist/cjh-v1.6.25-windows-x64-selfcontained.zip --platform win-x64
+./tools/vendor-cjh.sh --source <cjh>/dist/cjh-v1.6.27-windows-x64-selfcontained.zip --platform win-x64
 
 # Linux 产物（单个 cjh）
-./tools/vendor-cjh.sh --source <cjh>/dist/cjh-v1.6.25-linux-x64.tar.gz --platform linux-x64
+./tools/vendor-cjh.sh --source <cjh>/dist/cjh-v1.6.27-linux-x64.tar.gz --platform linux-x64
 ```
 
 `--source` 收**目录或归档**（`.zip` / `.tar.gz`）；归档里的 `cjh-windows-x64.exe` / `cjh-linux-x64`

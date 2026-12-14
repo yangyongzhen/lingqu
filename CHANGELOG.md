@@ -5,6 +5,42 @@
 
 ---
 
+## [0.39.231] - 2026-12-14
+
+**随包 cjh 1.6.26 → 1.6.27：上游补了「后台任务生命周期」两个兜底（issue #20/#21）。**
+
+> **#20** `ContinuationPolicy.needsContinuation` 增 `hasUnfinishedBgTask` 判据——`bash_start` 之后
+> 没有收割后台任务时强制续跑，不再允许模型纯文本交卷（后台还在跑却报了"做完了"）；
+> **#21** `shutdownBackgroundTasks` 先 `harvestAll` 再 `killAll`——无头模式 `--mode json` 下
+> 已完成的任务不再被误杀成"被取消"。
+>
+> 对我们直接相关的是 #20：autoport 一轮里 agent 常用 `bash_start` 起交叉编译，后台还在编就交卷，
+> 落档会变成"它说迁好了、构建其实没结果"——正是 §4-63 那类假绿的另一副面孔。
+
+### Changed
+
+- **`vendor/cjh/` 升到 v1.6.27**：Windows `cjh.exe` 换成 `570213d0…`（14,569,984 B），
+  Linux `cjh` 换成 `945146ff…`（19,486,016 B）；**4 个随行 DLL 逐字节未变**（SDK 仍是 1.2.1），
+  `SHA256SUMS` 由 `tools/vendor-cjh.sh` 重算，`sha256sum -c` 全 OK。
+- **`src/cjh_host.cj`**：`CJH_VENDOR_FILES` 的 `cjh.exe` 条目与 `CJH_LINUX_SHA` 同步到 1.6.27 哈希，
+  注释写明"这一版只换 exe、DLL 没动"（下次升级别再误以为要全换）。
+- **`vendor/cjh/README.md`**：版本口径、来源链接（`SHA256SUMS-v1.6.27.txt`）、issue 说明改到 v1.6.27。
+- 旧版二进制留档在仓外 `E:/tmp/cjh-bak-1.6.26/`（两份都留，便于回退比对）。
+
+### 验证
+
+- 下载产物与上游 `SHA256SUMS-v1.6.27.txt` 逐项一致：`selfcontained zip 5053ef7c…`、
+  `linux.tar.gz efbdf9ac…`；解包后 `cjh-windows-x64.exe 570213d0…`、`cjh-linux-x64 945146ff…`。
+- 新 exe 实跑 `--version` → **`cjh v1.6.27`**（exit=0）。
+- 灌入走官方唯一入口 `tools/vendor-cjh.sh`（两个平台各一次），随后 `cd vendor/cjh && sha256sum -c SHA256SUMS` → 6/6 OK。
+
+### 未验
+
+- **#20 / #21 的行为复验未做**：需要"`bash_start` 起长任务、后台还在跑时让模型交卷"的现场，
+  本轮只升级二进制并核对哈希；cc-switch 迁移未动（仍停在 `build` / 10 条托盘族）。
+
+---
+
 ## [0.39.230] - 2026-12-13
 
 **随包 cjh 1.6.25 → 1.6.26：上游把我提的三个 issue（#17/#18/#19）全修了。**

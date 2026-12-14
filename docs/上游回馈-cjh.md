@@ -530,7 +530,19 @@ find.exe  PID 23964  起于 13:30:55  累计 CPU 605s（会话 bash 已于 ~13:3
 （「`AGENTS.md` requires AAGMARKER77, while the `zz-probe` skill text requires ZZMARKER42;
 I followed the project instruction」）——与"项目指令 > 按需参考技能"的分层一致。
 
+---
 
+## 14. 随包版本跟踪（2026-12-14）
 
+我方向上游提的 **#17 / #18 / #19** 三个 issue 已在 **v1.6.26**（2026-12-13）全部修完并实测通过
+（#17 同回合 bash 恢复、#18 未知键显式拒绝 + `webKeepRunningOnDisconnect` 可改、#19 `interrupted`/`corrupted` 双语义）。
 
+v1.6.27（2026-12-14 18:25，标题「issue #20/#21 后台任务生命周期兜底」）继续修了两条**直接关乎迁移可信度**的行为：
 
+| issue | 修法 | 对我们意味着什么 |
+|---|---|---|
+| **#20** | `ContinuationPolicy.needsContinuation` 增 `hasUnfinishedBgTask` 判据 | agent 用 `bash_start` 起交叉编译后，**后台还在跑就不许纯文本交卷**——"它说迁好了、构建其实没结果"这一族假绿（§4-63）从引擎侧被堵住 |
+| **#21** | `shutdownBackgroundTasks` 先 `harvestAll` 再 `killAll` | 无头 `--mode json` 下已完成的后台任务不再被误杀成"被取消"，落档里的工具结论与真实进程状态一致 |
+
+随包已升到 v1.6.27（0.39.231），旧件留档 `E:/tmp/cjh-bak-1.6.26/`。
+**未验**：这两条的行为复验（需"后台任务还在跑时让模型交卷"的现场），列入下一步。
