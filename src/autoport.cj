@@ -725,6 +725,20 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "     · `tauri_plugin_dialog` 这类**依赖段已移出、模块还在** ⇒ `use` 与调用点**成对**门控 + "
     d += "同签名降级实现（返回 `Err` 或固定沙箱路径），保证命令仍注册；\n"
     d += "     `R2-PORT-032` 的 note 会按特征把两类处置分别列出来，照它做别自己猜。\n"
+    // 0.39.231（2026-12-14 cc-switch 实测）：整模块那一类**换模块**两轮编到 0；
+    // 逐条补 cfg 跑了 174 轮仍在原地。写法与三个坑照抄即可，别再自己发明。
+    d += "  ①c **整模块缺失照这个写法做（两轮就能编到 0，别再逐条补 cfg）**：\n"
+    d += "     ```rust\n"
+    d += "     #[cfg(not(target_env = \"ohos\"))] mod tray;\n"
+    d += "     #[cfg(target_env = \"ohos\")] #[path = \"tray_ohos.rs\"] mod tray;   // 模块名不变 ⇒ 调用点不用改\n"
+    d += "     ```\n"
+    d += "     同签名 no-op 文件里：**已注册命令必须带 `#[tauri::command]`**（缺了报 `E0433 cannot find "
+    d += "__cmd__xxx`）；用 `app.get_webview_window()` 要 `use tauri::Manager;`；**别从 "
+    d += "`generate_handler!` 删命令**（删了前端拿到 `command not registered`），保留注册、回 `Err(\"平台限制\")` 即可。\n"
+    d += "     setup 里建托盘/菜单的整块、以及 `use tauri::tray::TrayIconBuilder;` 一起门控。\n"
+    d += "  ①d **链接期冒出 MSVC 风格参数**（`/MANIFEST:EMBED`、`/MANIFESTINPUT:`、`/DEBUG`、`/LIBPATH`）"
+    d += "而目标不是 Windows ⇒ 去 `build.rs` 查 `#[cfg(target_os = \"windows\")]`——它判的是**宿主**，"
+    d += "交叉编译时照样为真；改成读 `std::env::var(\"CARGO_CFG_TARGET_OS\") == Ok(\"windows\".into())`。\n";
     d += "  ② **平台条件编译补丁**：依赖层的差异用 `cfg(target_env = \"ohos\")` 依赖段、`[patch.crates-io]`、"
     d += "特性替换解决（同 R2-PORT-005/006/016 的口径——换等价实现，**顺手关掉的默认特性要补回来**）。\n"
     d += "  ③ **API → ArkWeb/鸿蒙系统能力映射**：原生能力（选文件/分享/开应用）用 `ohos_bridge.rs` + ArkTS "

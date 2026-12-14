@@ -1,5 +1,7 @@
 package lingqu.tests
 
+import std.collection.*
+
 import lingqu.port.*
 
 /*
@@ -118,4 +120,37 @@ public func testDesktopApiTokensAreStable(): Unit {    // 清单本身就是判�
     }
     @Assert(hasDialog, true)
     @Assert(hasTray, true)
+}
+
+/**
+ * 0.39.231：**整模块缺失**那一类必须聚合成一条建议（不再逐条列调用点）。
+ *
+ * 现场（2026-12-14 cc-switch）：032 报 36 处、真错误只有 10 处，全是托盘族；
+ * 逐条列点被 agent 读成"10 个地方要补 cfg"，174 轮仍在原地。
+ * 判据：① 只把整模块那一类收进聚合桶（dialog 类不算）；② 聚合文案里给出"换模块 + no-op + 登记限制"；
+ * ③ 文件去重（同一文件的多个调用点只出现一次文件）。
+ */
+@Test
+public func testWholeModuleGapsAreAggregated(): Unit {
+    let gaps = ArrayList<String>()
+    gaps.add("src\\tray.rs:18  tauri::menu  ← use tauri::menu::{Menu, MenuItem};")
+    gaps.add("src\\tray.rs:3496  tray_by_id(  ← let t = app.tray_by_id(id);")
+    gaps.add("src\\lib.rs:382  tray_by_id(  ← app.tray_by_id(TRAY_ID).is_some()")
+    gaps.add("src\\commands\\x.rs:12  .dialog(  ← app.dialog().file().pick_file(f);")
+    // ① 只挑整模块那一类：3 处（tray.rs 2 + lib.rs 1），dialog 那处不算
+    let whole = desktopApiWholeModuleGapsOf(gaps)
+    @Assert(whole.size, 3)
+    // ② 聚合文案：给出动作、不是逐条列点
+    let hint = desktopApiAggregateHintOf(gaps, whole)
+    @Assert(hint.contains("整模块缺失 3 处"), true)
+    @Assert(hint.contains("#[path"), true)
+    @Assert(hint.contains("no-op"), true)
+    @Assert(hint.contains("平台限制"), true)
+    @Assert(hint.contains("plugin-adaptation.md"), true)
+    // ③ 文件去重：tray.rs 两个点 → 只出现一次文件名；非本类的文件不该进聚合文案
+    @Assert(hint.contains("src\\tray.rs"), true)
+    @Assert(hint.contains("src\\commands\\x.rs"), false)
+    // 空输入 / 没有整模块缺口 → 空串（规则层据此不出这一段）
+    @Assert(desktopApiAggregateHintOf(gaps, ArrayList<String>()).size, 0)
+    @Assert(desktopApiWholeModuleGapsOf(ArrayList<String>()).size, 0)
 }

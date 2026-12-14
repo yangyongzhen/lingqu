@@ -367,6 +367,66 @@ public func desktopApiFixHintOf(token: String): String {
         "保证命令仍注册、不出现 command not found"
 }
 
+/** 从一条缺口里取命中的特征词（空串=没认出） */
+func gapTokenOf(gap: String): String {
+    for (tk in desktopApiTokens()) {
+        if (gap.contains(tk)) {
+            return tk
+        }
+    }
+    return ""
+}
+
+/**
+ * 纯函数：从"没门控的调用点"里挑出**整模块缺失**那一类（托盘 / 菜单 / 窗口装饰）。
+ *
+ * 为什么要单独挑出来：这一类与前一类**修法完全不同**（换模块 vs 成对门控），
+ * 而它被**逐条列点**时，agent 会读成"N 个地方要补 cfg"——2026-12-14 cc-switch 实测：
+ * 报 36 处、真错误 10 处，agent 逐条补 cfg 跑了 174 轮仍在原地；
+ * 换成"整块换 no-op 模块"后两轮编到 0。
+ */
+public func desktopApiWholeModuleGapsOf(gaps: ArrayList<String>): ArrayList<String> {
+    let out = ArrayList<String>()
+    for (g in gaps) {
+        let gapToken = gapTokenOf(g)
+        if (gapToken.size > 0 && desktopApiMissingWholeModuleOf(gapToken)) {
+            out.add(g)
+        }
+    }
+    return out
+}
+
+/** 纯函数：整模块缺失那一类的**一条**聚合建议（替代逐条列点；空输入回空串） */
+public func desktopApiAggregateHintOf(gaps: ArrayList<String>, whole: ArrayList<String>): String {
+    if (whole.size == 0) {
+        return ""
+    }
+    let files = ArrayList<String>()
+    for (g in whole) {
+        let parts = g.split(":")
+        if (parts.size > 0) {
+            let f = parts[0]
+            if (!files.contains(f)) {
+                files.add(f)
+            }
+        }
+    }
+    var fileList = ""
+    for (f in files) {
+        if (fileList.size > 0) {
+            fileList += " / "
+        }
+        fileList += f
+    }
+    return "**整模块缺失 ${whole.size} 处**（${fileList}）——这一类**别逐条补 cfg**：" +
+        "把 `mod <模块>;` 换成 `#[cfg(not(target_env = \"ohos\"))] mod m;` + " +
+        "`#[cfg(target_env = \"ohos\")] #[path = \"m_ohos.rs\"] mod m;` 的**同签名 no-op 模块**，" +
+        "setup 里建托盘/菜单的整块与已注册命令也一起处理（no-op 命令要带 `#[tauri::command]`），" +
+        "再把该能力登记为**平台限制**；照抄模板与四个坑见技能 " +
+        "`references/plugin-adaptation.md`「整个模块在 fork 里没有」。" +
+        "其余 ${gaps.size - whole.size} 处不属这一类，按下面的「依赖已移出」处置。"
+}
+
 public func desktopApiGateOutcome(srcDir: String): RuleOutcome {
     let o = RuleOutcome("R2-PORT-032", false, "", "", "")
     o.tier = T_GUIDE
@@ -377,8 +437,15 @@ public func desktopApiGateOutcome(srcDir: String): RuleOutcome {
     }
     // 按特征分类给处置：**整模块缺失**（托盘/菜单）与**依赖已移出**（dialog 等）修法完全不同，
     // 混成一句"加 cfg 门控"会害 agent 在托盘上原地打转（2026-12-13 cc-switch 实测）。
+    //
+    // 0.39.231：整模块那一类**不再逐条列点**，聚合成一条"换模块"建议——
+    // 逐条列点会被读成"N 处要补 cfg"（2026-12-14：36 处报点、10 处真错误、174 轮仍在原地）。
+    let whole = desktopApiWholeModuleGapsOf(gaps)
     var hints = ""
     for (tk in desktopApiTokens()) {
+        if (desktopApiMissingWholeModuleOf(tk)) {
+            continue
+        }
         var n: Int64 = 0
         for (g in gaps) {
             if (g.contains(tk)) {
@@ -389,11 +456,16 @@ public func desktopApiGateOutcome(srcDir: String): RuleOutcome {
             hints += "（本类 ${n} 处）${desktopApiFixHintOf(tk)}；"
         }
     }
-    let note = gapsNoteOf("鸿蒙没有这些桌面 API，但调用点没门控：",
-        gaps,
-        "按下表**分类处置**，别一律只补 cfg：" + hints +
-            "（2026-12-13 cc-switch：这一类 22 条，占当时 25 个错误的 88%；其中托盘/菜单那 10 条" +
-            "只补 cfg 完全不动，必须整块门控 + no-op + 登记平台限制）")
+    var note = "鸿蒙没有这些桌面 API，但调用点没门控：共 **${gaps.size} 处**。"
+    let agg = desktopApiAggregateHintOf(gaps, whole)
+    if (agg.size > 0) {
+        note += "\n\n① " + agg
+    }
+    if (hints.size > 0) {
+        note += "\n\n② 依赖已移出那一类（成对门控 + 同签名降级）：" + hints
+    }
+    note += "\n（2026-12-13 cc-switch：这一类 22 条占当时 25 个错误的 88%；" +
+        "2026-12-14 托盘那 10 条按「换模块」两轮编到 0，而逐条补 cfg 曾跑 174 轮仍在原地）"
     o.note = note
     return o
 }

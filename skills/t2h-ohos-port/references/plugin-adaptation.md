@@ -58,21 +58,57 @@
 
 **no-op 写法**（托盘在鸿蒙没有对应能力，别造假的实现）：
 
+> **2026-12-14 实测（cc-switch，10 条托盘族错误 → 0）**：下面这套"换模块"写法是走通过的，
+> 而且**四个坑都踩过了**，照抄即可，别再自己发明。
+
 ```rust
-// src/lib.rs —— 模块级门控（托盘子系统整体不进鸿蒙构建）
+// ── ① src/lib.rs：桌面侧整块门控，鸿蒙侧换成同签名 no-op 模块（别在原地逐条补 cfg）
 #[cfg(not(target_env = "ohos"))]
 mod tray;
+#[cfg(target_env = "ohos")]
+#[path = "tray_ohos.rs"]      // 关键：用 #[path] 换文件，模块名仍是 tray ⇒ 所有 crate::tray::xxx 调用点不用改
+mod tray;
+
 #[cfg(not(target_env = "ohos"))]
 mod tray_panel;
-
-// 需要在鸿蒙上仍存在的入口：同签名 no-op，调用方不用改
 #[cfg(target_env = "ohos")]
-pub fn setup_tray(_app: &tauri::AppHandle) -> Option<tauri::tray::TrayIcon> { None }
+#[path = "tray_panel_ohos.rs"]
+mod tray_panel;
 
-// 调用点：查托盘状态这类"有就更新、没有就算了"的语义，鸿蒙分支直接跳过
+// 模块内的 `use tauri::tray::TrayIconBuilder;` / setup 里的托盘构建块，同样整块门控
 #[cfg(not(target_env = "ohos"))]
-if let Some(tray) = app.tray_by_id("main") { tray.set_tooltip(Some(text))?; }
+use tauri::tray::TrayIconBuilder;
 ```
+
+```rust
+// ── ② src/tray_ohos.rs：每个被外部引用的符号都给同签名 no-op
+use tauri::Manager;                        // 坑②：no-op 里用 get_webview_window() 需要它
+pub const TRAY_ID: &str = "cc-switch";
+
+#[tauri::command]                          // 坑③：**已注册的命令必须带这个属性**
+pub fn take_tray_navigation() -> Option<TrayNavigation> { None }
+#[tauri::command]
+pub fn tray_app_page_seen(_app: tauri::AppHandle, _app_type: String) {}
+
+pub fn refresh_tray_menu(_app: &tauri::AppHandle) {}     // 调用点只当"有就刷、没有算了"⇒ 空实现
+pub fn reveal_main_window(window: &tauri::WebviewWindow, _src: &'static str) {
+    let _ = window.show();                                // 这条是真实现：窗口动作与托盘无关
+    let _ = window.set_focus();
+}
+pub fn hide_main_to_tray(_window: &tauri::Window) -> bool { false }   // 返回 false ⇒ 走正常关闭
+```
+
+**四个坑（都真实撞过，按顺序排查）**
+
+| # | 症状 | 原因 / 处置 |
+|---|---|---|
+| ① | 只把 `use` 门控，错误数不变 | **模块不存在**，光门控 `use` 不解决问题；必须换模块（`#[path]`）+ 同签名 no-op |
+| ② | `E0599 no method named get_webview_window`（在自己的 no-op 里） | 少 `use tauri::Manager;`（trait 不在作用域） |
+| ③ | `E0433 cannot find __cmd__take_tray_navigation / __tauri_command_name_xxx in tray` | no-op 顶上**已注册**的命令时，**漏了 `#[tauri::command]`**：`generate_handler!` 靠这个属性生成包装 |
+| ④ | 前端报 `command not registered` | 别从 `generate_handler!` 里删这 5 项；**保留注册 + 回 `Err("平台限制")`**，前端才能给出可读提示 |
+
+**落地顺序**（省轮次）：先换模块 → 编一次（错误从 N 掉到个位数）→ 按报错补符号 ≈ 两轮就能清零；
+比"逐条补 cfg"少一个数量级（cc-switch 上后者跑了 174 轮仍在原地）。
 
 **登记口径**：托盘/菜单/窗口装饰在鸿蒙属**平台限制（limit）**，不算 bug、**不计 A3 人工介入**；
 但"静默砍掉却写已适配"仍算移植失败（见下一节）。窗口类的 `maximizable` / `set_decorations`

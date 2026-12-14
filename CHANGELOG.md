@@ -5,6 +5,42 @@
 
 ---
 
+## [0.39.232] - 2026-12-14
+
+**「整模块缺失」这一族从"报 N 个调用点"改成"给一条换模块建议"——cc-switch 托盘族 10 个错误两轮编到 0。**
+
+> 现场（2026-12-14 cc-switch）：`tauri::tray` / `tauri::menu` 在鸿蒙 fork 里整块不存在，
+> `R2-PORT-032` 报了 **36 处**调用点、真错误只有 **10 处**；逐条列点被 agent 读成
+> "10 个地方要补 cfg"，174 轮仍在原地。换成"整块换 no-op 模块"后：换模块 → 编一次（10 → 5）→
+> 补齐 no-op 符号 → 编一次（5 → 0）。
+
+### Changed
+
+- **`R2-PORT-032` 的 note 改为聚合输出**（`src/port/desktop_api.cj`）：
+  整模块缺失那一类不再逐条列点，改为一条「**整模块缺失 N 处（文件去重）** ⇒ 换 `#[path]` no-op 模块 +
+  登记平台限制」的建议，并给出「其余 M 处按依赖已移出处理」的计数；依赖已移出那一类仍按特征分类。
+  新增纯函数 `desktopApiWholeModuleGapsOf` / `desktopApiAggregateHintOf`，用 `testWholeModuleGapsAreAggregated` 钉住。
+- **任务书补 `①c` / `①d`**（`src/autoport.cj`）：给出**可照抄的换模块写法**（`#[cfg] mod m;` +
+  `#[path = "m_ohos.rs"] mod m;`）与三个坑（已注册命令的 no-op 必须带 `#[tauri::command]`、`use tauri::Manager`、
+  别从 `generate_handler!` 删命令）；并新增一条**链接期**判据：链接行冒出 `/MANIFEST:EMBED` 这类 MSVC 参数
+  而目标不是 Windows ⇒ 去 `build.rs` 查 `#[cfg(target_os = "windows")]`（它判的是**宿主**）。
+- **技能补实测配方**（`skills/t2h-ohos-port/references/plugin-adaptation.md`）：把"换模块"整套写法、四个坑
+  与落地顺序（换模块 → 编一次 → 按报错补符号 ≈ 两轮）写进「整个模块在 fork 里没有」一节。
+- **`docs/踩坑清单.md` 续号 298 / 299**：`E0433 __cmd__xxx`（漏 `#[tauri::command]`）与
+  build.rs 宿主/目标 cfg 混淆导致的 `/MANIFEST` 误链。
+
+### 验证
+
+- cc-switch 交叉编译：`errorCount 10 → 5 → 0`，`exitCode=0`、`gates.passed=true`（三次 `lingqu-cli build` 落档）。
+- 五道门禁全绿（`test` 用例数见 `docs/进度记录.md`）。
+
+### 未验 / 现场另一条链
+
+- cc-switch 后续步骤（`hap` / `sign` / `deploy` / `verify`）在本轮末尾继续推进，读数写在
+  `docs/进度记录.md` 的 0.39.232 一节，**不在这条 CHANGELOG 条目的验证范围里**。
+
+---
+
 ## [0.39.231] - 2026-12-14
 
 **随包 cjh 1.6.26 → 1.6.27：上游补了「后台任务生命周期」两个兜底（issue #20/#21）。**
