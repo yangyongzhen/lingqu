@@ -78,6 +78,49 @@ let default_data_dir = dirs::data_dir().expect("…").join(&context.config().ide
 
 ---
 
+## 2.5 崩溃真因 A′：**home 目录** EPERM（`~/.<app>` 建目录，2026-12-15 cc-switch 真机）
+
+### 现象
+应用**装得上、起得来、1 秒后消失**：`aa start` 报 `start ability successfully`，8 秒后 `pidof <bundle>` 为空；
+`deploy` 落档只有 `pageLoaded=false`（**极容易误判成 §4-295 的白页**，然后去改 `visible` / `url` 白烧轮次）。
+
+### 根因
+`dirs::home_dir()` 在鸿蒙返回 `/storage/Users/currentUser`——那是**系统用户目录，应用进程无权写**。
+桌面写法把配置放 `~/.<app>`，于是 `create_dir_all` 直接 EPERM ⇒ `setup` hook 返回 Err ⇒
+tauri 在 setup 失败处 `panic!`，而这个 panic **跨 ArkWeb/ArkTS 的 FFI 边界展开** ⇒ 进程 SIGABRT
+（`panic = "unwind"` 也救不了：跨 FFI 展开一律 abort）。
+
+### 取证（三条判据，缺一不可）
+```bash
+hdc -t <sn> shell "hilog -x | grep -E 'appspawn|DFX_SignalHandler'"      # exit with signal:6
+hdc -t <sn> shell "ls -la /data/app/el2/100/base/<bundle>/files/"        # panic.log 在这里
+hdc -t <sn> file recv /data/app/el2/100/base/<bundle>/files/panic.log ./panic.log
+```
+`panic.log` 里会直接写着 `Failed to setup app: … IO 错误: /storage/Users/currentUser/.cc-switch:
+Operation not permitted (os error 1)`。两条死路别走：**hilog 不捕获 Rust stderr**（一行 panic 都没有）；
+`/data/log/faultlog/faultlogger/` 对 `hdc shell` 是 `Permission denied`，`hdc smode` 在未 debug 版本上
+直接 `Cannot set root run mode`。
+
+### 处置
+```rust
+pub fn get_home_dir() -> PathBuf {
+    // 鸿蒙：home 一律走应用沙箱（与 resolve_app_data_dir 同口径）
+    #[cfg(target_env = "ohos")]
+    { return PathBuf::from("/data/storage/el2/base/files"); }
+    #[cfg(not(target_env = "ohos"))]
+    { dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")) }
+}
+```
+- 改 `get_home_dir()` 比逐个改调用点省事：`~` 派生的一整族路径（配置 / 日志 / 数据库 / cache）一次全对上；
+- **只读**别的桌面应用配置（`~/.claude` / `~/.codex`）在鸿蒙没有意义 ⇒ 登记 limit、UI 显示「未扫描」，
+  别为了它造一个假 home；
+- 判据：改完 `build` → `hap` → `deploy` 要 `pageLoaded=true` 且 `pidof` 有值。
+
+> 同族：`dirs::data_dir()` / `dirs::config_dir()` / `dirs::cache_dir()` 在鸿蒙同样返桌面口径路径
+> （见本文 §2 的「崩溃真因 A」）。**凡是 `dirs::*` / `$HOME` / `%APPDATA%` 派生出来的写路径，全在嫌疑名单上。**
+
+---
+
 ## 3. 崩溃真因 B：`a webview with label 'main' already exists`
 
 ### 现象

@@ -511,7 +511,7 @@ public func autoportEnvMissingDetailOf(items: Array<EnvCheck>, scope: String): S
  * （`src/tests/version_test.cj`：漂了门禁就红，不靠"记得改"）。
  * 发版时 `cjpm.toml` / `cj-tauri.toml` / CHANGELOG / 这里共四处一起改（§6 从三处扩到四处）。
  */
-public let LINGQU_APP_VERSION: String = "0.39.233"
+public let LINGQU_APP_VERSION: String = "0.39.234"
 
 public class EnvCommand <: CommandHandler {
     public init() {}

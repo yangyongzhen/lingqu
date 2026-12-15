@@ -276,6 +276,11 @@ public func directiveClauses(): ArrayList<DirectiveClause> {
     out.add(DirectiveClause("## cfg 门控要连调用点", DIRECTIVE_WHEN_ALWAYS,
         "同轮三条 `cannot find function` 全是「定义被 cfg 掉、调用点还在」：只门控一半就会变成 E0425/E0433，" +
             "而且会把已通过的错误换成一族新的"))
+    out.add(DirectiveClause("## 可写路径", DIRECTIVE_WHEN_ALWAYS,
+        "2026-12-15 cc-switch 实测：`~/.cc-switch` 在鸿蒙上建目录直接 `Operation not permitted`，" +
+            "setup hook 返 Err ⇒ tauri panic ⇒ panic 跨 ArkWeb/ArkTS 的 FFI 边界展开 ⇒ 进程 SIGABRT" +
+            "（装得上、起得来、1 秒后消失，deploy 只报 pageLoaded=false，看着像白页）。" +
+            "不写这条，agent 会去改 visible / url，永远碰不到真因"))
     out.add(DirectiveClause("## 编译节奏", DIRECTIVE_WHEN_ALWAYS,
         "同轮 632 次 bash 只编了 4 次（≈158:1），轮次烧在读源码、落档不动；" +
             "不写死「改一类编一次」，agent 会把整轮花在调查上"))
@@ -696,6 +701,23 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "  `use`、`.dialog()`、`tray_by_id()`、`maximizable()`、`unminimize()` 这些**调用点**都要门控，\n"
     d += "  鸿蒙侧留同签名降级实现（返回 Err 或固定沙箱路径），保证命令仍注册、不出现 command not found；\n"
     d += "- 判据：改完再编，`E0425/E0433 cannot find …` 必须消失；若反而新增，八成就门控了定义没门控调用点。\n\n"
+
+    d += "## 可写路径：鸿蒙上没有可写的 home\n"
+    d += "- **`dirs::home_dir()` / `$HOME` / `/storage/Users/…` 在鸿蒙上不可写**：2026-12-15 cc-switch 实测，"
+    d += "`~/.cc-switch` 建目录直接 `Operation not permitted (os error 1)` ⇒ `setup` hook 返回 Err ⇒ "
+    d += "tauri 在 setup 失败处 panic ⇒ panic **跨 ArkWeb/ArkTS 的 FFI 边界展开** ⇒ 进程 SIGABRT。"
+    d += "真机症状是「装得上、起得来、1 秒后消失」，`deploy` 落档只有 `pageLoaded=false`——"
+    d += "**别把它当白页去改 `visible` / `url`**；\n"
+    d += "- 修法只有一条：**凡会被写的东西（配置 / 日志 / 数据库 / 缓存）都走应用沙箱**——"
+    d += "`/data/storage/el2/base/files`（与 `resolve_app_data_dir` 同口径）。省事做法是在 "
+    d += "`get_home_dir()` 里加 `#[cfg(target_env = \"ohos\")]` 分支返回这个目录：`~` 派生出来的一整族路径"
+    d += "一次全对上，比逐个改调用点少踩坑；\n"
+    d += "- 反过来，**只读**别的桌面应用配置（`~/.claude`、`~/.codex` 之类）在鸿蒙上没有意义："
+    d += "登记为**平台限制**、UI 显示「未扫描」，不要为了它去造一个假 home；\n"
+    d += "- 判据：修完 `deploy` 要 `pageLoaded=true`；若进程仍在启动后消失，先取证据——\n"
+    d += "  `hdc shell ls /data/app/el2/100/base/<bundle>/files/` 找 `panic.log` / `crash.log`，"
+    d += "再 `hdc file recv` 取回（**鸿蒙 hilog 不捕获 Rust stderr**，日志里一行 panic 都看不到）；"
+    d += "`/data/log/faultlog/` 对 shell 用户是 Permission denied，别在那儿耗。\n\n"
 
     d += "## 编译节奏：改一类编一次，只认落档\n"
     d += "- **一次只改一类错误**（同一 error code + 同一成因），改完立刻 `lingqu-cli build --path .`；\n"

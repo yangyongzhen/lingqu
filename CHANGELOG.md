@@ -5,6 +5,49 @@
 
 ---
 
+## [0.39.234] - 2026-12-15
+
+**cc-switch 的"白页"重新定性为「启动即崩（SIGABRT）」——根因是鸿蒙上 `~` 不可写，知识落进任务书 / 技能 / 踩坑三层。**
+
+> 昨天交接写的是"真机白页"，今天按 pid 取 hilog 才看清：`aa start` 报成功、8 秒后 `pidof` 为空、
+> `appspawn` 写 `exit with signal:6`。沙箱里 `files/panic.log` 一行给出真因：
+> `Failed to setup app: error encountered during setup hook: IO 错误: /storage/Users/currentUser/.cc-switch:
+> Operation not permitted (os error 1)`。即 `dirs::home_dir()` 在鸿蒙返**系统用户目录**（不可写）⇒
+> `setup` 返 Err ⇒ tauri panic ⇒ panic 跨 ArkWeb/ArkTS 的 FFI 边界展开 ⇒ SIGABRT。
+> `panic = "unwind"` 救不了：跨 FFI 展开一律 abort。
+
+### Added
+
+- **任务书新增 `## 可写路径`**（`src/autoport.cj` 的 `directiveClauses()` + 正文；
+  `docs/任务书规范.md` §3 同源清单；`directive_spec_test` 小节数 **25 → 26**）：
+  写清「`dirs::home_dir()` / `$HOME` / `/storage/Users/…` 在鸿蒙不可写 ⇒ setup Err ⇒ panic 跨 FFI ⇒ SIGABRT」、
+  修法（**凡会被写的一律走 `/data/storage/el2/base/files`**；最省事是给 `get_home_dir()` 加
+  `#[cfg(target_env = "ohos")]` 分支）、只读类登记 limit 的口径，以及取证判据
+  （沙箱 `files/panic.log` + `hdc file recv`；**hilog 不捕获 Rust stderr**；`/data/log/faultlog/` 对 shell 是 Permission denied）。
+- **技能** `skills/t2h-ohos-port/references/startup-and-first-screen.md` 新增 §2.5「崩溃真因 A′：home 目录 EPERM」，
+  含现象 / 根因 / 三条取证判据 / 处置代码，并点明 `dirs::data_dir()` / `config_dir()` / `cache_dir()` 同族。
+- **`docs/踩坑清单.md` 续号 300**（清单"当前用到"计数同步 300）。
+
+### Changed
+
+- 版本三处一致 **0.39.234**（`cjpm.toml` / `cj-tauri.toml` / `LINGQU_APP_VERSION`），
+  `cj-tauri sync desktop` + `sync ohos` 已重跑。
+
+### 验证
+
+- **真机**：cc-switch 打补丁 → `build`（`exitCode=0` / `errorCount=0` / `assetDiff 109/109`）→
+  `hap`（`signed=true`、`.so` 进 `arm64-v8a`）→ `deploy`：**`pageLoaded=true`**、`pidof` 有值、进程存活，
+  `files/panic.log` 不再增长；截图从"闪退回桌面"变为应用自己的页面。
+- 五道门禁读数见 `docs/进度记录.md`。
+
+### 未验 / 已知残留（下一版）
+
+- 界面已加载，但停在应用自己的 React 错误边界（「界面遇到了问题」）。hilog 给出真因：
+  `TypeError: Cannot read properties of null (reading 'getItem')` ⇒ ArkWeb 里 `localStorage` 是 `null`
+  （DOM storage 未开）。**本版未处置**，属迁移的下一条。
+
+---
+
 ## [0.39.233] - 2026-12-15
 
 **随包 cjh 1.6.27 → 1.6.29（上游 release 标题：工具 schema loadout / 执行纪律 / bash 管道错误）。**

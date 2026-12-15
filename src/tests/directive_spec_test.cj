@@ -56,7 +56,9 @@ public func testClausesAreWellFormed(): Unit {
     // 22 → 25（0.39.228 三条行为纪律：「回退纪律」/「cfg 门控要连调用点」/「编译节奏」，
     //        现场来自 2026-12-13 cc-switch：21 文件整批撤 ⇒ 25 错反弹 77 错、三条只门控定义、
     //        632 次 bash 只编 4 次）
-    @Expect(clauses.size, 25)
+    // 25 → 26（「可写路径」，0.39.234）：2026-12-15 cc-switch 实测 —— `~/.cc-switch` 在鸿蒙不可写 ⇒
+    //        setup hook 返 Err ⇒ panic 跨 FFI 展开 ⇒ SIGABRT，deploy 只报 pageLoaded=false（像白页）
+    @Expect(clauses.size, 26)
     let seen = ArrayList<String>()
     for (c in clauses) {
         @Assert(c.section.size > 0)
