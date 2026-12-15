@@ -5,6 +5,43 @@
 
 ---
 
+## [0.39.235] - 2026-12-15
+
+**「前端起来了但界面报错」进任务书：ArkWeb 默认不开 DOM storage，`localStorage` 是 `null`。**
+
+> 同一天 cc-switch 的第二颗雷（第一颗见 0.39.234）。现象极容易误判：`assetDiff.matched=109`（前端资源确实在 `.so` 里）、
+> `deploy` 的 `pageLoaded=true`、`pidof` 有值，真机却是应用自己的 React 错误边界「界面遇到了问题」。
+> hilog 的 `ARKWEB-CONSOLE` 给了真因：`TypeError: Cannot read properties of null (reading 'getItem')`
+> ⇒ ArkWeb 里 `window.localStorage` 是 **`null`**（不是空对象）⇒ 前端第一处 `getItem` 就抛。
+
+### Added
+
+- **任务书新增 `## 前端起来了但界面报错（ArkWeb 开关缺位）`**（`src/autoport.cj` 的 `directiveClauses()` + 正文；
+  `docs/任务书规范.md` §3；`directive_spec_test` 小节数 **26 → 27**）：写清现象 / 根因 / **改哪里的钥匙**
+  （ohpm 包 `@ohos-rs/ability` 的 `DefaultWebview.ets` 属性链补 `.domStorageAccess(true)`，**改 Rust 与 `.so` 无效**）
+  / 判据，并附 `pageLoaded=false` 的**时序假阴性**处置顺序（先 `pidof` + 截图，再复跑 deploy，别急着重编）。
+- **技能** `skills/t2h-ohos-port/references/startup-and-first-screen.md` 新增 §2.6，含真实 hilog 片段、
+  临时验证与可复现两种改法、以及"页面加载完成 ≠ 界面可用"的口径。
+- **`docs/踩坑清单.md` 续号 301**（"当前用到"计数同步 301）。
+
+### Changed
+
+- 版本三处一致 **0.39.235**，`cj-tauri sync desktop` + `sync ohos` 已重跑。
+
+### 验证
+
+- **真机**：给 `DefaultWebview.ets` 的 `Web(...)` 链补 `.domStorageAccess(true)` → `hap`（`signed=true`）→ `deploy`：
+  界面从「界面遇到了问题」变为 **完整 CC Switch 界面 + 欢迎引导 1/10**（截图为准），`ARKWEB-CONSOLE` 不再有 `getItem` 报错。
+- 五道门禁读数见 `docs/进度记录.md`。
+
+### 未验 / 待办
+
+- 该补丁目前落在 `gen/ohos/oh_modules` 里（`ohpm install` 会覆盖），**未做成可复现的 vendored `file:` 依赖**；
+  也未给上游（`openharmony-ability` / wry 的 OHOS 实现）提 issue —— `docs/上游回馈-cjh.md` 之外还缺一份
+  「tauri 鸿蒙栈」的上游回馈记录。
+
+---
+
 ## [0.39.234] - 2026-12-15
 
 **cc-switch 的"白页"重新定性为「启动即崩（SIGABRT）」——根因是鸿蒙上 `~` 不可写，知识落进任务书 / 技能 / 踩坑三层。**

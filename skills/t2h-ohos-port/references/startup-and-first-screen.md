@@ -121,6 +121,46 @@ pub fn get_home_dir() -> PathBuf {
 
 ---
 
+## 2.6 页面起来了但界面报错：**ArkWeb 没开 DOM storage**（2026-12-15 cc-switch 真机）
+
+### 现象
+`deploy` 报 `pageLoaded=true`、`pidof <bundle>` 有值、`assetDiff.matched` 也正常，
+真机上却是**应用自己的错误页**（React 错误边界「界面遇到了问题」/ 空白）。hilog 里能看到：
+
+```
+ARKWEB-CONSOLE: "[i18n] Failed to read stored language preference TypeError: Cannot read properties of null (reading 'getItem')"
+ARKWEB-CONSOLE: "TypeError: Cannot read properties of null (reading 'getItem')", source: tauri://localhost/assets/xxx-*.js
+```
+
+### 根因
+**ArkWeb 默认不开 DOM storage**，`window.localStorage` 是 **`null`**（不是空对象、也不是抛 SecurityError）⇒
+前端第一处 `localStorage.getItem(...)` 立刻 TypeError，被 React 错误边界接住。
+「页面加载完成」≠「界面可用」（§4-63 假绿的现场版）。
+
+### 处置（改哪里很关键）
+开关在 **ArkTS 侧**，不在你的 Rust 代码里：ohpm 包 `@ohos-rs/ability` 的
+`src/main/ets/webview/DefaultWebview.ets` 里那条属性链
+
+```ts
+Web({ src: "", controller: data.controller as web_webview.WebviewController })
+  .javaScriptAccess(data?.javascriptEnable)
+  .domStorageAccess(true)          // ← 缺这一行就会 localStorage=null
+```
+
+- **临时验证**：直接改 `gen/ohos/oh_modules/.ohpm/@ohos-rs+ability@<ver>/…/DefaultWebview.ets`，
+  再 `hap` + `deploy`（hvigor 会重编 ArkTS，不需要重编 `.so`）；
+- **要可复现**：把该包 vendored 成本地 `file:` 依赖（或换带该属性的版本）——`ohpm install` 会把手改覆盖掉；
+- **别在 Rust 里找**：`webview.set_storage`/wry 配置改不到这个开关，白烧轮次。
+
+### 判据
+`ARKWEB-CONSOLE` 不再有 `getItem` 报错，且**截图**是正常业务界面。
+
+> **`pageLoaded=false` 的时序假阴性**：`deploy` 只抓 40 行 hilog，页面稍慢时 `OnPageEnd` 还没打出来就判 false。
+> 正确顺序是 `pidof <bundle>` → 截图 → 界面正常就**复跑一次 deploy** 取读数，别急着重编 `.so`。
+> 反过来也成立：`pageLoaded=true` 不能证明界面可用（本节就是）。
+
+---
+
 ## 3. 崩溃真因 B：`a webview with label 'main' already exists`
 
 ### 现象

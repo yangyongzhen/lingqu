@@ -58,7 +58,9 @@ public func testClausesAreWellFormed(): Unit {
     //        632 次 bash 只编 4 次）
     // 25 → 26（「可写路径」，0.39.234）：2026-12-15 cc-switch 实测 —— `~/.cc-switch` 在鸿蒙不可写 ⇒
     //        setup hook 返 Err ⇒ panic 跨 FFI 展开 ⇒ SIGABRT，deploy 只报 pageLoaded=false（像白页）
-    @Expect(clauses.size, 26)
+    // 26 → 27（「前端起来了但界面报错」，0.39.235）：同一天 cc-switch —— ArkWeb 默认不开 DOM storage ⇒
+    //        localStorage 为 null ⇒ 前端 TypeError ⇒ 应用自己的错误边界，而 pageLoaded 仍是 true
+    @Expect(clauses.size, 27)
     let seen = ArrayList<String>()
     for (c in clauses) {
         @Assert(c.section.size > 0)

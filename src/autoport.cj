@@ -276,6 +276,10 @@ public func directiveClauses(): ArrayList<DirectiveClause> {
     out.add(DirectiveClause("## cfg 门控要连调用点", DIRECTIVE_WHEN_ALWAYS,
         "同轮三条 `cannot find function` 全是「定义被 cfg 掉、调用点还在」：只门控一半就会变成 E0425/E0433，" +
             "而且会把已通过的错误换成一族新的"))
+    out.add(DirectiveClause("## 前端起来了但界面报错", DIRECTIVE_WHEN_ALWAYS,
+        "2026-12-15 cc-switch 实测：ArkWeb 默认**不开 DOM storage** ⇒ `window.localStorage` 是 `null` ⇒ " +
+            "前端 `getItem` 立刻 TypeError ⇒ React 错误边界（真机是应用自己的「界面遇到了问题」），" +
+            "而 `deploy` 仍报 `pageLoaded=true`。不知道怎么开 `.domStorageAccess(true)` 就会去翻前端代码白烧轮次"))
     out.add(DirectiveClause("## 可写路径", DIRECTIVE_WHEN_ALWAYS,
         "2026-12-15 cc-switch 实测：`~/.cc-switch` 在鸿蒙上建目录直接 `Operation not permitted`，" +
             "setup hook 返 Err ⇒ tauri panic ⇒ panic 跨 ArkWeb/ArkTS 的 FFI 边界展开 ⇒ 进程 SIGABRT" +
@@ -902,6 +906,26 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "③ 重跑 `lingqu-cli build --path .`（或 `t2h:build`）。\n"
     d += "- 判据：`build` 落档的 `assetDiff` 里 `matched` 不为 0，且 `missingInSo` / `staleInSo` 都为空。\n"
     d += "- **别走的路**：把 `dist/` 手工塞进 `rawfile/`（那是死资源，真机读不到）、或只重打 HAP 不重编 `.so`。\n\n"
+
+    // 0.39.235（2026-12-15 cc-switch 真机）：前端资源确实进了 `.so`、pageLoaded 也 true，
+    // 真机却是应用自己的错误边界页——ArkWeb 默认不开 DOM storage，localStorage 是 null。
+    // 这条只在"页面起来了但业务 JS 崩"时才出现，agent 不知道就会去改前端代码。
+    d += "## 前端起来了但界面报错（ArkWeb 开关缺位）\n"
+    d += "- 现象：`deploy` 报 `pageLoaded=true`、`pidof` 有值，真机却是**应用自己的错误页**"
+    d += "（React 错误边界「界面遇到了问题」/ 空白）；hilog 里 `ARKWEB-CONSOLE` 有 "
+    d += "`TypeError: Cannot read properties of null (reading 'getItem')`；\n"
+    d += "- 根因：**ArkWeb 默认不开 DOM storage**，`window.localStorage` 是 **`null`**（不是空对象）⇒ "
+    d += "前端第一处 `localStorage.getItem(...)` 立刻 TypeError ⇒ 渲染成错误页。"
+    d += "`pageLoaded=true` 只代表「页面加载完成」，**不代表界面可用**（§4-63 假绿的另一副面孔）；\n"
+    d += "- 处置：Web 组件必须显式开 `.domStorageAccess(true)`。它不在你的 Rust 代码里，而在 ohpm 包 "
+    d += "`@ohos-rs/ability` 的 `src/main/ets/webview/DefaultWebview.ets`（`Web({...}).javaScriptAccess(...)` "
+    d += "那串属性链）：\n"
+    d += "  · 临时验证：给 `gen/ohos/oh_modules/.ohpm/@ohos-rs+ability@<ver>/…/DefaultWebview.ets` 的 "
+    d += "`Web(...)` 链补一行 `.domStorageAccess(true)`，再 `hap` + `deploy`（hvigor 会重编 ArkTS）；\n"
+    d += "  · 要可复现：把该包 vendored 成本地 `file:` 依赖（或换带该属性的版本）——`ohpm install` 会把手改覆盖掉；\n"
+    d += "- 判据：hilog 的 `ARKWEB-CONSOLE` 不再有 `getItem` 报错，且**截图**是正常业务界面。\n"
+    d += "- **别被 `pageLoaded=false` 骗**：deploy 只抓 40 行 hilog，页面稍慢一点 `OnPageEnd` 还没出来就判 false。"
+    d += "先 `hdc shell pidof <bundle>` + 截图；进程活着、界面正常就复跑一次 deploy 拿读数，别急着重编。\n\n"
 
     // 0.39.100（note-gen-2 实测，2026-11-09）：⑤ build 过了接 ⑥ hap，工具如实报
     // 「找不到鸿蒙工程脚手架 <src-tauri>/gen/ohos/build-profile.json5 —— 先用 cargo tauri ohos init --ci 生成」，
