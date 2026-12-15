@@ -5,6 +5,34 @@
 
 ---
 
+## [0.39.233] - 2026-12-15
+
+**随包 cjh 1.6.27 → 1.6.29（上游 release 标题：工具 schema loadout / 执行纪律 / bash 管道错误）。**
+
+### Changed
+
+- **`vendor/cjh/` 升到 v1.6.29**：Windows `cjh.exe` → `21541ad5…`（14,577,152 B），
+  Linux `cjh` → `fb41fd9f…`（19,491,528 B）；**4 个随行 DLL 逐字节未变**（SDK 仍是 1.2.1），
+  `SHA256SUMS` 由 `tools/vendor-cjh.sh` 重算，`sha256sum -c` **6/6 OK**。
+- **`src/cjh_host.cj` 的 `CJH_VENDOR_FILES` / `CJH_LINUX_SHA`** 同步到新哈希（验不过就不执行的语义不变）。
+- **版本三处一致 0.39.233**（`cjpm.toml` / `cj-tauri.toml` / `LINGQU_APP_VERSION`），
+  `cj-tauri sync desktop` + `sync ohos` 已重跑（否则门禁 ③ 报骨架漂移）。
+
+### 本轮灌入形态（与 1.6.27 不同，下次照这个来）
+
+- 1.6.29 官方**只发单 exe 包**：`cjh-v1.6.29-windows-x64.zip` 里只有 `cjh-windows-x64.exe`，**没有 selfcontained 包**；
+  所以灌 Windows 要先把新 exe 与**现有 4 个 DLL** 拼进同一个源目录，再喂 `tools/vendor-cjh.sh --source <dir> --platform win-x64`。
+- Linux 仍是单文件包 `cjh-v1.6.29-linux-x64.tar.gz`（包内 `cjh-linux-x64`）。
+- 包哈希与官方 release 附件 digest 逐项一致（windows zip `661f496e…` / linux tar.gz `40528d25…`）；
+  这一版没有 `SHA256SUMS-v1.6.29.txt` 附件，核对口径改为 **release API 的附件 digest**。
+
+### 验证
+
+- 新 exe 实跑 `--version` → **`cjh v1.6.29`**（exit=0，说明随行 DLL 闭包可用）。
+- 五道门禁读数见 `docs/进度记录.md`；Linux 二进制本轮**只做哈希核对，未在 Linux 机器实跑**。
+
+---
+
 ## [0.39.232] - 2026-12-14
 
 **「整模块缺失」这一族从"报 N 个调用点"改成"给一条换模块建议"——cc-switch 托盘族 10 个错误两轮编到 0。**

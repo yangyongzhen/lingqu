@@ -7,20 +7,22 @@
 
 | 平台 | 目录 | 产物形态 | 说明 |
 |---|---|---|---|
-| Windows x64 | `win-x64/` | `cjh.exe` + 4 个同目录 DLL | cjh 版本 **v1.6.27**（取自官方 selfcontained 包 `cjh-v1.6.27-windows-x64-selfcontained.zip`；包内 exe 与官方裸附件 `cjh-windows-x64.exe` 同哈希），实测 `--version` → `cjh v1.6.27` |
-| Linux x64 | `linux-x64/` | 单个 `cjh` | 静态链接，**没有随行 DLL**（形态与 Windows 不同，这是 cjh 官方分发形态决定的）；v1.6.27（`cjh-v1.6.27-linux-x64.tar.gz`），`--version` 实测 `cjh v1.6.27` |
+| Windows x64 | `win-x64/` | `cjh.exe` + 4 个同目录 DLL | cjh 版本 **v1.6.29**（取自官方单 exe 包 `cjh-v1.6.29-windows-x64.zip`，包内即 `cjh-windows-x64.exe`；这一版官方**没有** selfcontained 包，随行 DLL 沿用 1.6.25 那套），实测 `--version` → `cjh v1.6.29` |
+| Linux x64 | `linux-x64/` | 单个 `cjh` | 静态链接，**没有随行 DLL**（形态与 Windows 不同，这是 cjh 官方分发形态决定的）；v1.6.29（`cjh-v1.6.29-linux-x64.tar.gz`），`--version` 实测 `cjh v1.6.29` |
 
-来源与核对：AtomGit release [`v1.6.27`](https://atomgit.com/qq8864/cjh/releases/tag/v1.6.27)，
-包哈希与 `SHA256SUMS-v1.6.27.txt` 逐项一致
-（selfcontained zip `5053ef7c…`、包内 exe `570213d0…`、linux tar.gz `efbdf9ac…`、包内 `cjh-linux-x64` `945146ff…`），解包后六个文件再逐个记进本仓清单。
+来源与核对：AtomGit release [`v1.6.29`](https://atomgit.com/qq8864/cjh/releases/tag/v1.6.29)，
+包哈希与官方 release 附件 digest 逐项一致
+（windows zip `661f496e…`、包内 exe `21541ad5…`、linux tar.gz `40528d25…`、包内 `cjh-linux-x64` `fb41fd9f…`），解包后六个文件再逐个记进本仓清单。
 
-> **1.6.27 是「后台任务生命周期兜底」修复版**：#20 `ContinuationPolicy.needsContinuation` 增
-> `hasUnfinishedBgTask` 判据——`bash_start` 后未收割后台任务时强制续跑，不再允许模型纯文本交卷；
-> #21 `shutdownBackgroundTasks` 先 `harvestAll` 再 `killAll`——无头 `--mode json` 下已完成的任务不再被误杀成"被取消"。
-> 与 1.6.26 相比**只换了 exe**（4 个随行 DLL 逐字节未变，SDK 仍是 1.2.1）。1.6.26 说明：v1.6.4 二进制因仓颉 SDK 1.2.0 缺陷**执行即崩溃**，
-> 1.6.25 改用 SDK 1.2.1 + stdx 1.2.1.1 重新构建双平台。与 1.6.24 相比，**随行 DLL 也换了**
-> （`libcangjie-runtime.dll` / `libboundscheck.dll` 由 SDK 换版带出来，openssl 两件仍未变），
-> 所以 1.6.25 那次必须**整套灌**（`--source ...-selfcontained.zip`），不能只换 exe。
+> **1.6.29 是「工具 schema loadout / 执行纪律 / bash 管道错误」修复版**（上游 release 标题原文）。
+> 与 1.6.27 相比**只换了双平台二进制**（4 个随行 DLL 逐字节未变，SDK 仍是 1.2.1）；
+> 注意这一版官方只发单 exe 包，灌入时要把新 exe 与现有 4 个 DLL 拼进同一个源目录再喂 `vendor-cjh.sh`。
+> 1.6.27 说明：**后台任务生命周期兜底**——#20 `ContinuationPolicy.needsContinuation` 增
+> `hasUnfinishedBgTask` 判据（`bash_start` 后未收割后台任务时强制续跑），#21 `shutdownBackgroundTasks`
+> 先 `harvestAll` 再 `killAll`（无头 `--mode json` 下已完成的任务不再被误杀成"被取消"）。
+> 1.6.26 说明：v1.6.4 二进制因仓颉 SDK 1.2.0 缺陷**执行即崩溃**，1.6.25 改用 SDK 1.2.1 + stdx 1.2.1.1
+> 重新构建双平台；与 1.6.24 相比**随行 DLL 也换了**（`libcangjie-runtime.dll` / `libboundscheck.dll`
+> 由 SDK 换版带出来，openssl 两件仍未变），所以 1.6.25 那次必须**整套灌**（`--source ...-selfcontained.zip`）。
 
 Windows 那四个 DLL 是**按名字 `dlopen`/`LoadLibrary` 加载**的，不在导入表里，缺一个的症状很隐蔽：
 
