@@ -34,11 +34,18 @@
   界面从「界面遇到了问题」变为 **完整 CC Switch 界面 + 欢迎引导 1/10**（截图为准），`ARKWEB-CONSOLE` 不再有 `getItem` 报错。
 - 五道门禁读数见 `docs/进度记录.md`。
 
-### 未验 / 待办
+### 补记（2026-12-16，发版前）
 
-- 该补丁目前落在 `gen/ohos/oh_modules` 里（`ohpm install` 会覆盖），**未做成可复现的 vendored `file:` 依赖**；
-  也未给上游（`openharmony-ability` / wry 的 OHOS 实现）提 issue —— `docs/上游回馈-cjh.md` 之外还缺一份
-  「tauri 鸿蒙栈」的上游回馈记录。
+- DOM storage 补丁已做成**可复现的 vendored `file:` 依赖**（cc-switch 仓 `6d825ff5` → AtomGit
+  `qq8864/cc-switch-ohos-port`）：删 `oh_modules` 重装后 `hap`（`built=true/errors=0/signed=true`）→
+  `deploy`（`installed=true/started=true/hilogHealthy=true`）真机复验界面正常（`docs/screenshots/03-verify-vendor.jpeg`）。
+- 上游回馈已提：`harmony-contrib/openharmony-ability#161`（默认未开 `domStorageAccess`）、
+  `yangyongzhen/tauri#1`（`home_dir()` 在 OHOS 返回不可写路径），记录见
+  [`docs/上游回馈-tauri-ohos.md`](docs/上游回馈-tauri-ohos.md)。
+- 鸿蒙侧 `targets/ohos` 重验通过：`build-hap.sh` BUILD SUCCESSFUL、HAP 13,830,418 B（**unsigned，未上真机**）、
+  `cj-tauri check` 通过。
+- 发版门禁：`./scripts/test.sh` 全绿（`TOTAL=836 / FAILED=0 / ERROR=0`，`build-biz` / `targets/desktop` / `cli`
+  均 0 warning，`cj-tauri check` + 页面脚本语法 + CLI DLL 闭包自检 PASS）。
 
 ---
 
