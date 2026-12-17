@@ -34,7 +34,7 @@
 > Its distinguishing feature is a **self-evolution flywheel**: the agent writes its own lessons to
 > `<project>/.lingqu/notes/`, unknown errors accumulate as normalized signatures in
 > `.lingqu/diagnose/misses.jsonl`, and only after human review do they become fingerprints / rules / skills
-> that the next run consumes. 836 unit tests, six local gates, MIT.
+> that the next run consumes. 843 unit tests, six local gates, MIT.
 
 ---
 
@@ -44,11 +44,13 @@
 |---|---|
 | **项目进度** | **100%（A1–A5 全部达成）** |
 | **技术基础** | 本项目**站在两个已开源项目之上**，不复刻基础件、聚焦迁移工具链本身：外壳/UI 框架 [**cj-tauri**](https://atomgit.com/qq8864/cj-tauri)（仓颉 + 系统 WebView 的跨端应用框架）与内置 AI 引擎 [**cjh**](https://atomgit.com/qq8864/cjh)（仓颉 Coding Agent Harness，进程外 REST+WS）——两者同为本人开源（MIT），已分别在桌面与鸿蒙真机验证 |
-| **最后更新** | 2026-12-16 |
+| **最后更新** | 2026-12-17 |
 
-**进度描述**：**0.39.208（进度 95% → 100%）**：本轮把验收账收口。① **A1 五个样本完整链**——本机五样本 `hap/deploy/verify/report` 四份落档全齐：EcoPaste 85% · dbx 83% · rust-music 100% · m3u8dl-tauri 80% · **note-gen 100%**（均值 89.6%）；并修掉一处会让报告与落档不一致的隐患：五份 `report` 全部比 `verify` 旧（最早停在 11-03），已按当日最新落档重生成（§4-133 过期快照）。② **note-gen 补齐尾款**（`pnpm build` → `cargo tauri ohos init` → `port --apply` → 交叉编译 → `sign --auto --newKeys` → `hap` → `deploy` → `verify`）：`.so` **31,834,408 B**、前端指纹 **679/679**、signed HAP **33,611,070 B**、真机 `installed/started/pageLoaded` 全 true、`verify` **100%（3/3）**。③ **沿途修掉四个「判据只说存在、不问内容」的工具缺陷**：`R2-PORT-002` 只改一处 tauri 版本（target 段仍写 =2.11.6 ⇒ cargo 选版失败）、`R2-PORT-006` 见 `[patch` 就跳过（实际只换了 clipboard、tauri 仍是 crates.io 版 ⇒ GTK 链进图）、`R2-PORT-025` 移出 dialog 插件却没同步门控 `capabilities`、`R2-PORT-020` 不认 `cfg(target_os="linux")` 段头（keyring→zbus→nix 就是这条路进来的）；另手工门控 12 处桌面 crate（`font_kit`/`portable_pty`/`keyring`/`machine_uid`/`trash`）——**这条已记成下一轮规则化待办**。④ **A4/A2/A3 复核**：能力位 **16 app / 4 limit = 80%**、C1 100% / C2 83.3~99.3%、人工介入 **1.6 处/应用**。**R-1（飞轮零人工干预闭环）与 R-2（Recall ≥80%）是作者自设的内部加严指标，状态如实保留在 [`docs/需求追踪.md`](docs/需求追踪.md) §五**（R-2 仍 50%、缺 ≥3 个新盲测样本）。
+**进度描述**：**0.39.236（验收口径保持 100%）**：cc-switch 收口——8 类平台 API 全部补鸿蒙降级、前端事件监听加可观测日志，真机 `verify` **7/7 pass（100%）**（`platform-api` pass、`events` pass，2 条真机日志行证据：`session-index-status`、`usage-cache-updated`），`report` 重生成、verify 通过自动 `export` ok=true；本仓修掉 `platform-api` 判定假绿/误报（cfg 三值求值、内层 cfg 块 / 函数签名 / 跨文件 `mod` 门控、路径 API marker 收紧 + `platformApiUsedInBody` 同源）与 probe 两处失真（`--event` 只认期望日志行、hilog 窗口 200→2000），单测 **843**、版本 **0.39.236**（样本仓提交 `0eecbb41`，本仓 `634627b`/`4b00e0c`）。
 
-**上一轮**：**0.39.201（进度 90% → 95%）**：本轮清掉了 `docs/需求追踪.md` 里标着「当前最大的口径缺口」的 **R-3**，并把「自动改造后真的能编过」补成了端到端实证。① **A4 能力位矩阵落库 + 全部实测**——把系统能力位做成唯一真相点 `src/capability.cj` 的 `capabilityCatalog()`（`t2h:capability` / `lingqu-cli capability` 出 `.lingqu/capability/<工程>.json`，`verify` 也带上同一口径），20 项逐项在真机验到：`app` **16** / `limit` **4** / `unknown` **0** ⇒ **可用率 80%**（0.39.195 时只有 54%）；其中保存对话框（补 `fileSuffixChoices`）、通知（`requestEnableNotification` + 活动通知数 active=1）、keychain（`@kit.AssetStoreKit`）、分享（Share Kit）、deep link（`module.json5` 的 uris）、音频播放/录音（ArkTS `AudioKit`）、相机（`CameraKit`）、全局快捷键（`hotkeyChange` + KeyCode 枚举）都是从 `unknown`/`limit` 转成 `app` 的；剩下 4 项 `limit` 是已坐实的平台限制（打开外部目录、托盘、截屏录屏、剪贴板自动采集）。② **5 样本按 D-020 复核**（只数移植验收项）：dbx **83%**、EcoPaste **85%**、rust-music **100%**，均值 **89%**；m3u8dl-tauri / note-gen **无 verify 落档 ⇒ 未跑、不进平均**（不是 0 分）；同轮 `batch` 读数：人工介入 **1.6 处/应用**（≤5 ✅）。③ **干净工程端到端**（`git archive HEAD` 导出、无任何手工修复）只跑一条 `port --apply` ⇒ 交叉编译 **exit=0 / 0 error**、产物 `libhula_app_lib.so` **18,284,944 B**——过程中抓到四个真缺陷（024 挑错文件、008 写出冲突的 cargo 源导致连 `Cargo.toml` 都读不进、同文件多规则写回互相覆盖、dialog 移出鸿蒙依赖从没规则化），并补齐规则 **025/026**（规则 24 → 26）。④ **探针/回投链路三层修复**（同步分支结果被预删 ⇒ 120s 超时、日志只在结尾写 ⇒ 永远是上一轮、`401` 其实是参数错）。**当时的剩余 5%**（已在 0.39.208 收口为 100%，见上段）：① **规则库多样本压力测试**（R-2，有效分母仍只有 1，Recall ≥80% 未达标）；② **飞轮无人干预闭环**（R-1，只有初证）；③ m3u8dl-tauri / note-gen 补齐 verify 落档（现在是「未跑」而不是「不过」）；④ 4 项 `limit` 若要继续抬分需做 ArkTS 桥。更早的 85% → 90%、70% → 85% 段落已压缩进 [`docs/进度记录.md`](docs/进度记录.md) 与 [`CHANGELOG.md`](CHANGELOG.md)。
+**上一轮（0.39.208，进度 95% → 100%）**：本轮把验收账收口。① **A1 五个样本完整链**——本机五样本 `hap/deploy/verify/report` 四份落档全齐：EcoPaste 85% · dbx 83% · rust-music 100% · m3u8dl-tauri 80% · **note-gen 100%**（均值 89.6%）；并修掉一处会让报告与落档不一致的隐患：五份 `report` 全部比 `verify` 旧（最早停在 11-03），已按当日最新落档重生成（§4-133 过期快照）。② **note-gen 补齐尾款**（`pnpm build` → `cargo tauri ohos init` → `port --apply` → 交叉编译 → `sign --auto --newKeys` → `hap` → `deploy` → `verify`）：`.so` **31,834,408 B**、前端指纹 **679/679**、signed HAP **33,611,070 B**、真机 `installed/started/pageLoaded` 全 true、`verify` **100%（3/3）**。③ **沿途修掉四个「判据只说存在、不问内容」的工具缺陷**：`R2-PORT-002` 只改一处 tauri 版本（target 段仍写 =2.11.6 ⇒ cargo 选版失败）、`R2-PORT-006` 见 `[patch` 就跳过（实际只换了 clipboard、tauri 仍是 crates.io 版 ⇒ GTK 链进图）、`R2-PORT-025` 移出 dialog 插件却没同步门控 `capabilities`、`R2-PORT-020` 不认 `cfg(target_os="linux")` 段头（keyring→zbus→nix 就是这条路进来的）；另手工门控 12 处桌面 crate（`font_kit`/`portable_pty`/`keyring`/`machine_uid`/`trash`）——**这条已记成下一轮规则化待办**。④ **A4/A2/A3 复核**：能力位 **16 app / 4 limit = 80%**、C1 100% / C2 83.3~99.3%、人工介入 **1.6 处/应用**。**R-1（飞轮零人工干预闭环）与 R-2（Recall ≥80%）是作者自设的内部加严指标，状态如实保留在 [`docs/需求追踪.md`](docs/需求追踪.md) §五**（R-2 仍 50%、缺 ≥3 个新盲测样本）。
+
+**更早（0.39.201，进度 90% → 95%）**：本轮清掉了 `docs/需求追踪.md` 里标着「当前最大的口径缺口」的 **R-3**，并把「自动改造后真的能编过」补成了端到端实证。① **A4 能力位矩阵落库 + 全部实测**——把系统能力位做成唯一真相点 `src/capability.cj` 的 `capabilityCatalog()`（`t2h:capability` / `lingqu-cli capability` 出 `.lingqu/capability/<工程>.json`，`verify` 也带上同一口径），20 项逐项在真机验到：`app` **16** / `limit` **4** / `unknown` **0** ⇒ **可用率 80%**（0.39.195 时只有 54%）；其中保存对话框（补 `fileSuffixChoices`）、通知（`requestEnableNotification` + 活动通知数 active=1）、keychain（`@kit.AssetStoreKit`）、分享（Share Kit）、deep link（`module.json5` 的 uris）、音频播放/录音（ArkTS `AudioKit`）、相机（`CameraKit`）、全局快捷键（`hotkeyChange` + KeyCode 枚举）都是从 `unknown`/`limit` 转成 `app` 的；剩下 4 项 `limit` 是已坐实的平台限制（打开外部目录、托盘、截屏录屏、剪贴板自动采集）。② **5 样本按 D-020 复核**（只数移植验收项）：dbx **83%**、EcoPaste **85%**、rust-music **100%**，均值 **89%**；m3u8dl-tauri / note-gen **无 verify 落档 ⇒ 未跑、不进平均**（不是 0 分）；同轮 `batch` 读数：人工介入 **1.6 处/应用**（≤5 ✅）。③ **干净工程端到端**（`git archive HEAD` 导出、无任何手工修复）只跑一条 `port --apply` ⇒ 交叉编译 **exit=0 / 0 error**、产物 `libhula_app_lib.so` **18,284,944 B**——过程中抓到四个真缺陷（024 挑错文件、008 写出冲突的 cargo 源导致连 `Cargo.toml` 都读不进、同文件多规则写回互相覆盖、dialog 移出鸿蒙依赖从没规则化），并补齐规则 **025/026**（规则 24 → 26）。④ **探针/回投链路三层修复**（同步分支结果被预删 ⇒ 120s 超时、日志只在结尾写 ⇒ 永远是上一轮、`401` 其实是参数错）。**当时的剩余 5%**（已在 0.39.208 收口为 100%，见上段）：① **规则库多样本压力测试**（R-2，有效分母仍只有 1，Recall ≥80% 未达标）；② **飞轮无人干预闭环**（R-1，只有初证）；③ m3u8dl-tauri / note-gen 补齐 verify 落档（现在是「未跑」而不是「不过」）；④ 4 项 `limit` 若要继续抬分需做 ArkTS 桥。更早的 85% → 90%、70% → 85% 段落已压缩进 [`docs/进度记录.md`](docs/进度记录.md) 与 [`CHANGELOG.md`](CHANGELOG.md)。
 
 ---
 
@@ -194,9 +196,9 @@
 | **感知全景** | 雁过不留痕：技能是静态文档，agent 撞了什么坑、走到哪一步、哪步卡住——散落在会话与日志里，**没有一处能看到移植的全貌** | **8 步流水线全程落档**（`.lingqu/<步骤>/<工程>.json`）：迁移画像（五类清单 + 评分 + C1/C2/C3）、依赖矩阵、改造 diff、构建闸门、真机证据——**每一步都看得见、可断点、可回滚** |
 | **生命周期** | 一次会话 = 一次搬运：会话关了，上下文就没了；换个应用、隔两周再回来，从零开始 | **断点续迁 + 任务状态机**：工程停在哪一步、哪些过了哪些没过，落档说了算；随时接着跑 |
 | **迁移质量** | 「跑完了」≈「能用了」：退出码 0 就算成功，白屏、旧 .so、假安装都发现不了 | **落档说了算 + 六项门禁 + 真机证据链**：判定字段写进 JSON 才算通过；真机截图 / hilog / dumpLayout 四段判据，报告里「100%」和「尚未验证」不会打架。遇到鸿蒙侧没有的插件 API，任务书写死**三层适配优先于降级**（wry/tao fork 差异层 → 平台条件编译 → API 映射到 ArkWeb/系统能力）——降级是最后手段且必须登记，静默砍功能算移植失败 |
-| **知识底座** | agent 靠模型记忆答鸿蒙 API 语义：训练数据旧了就猜错，猜错就白烧一轮交叉编译 | **内置华为开发者知识库**（cjh 1.6.13 起支持 MCP Streamable HTTP 传输，**随包现为 v1.6.24**；`searchDocuments`/`getDocumentsById`）：任务书写死"何时该查、结论带出处"——agent 先检索鸿蒙官方 RAG 再动手，答 API 语义注明来源文档 |
+| **知识底座** | agent 靠模型记忆答鸿蒙 API 语义：训练数据旧了就猜错，猜错就白烧一轮交叉编译 | **内置华为开发者知识库**（cjh 1.6.13 起支持 MCP Streamable HTTP 传输，**随包现为 v1.6.29**；`searchDocuments`/`getDocumentsById`）：任务书写死"何时该查、结论带出处"——agent 先检索鸿蒙官方 RAG 再动手，答 API 语义注明来源文档 |
 | **经验沉淀** | 技能包靠人写人维护：写完就旧，AI 撞到新坑也无法自行记账；**雁过不留痕** | **AI 自动进化飞轮**：agent 自己写经验（四段式）、机器攒未命中证据、人只做裁决——指纹 / 规则 / 技能**从真实迁移里长出来**，下一个应用自动吃上 |
-| **上手成本** | 用户自己装环境、找技能、配 prompt、拼 CLI：工具越好用，前置功课越多 | **开箱即一台完整工作台**：内置 AI 引擎（cjh 随包分发、SHA256 校验、自动拉起），46 个 `t2h:*` 命令 + 24 条 CLI 子命令开箱即用；一条 `migrate` 从源码到真机 |
+| **上手成本** | 用户自己装环境、找技能、配 prompt、拼 CLI：工具越好用，前置功课越多 | **开箱即一台完整工作台**：内置 AI 引擎（cjh 随包分发、SHA256 校验、自动拉起），46 个 `t2h:*` 命令 + 25 条 CLI 子命令开箱即用；一条 `migrate` 从源码到真机 |
 | **谁来干活** | 人写 prompt 驱动 AI，AI 每一步都要人盯着 | **agent 是执行者，工具是它的手**（ADR D-015）：任务书交出去，AI 自己跑流水线；停滞/超预算才叫人，人工介入逐次记录（验收 A3 ≤5 处的口径） |
 
 一句话：**技能包给 AI 一本攻略书，灵渠给 AI 一条带闸门的流水线和一个会自己写攻略的大脑。**
@@ -204,7 +206,7 @@
 攻略书会过时，流水线不会——每迁一个应用，流水线上的证据都沉淀进飞轮，这正是
 [AI 自动进化飞轮](#-ai-自动进化飞轮本项目的特色)那章所描述的机制。
 
-**追问：为什么不做成命令行或纯 skills 形式？**（命令面我们其实保留了——`lingqu-cli` 20 条
+**追问：为什么不做成命令行或纯 skills 形式？**（命令面我们其实保留了——`lingqu-cli` 25 条
 子命令就是给 AI 用的；这里回答的是"给人的形态"为什么是桌面可执行工具）
 
 - **纯 skills 通用但雁过不留痕**：技能是静态文档，迁移走到哪一步、哪步卡住、撞了什么坑，
@@ -218,7 +220,7 @@
   但人面对的是工作台，不是一堆命令。
 
 顺带说明：**skills 本项目也有**——[`skills/t2h-ohos-port/`](skills/t2h-ohos-port/SKILL.md)
-（SKILL.md + 5 篇 references）就是给 agent 的移植技能，飞轮回流通道会把它装进 agent 的
+（SKILL.md + 11 篇 references）就是给 agent 的移植技能，飞轮回流通道会把它装进 agent 的
 技能库；只是 skills 之上还有**可视化工作台、迁移画像、依赖扫描矩阵、六项门禁与数据飞轮**
 这些 skills 本身做不到的层——**工具是"skills + 工程 + 可视化 + 飞轮"的整体**，缺哪层
 "雁过留痕"都不成立。
@@ -232,11 +234,11 @@
 
 | 样本（上游开源地址） | 是什么 | 鸿蒙侧成果 / 迁移方式 | 验证到哪一步 |
 |---|---|---|---|
-| **[cc-switch](https://github.com/farion1231/cc-switch)** | Claude Code / Codex / Gemini CLI 的 All-in-One 配置管理器（Tauri v2 + React），社区热门项目 | 移植版开源**两份**：[**qq8864/cc-switch-harmonyos**](https://atomgit.com/qq8864/cc-switch-harmonyos)（早期手工桥接路线）与 [**qq8864/cc-switch-ohos-port**](https://atomgit.com/qq8864/cc-switch-ohos-port)（2026-12-15 由灵渠 **8 步流水线**驱动重做，含 `.lingqu/` 各步落档与真机截图）——Rust 交叉编译出 `libcc_switch_lib.so`，ArkWeb 渲染原版 React 前端，**前端零框架改动** | 新仓实测：`build exitCode=0 / errorCount=0`、前端指纹 **109/109**、`hap signed=true`、`deploy installed/started=true` 且**进程常驻、首屏为完整 CC Switch 界面**（`docs/screenshots/` 三张：闪退 / 错误边界 / 正常首屏）；`verify` / `report` / `notes` **尚未跑** ⇒ 暂无可用率读数（不计入 A4） |
-| **[note-gen](https://github.com/codexu/note-gen)** | AI 笔记 / 写作工具（Tauri v2 + Next.js），GitHub 热门项目 | 移植版开源：[**qq8864/note-gen-ohos**](https://atomgit.com/qq8864/note-gen-ohos)（含真机截图 `ohos/screenshots/` 与 `.lingqu/` 落档）；灵渠 8 步流水线全流程驱动 | **8 步 8/8**；移植验收 **83%**（移植项 7：通 5 / 未过 1 / 未测 1；**读数取自历史落档**——本机 workspace 的 `note-gen` 已无 `verify` 落档，未重跑）；原应用业务功能 180 条单列冒烟不计入；人工介入 0 处 |
+| **[cc-switch](https://github.com/farion1231/cc-switch)** | Claude Code / Codex / Gemini CLI 的 All-in-One 配置管理器（Tauri v2 + React），社区热门项目 | 移植版开源**两份**：[**qq8864/cc-switch-harmonyos**](https://atomgit.com/qq8864/cc-switch-harmonyos)（早期手工桥接路线）与 [**qq8864/cc-switch-ohos-port**](https://atomgit.com/qq8864/cc-switch-ohos-port)（2026-12-15 由灵渠 **8 步流水线**驱动重做，含 `.lingqu/` 各步落档与真机截图）——Rust 交叉编译出 `libcc_switch_lib.so`，ArkWeb 渲染原版 React 前端，**前端零框架改动** | 新仓实测：`build exitCode=0 / errorCount=0`、前端指纹 **109/109**、`hap signed=true`、`deploy installed/started=true` 且**进程常驻、首屏为完整 CC Switch 界面**（`docs/screenshots/` 三张：闪退 / 错误边界 / 正常首屏）；2026-12-17 收口：8 类平台 API 全部补鸿蒙降级、前端事件监听加观测日志 ⇒ `verify` **7/7 pass（100%）**（`platform-api` pass、`events` pass：`session-index-status` / `usage-cache-updated` 真机日志行证据）、`report` 重生成、verify 通过自动 `export` ok=true、`notes` 重跑（候选 0）；作为**追加验证样本**记录 |
+| **[note-gen](https://github.com/codexu/note-gen)** | AI 笔记 / 写作工具（Tauri v2 + Next.js），GitHub 热门项目 | 移植版开源：[**qq8864/note-gen-ohos**](https://atomgit.com/qq8864/note-gen-ohos)（含真机截图 `ohos/screenshots/` 与 `.lingqu/` 落档）；灵渠 8 步流水线全流程驱动 | **8 步 8/8**；移植验收 **100%**（0.39.208 复核：`verify 100%（3/3）`，signed HAP **33,611,070 B**、真机 `installed/started/pageLoaded` 全 true；早期 0.39.146 读数 83% 为旧落档）；原应用业务功能 180 条单列冒烟不计入；人工介入 0 处 |
 | **[habit-tree](https://atomgit.com/qq8864/habit-tree)** | 习惯养成打卡（Tauri 2 + redb 本地库） | 移植版开源：[**qq8864/habit-tree**（`ohos` 分支）](https://atomgit.com/qq8864/habit-tree/tree/ohos)（仓内 `shots/` 有真机截图） | 8 步 **8/8**；按 A4 新口径（只数移植项）**100%**——移植 5 项：通 4 / 免判 1（4 处平台 API 已全部落地，`open_url` 走 NAPI 桥投 Want）/ 未测 0；真机截图 + hilog 证据齐全；0 处人工介入 |
 | **[m3u8dl-tauri](https://atomgit.com/qq8864/m3u8dl-tauri)** | m3u8 视频下载器（Tauri 2 + 子进程编排） | 源码镜像：[**qq8864/m3u8dl-tauri**](https://atomgit.com/qq8864/m3u8dl-tauri)；移植版（含 `.lingqu/` 落档）：[**qq8864/m3u8dl-tauri-ohos**](https://atomgit.com/qq8864/m3u8dl-tauri-ohos) | 8 步 **8/8**、真实 HAP 装机启动；移植验收 **80%**（2026-12-06 本机重跑 verify：移植 5 项，通 4 / 未过 1——那 1 项是「4 处平台限制是否都有落地降级方案」）（「选择文件 / 保存目录」已接 NAPI 桥 + ArkTS `DocumentViewPicker`，桌面侧仍 `rfd::FileDialog`；`temp_dir` 已改为沙箱 `files/tmp`；真机选目录/选文件待下次设备在线复验）；此前「核心功能 40%」含原应用业务功能，不再作为 A4 依据 |
-| **[rust-music](https://atomgit.com/qq8864/rust-music)** | 音乐播放器（Rust + Tauri 2，对齐 cj-tauri `examples/music`） | 源码镜像：[**qq8864/rust-music**](https://atomgit.com/qq8864/rust-music)；移植版（含 `.lingqu/` 8 步落档与真机截图）：[**qq8864/rust-music-ohos**](https://atomgit.com/qq8864/rust-music-ohos) | 8 步 **8/8**、真机起得来；按 A4 新口径 **80%**——移植 6 项：通 4 / 未过 1（2 处平台 API 无落地降级）/ 未测 1（events 未逐条触发）。0.39.106 修掉扫描器「只认 `src-tauri/`」导致该扁平布局工程清单恒为 0、分母缩成 3 项偏高成 100% 的误判 |
+| **[rust-music](https://atomgit.com/qq8864/rust-music)** | 音乐播放器（Rust + Tauri 2，对齐 cj-tauri `examples/music`） | 源码镜像：[**qq8864/rust-music**](https://atomgit.com/qq8864/rust-music)；移植版（含 `.lingqu/` 8 步落档与真机截图）：[**qq8864/rust-music-ohos**](https://atomgit.com/qq8864/rust-music-ohos) | 8 步 **8/8**、真机起得来；按 A4 新口径（0.39.208 复核）**100%**（移植项通 3 / 共 3；早期 0.39.106 统计 80% 为旧落档）。0.39.106 修掉扫描器「只认 `src-tauri/`」导致该扁平布局工程清单恒为 0、分母缩成 3 项偏高成 100% 的误判 |
 | **[juCang / 聚藏](https://atomgit.com/qq8864/juCang)** | 收藏聚合阅读器（Tauri 2 + React 19，本地优先） | 源码镜像：[**qq8864/juCang**](https://atomgit.com/qq8864/juCang)；**移植版未单独开源**（未建 `*-ohos` 仓，读数取自当时落档） | 装配链打通（HAP 34 MB 出包、真机启动）；旧口径 **85%**，`events` 项待真机实测 |
 | **[EcoPaste](https://github.com/EcoPasteHub/EcoPaste)** | 跨平台剪贴板管理工具（Tauri 2 + Vue，7.6k★） | 移植版开源：[**qq8864/ecopaste-ohos**](https://atomgit.com/qq8864/ecopaste-ohos)（含真机截图与 `.lingqu/` 落档）；**`sign --auto` 正式自签**（`auto_debug_…`，profile 含本机 UDID）→ `libeco_paste_lib.so` 交叉编译 → HAP 装配 → 真机装机启动 | **8 步 8/8**、真机进程常驻 + 前台是本应用、onboarding 6/6 → 主界面正常渲染；移植验收 **85%**（移植项 7：通 6 / 未过 1）——那 1 项是 `platform-api`：**剪贴板在鸿蒙三方应用不可用**（`getDataSync()` 返回 `records=0`，声明 `READ_PASTEBOARD` 则设备拒装 `9568289`），属平台限制、报告如实计为未通过；业务功能（剪贴板历史）不在移植分母，风险段单独写明 |
 
@@ -254,12 +256,12 @@
 |---|---|---|---|
 | **DBX** | [**qq8864/dbx-ohos**](https://atomgit.com/qq8864/dbx-ohos) | 移植验收 **83%** · signed HAP **99.6 MB** · 8 步 **8/8** | 新建连接 / 插件中心 / 系统文件选择（Picker 端到端回填沙箱路径） |
 | **EcoPaste** | [**qq8864/ecopaste-ohos**](https://atomgit.com/qq8864/ecopaste-ohos) | 移植验收 **85%**（`platform-api` 登记 platform limit）· signed HAP **21.7 MB** | onboarding 首页 / 「Open」走 Want 打开系统浏览器 |
-| **N_m3u8DL-Tauri** | [**qq8864/m3u8dl-tauri-ohos**](https://atomgit.com/qq8864/m3u8dl-tauri-ohos) | HAP **8,664,788 B**、`errorCount=0`；**未签名 ⇒ 真机未取证**（如实标注） | 待补（仓内 README 已写明缺什么、怎么复现） |
+| **N_m3u8DL-Tauri** | [**qq8864/m3u8dl-tauri-ohos**](https://atomgit.com/qq8864/m3u8dl-tauri-ohos) | 移植验收 **80%**（2026-12-06 重跑：移植 5 项，通 4 / 未过 1）· signed HAP **8,257,155 B** · 8 步 **8/8** · 真机装机启动 | 「选择文件 / 保存目录」已接 ArkTS `DocumentViewPicker`；真机截图见移植版仓 |
 | **habit-tree** | [**qq8864/habit-tree · `ohos` 分支**](https://atomgit.com/qq8864/habit-tree/tree/ohos) | 移植验收 **100%**（移植 5 项：通 4 / 免判 1）· 8 步 **8/8** · 人工介入 **0** 处 | `shots/`：详情 / 网格 / 首页（鼓）三张 + 庆祝动画两段截图；**`.lingqu/` 落档当时未纳入本仓**（要复核请在本机跑一遍 `lingqu-cli verify`） |
-| **rust-music** | [**qq8864/rust-music-ohos**](https://atomgit.com/qq8864/rust-music-ohos) | 移植验收 **80%**（移植 6 项：通 4 / 未过 1 / 未测 1，取历史落档）· 8 步 **8/8** · 真机起得来 | `.lingqu/evidence/`：真机两张截图；`.lingqu/` 8 步落档（scan/deps/port/build/hap/sign/deploy/verify/report）+ `export/` 清单随仓；`gen/ohos` 未入仓（`.gitignore` 里的 `/gen`），要复现 HAP 请用迁移台重新生成 |
-| **note-gen** | [**qq8864/note-gen-ohos**](https://atomgit.com/qq8864/note-gen-ohos) | 移植验收 **83%**（移植项 7：通 5 / 未过 1 / 未测 1）· signed HAP **34.8 MB** · 8 步 **8/8** | `ohos/screenshots/`：首页 / 新建笔记 / 新建画布（真机探针取证，含 `dumpLayout` 前后对比）· `.lingqu/` 落档随仓提交 |
+| **rust-music** | [**qq8864/rust-music-ohos**](https://atomgit.com/qq8864/rust-music-ohos) | 移植验收 **100%**（0.39.208 复核）· 8 步 **8/8** · 真机起得来 | `.lingqu/evidence/`：真机两张截图；`.lingqu/` 8 步落档（scan/deps/port/build/hap/sign/deploy/verify/report）+ `export/` 清单随仓；`gen/ohos` 未入仓（`.gitignore` 里的 `/gen`），要复现 HAP 请用迁移台重新生成 |
+| **note-gen** | [**qq8864/note-gen-ohos**](https://atomgit.com/qq8864/note-gen-ohos) | 移植验收 **100%**（0.39.208 复核：verify 3/3）· signed HAP **33.6 MB** · 8 步 **8/8** | `ohos/screenshots/`：首页 / 新建笔记 / 新建画布（真机探针取证，含 `dumpLayout` 前后对比）· `.lingqu/` 落档随仓提交 |
 | **墨记 MarkNote** | [**qq8864/mark_note**](https://atomgit.com/qq8864/mark_note) | R-2 压测样本：`deps` 497 条（判 13 不可用 / 9 需 patch） | — |
-| **cc-switch** | [**qq8864/cc-switch-harmonyos**](https://atomgit.com/qq8864/cc-switch-harmonyos)（早期手工桥接）+ [**qq8864/cc-switch-ohos-port**](https://atomgit.com/qq8864/cc-switch-ohos-port)（8 步流水线重做） | 新仓：`build` **0 错** · 前端指纹 **109/109** · `hap` signed · 真机 **首屏正常渲染**（进程常驻）；`verify` 未跑（暂无可用率） | `docs/screenshots/`：闪退 / 错误边界 / 正常首屏 三张 · `.lingqu/` 各步落档随仓 · `src-tauri/gen/ohos` 源码入仓（`entry/build` 与 `oh_modules` 已 gitignore） |
+| **cc-switch** | [**qq8864/cc-switch-harmonyos**](https://atomgit.com/qq8864/cc-switch-harmonyos)（早期手工桥接）+ [**qq8864/cc-switch-ohos-port**](https://atomgit.com/qq8864/cc-switch-ohos-port)（8 步流水线重做） | 新仓：`build` **0 错** · 前端指纹 **109/109** · `hap` signed · 真机 **首屏正常渲染**（进程常驻）；**0.39.236 收口：`verify` 7/7 pass（100%）**（`platform-api` pass、`events` pass：`session-index-status` / `usage-cache-updated` 真机日志证据）、`report` 重生成、自动 `export` ok=true | `docs/screenshots/`：闪退 / 错误边界 / 正常首屏 三张 · `.lingqu/` 各步落档 + `.lingqu/verify/cc-switch.probe.json` 随仓 · `src-tauri/gen/ohos` 源码入仓（`entry/build` 与 `oh_modules` 已 gitignore） |
 
 > 口径：**仓里写什么就是验到什么**——没截到图就不写"已适配"（m3u8dl 那条即如此）；
 > 各仓 README 顶部都标了「本项目由[灵渠迁移台](https://atomgit.com/qq8864/lingqu)移植」并给回链。
@@ -271,11 +273,11 @@
 
 | 样本 | 上游开源地址 | 测到哪一步 | 备注 |
 |---|---|---|---|
-| cc-switch | [farion1231/cc-switch](https://github.com/farion1231/cc-switch)（移植版：[cc-switch-harmonyos](https://atomgit.com/qq8864/cc-switch-harmonyos)） | 真机装机 + 启动 + 界面可用（HAP） | 走手工桥接路线，未跑 8 步流水线 |
-| note-gen | [codexu/note-gen](https://github.com/codexu/note-gen)（移植版：[note-gen-ohos](https://atomgit.com/qq8864/note-gen-ohos)） | 8 步 **8/8**；移植验收 **83%** | 业务功能 180 条单列冒烟；人工介入 0 处 |
+| cc-switch | [farion1231/cc-switch](https://github.com/farion1231/cc-switch)（移植版：[cc-switch-harmonyos](https://atomgit.com/qq8864/cc-switch-harmonyos) + [cc-switch-ohos-port](https://atomgit.com/qq8864/cc-switch-ohos-port)） | 8 步 **8/8**；移植验收 **100%**（`verify` 7/7 pass，platform-api / events 均 pass） | 早期 cc-switch-harmonyos 手工桥接；cc-switch-ohos-port 走 8 步流水线并在 0.39.236 收口 |
+| note-gen | [codexu/note-gen](https://github.com/codexu/note-gen)（移植版：[note-gen-ohos](https://atomgit.com/qq8864/note-gen-ohos)） | 8 步 **8/8**；移植验收 **100%**（0.39.208 复核） | 业务功能 180 条单列冒烟；人工介入 0 处 |
 | habit-tree | [qq8864/habit-tree](https://atomgit.com/qq8864/habit-tree)（移植版：[habit-tree · `ohos` 分支](https://atomgit.com/qq8864/habit-tree/tree/ohos)） | 8 步 **8/8**；移植验收 **100%** | 0 处人工介入 |
-| m3u8dl-tauri | [qq8864/m3u8dl-tauri](https://atomgit.com/qq8864/m3u8dl-tauri)（移植版：[m3u8dl-tauri-ohos](https://atomgit.com/qq8864/m3u8dl-tauri-ohos)） | 8 步 **8/8**；移植验收 **100%** | 原生选择框已接 ArkTS `DocumentViewPicker` |
-| rust-music | [qq8864/rust-music](https://atomgit.com/qq8864/rust-music)（移植版：[rust-music-ohos](https://atomgit.com/qq8864/rust-music-ohos)） | 8 步 **8/8**；移植验收 **80%** | 扁平布局；移植版仓刚发布（含 `.lingqu/` 8 步落档 + 真机截图 + 导出清单）；**80% 取历史落档**（`rust-music-3` 源码已不在本机，按 D-020 口径不再重算） |
+| m3u8dl-tauri | [qq8864/m3u8dl-tauri](https://atomgit.com/qq8864/m3u8dl-tauri)（移植版：[m3u8dl-tauri-ohos](https://atomgit.com/qq8864/m3u8dl-tauri-ohos)） | 8 步 **8/8**；移植验收 **80%**（2026-12-06 重跑：通 4 / 未过 1） | 原生选择框已接 ArkTS `DocumentViewPicker` |
+| rust-music | [qq8864/rust-music](https://atomgit.com/qq8864/rust-music)（移植版：[rust-music-ohos](https://atomgit.com/qq8864/rust-music-ohos)） | 8 步 **8/8**；移植验收 **100%**（0.39.208 复核） | 扁平布局；移植版仓含 `.lingqu/` 8 步落档 + 真机截图 + 导出清单；`rust-music-3` 源码已不在本机，以 0.39.208 复核落档为准 |
 | juCang / 聚藏 | [qq8864/juCang](https://atomgit.com/qq8864/juCang) | HAP 出包 + 真机启动；旧口径 85% | `events` 项待真机实测；**移植版未单独开源**（读数取自当时落档，未建 `*-ohos` 仓） |
 | mark_note | [qq8864/mark_note](https://atomgit.com/qq8864/mark_note) | **R-2 压测已出结果**：`deps` 497 条（判 13 不可用 / 9 需 patch）；`build` exit 101——唯一 crate 级失败点 `libdbus-sys`（矩阵原判"可用"⇒ **FN**，已回填 `R2-DEPS-013`） | 墨记 MarkNote（Tauri v2 + Rust `satteri` + React 19）；`src-tauri` 布局 |
 | tauri-mqtt-client-ohos | [OpenHarmonyPCDeveloper/ohos_mqtt_client_tauri](https://atomgit.com/OpenHarmonyPCDeveloper/ohos_mqtt_client_tauri) | **R-2 压测已出结果**：`deps` 555 条（判 10 不可用 / 7 需 patch）；补齐 target CC 与修掉过期 SDK 路径后 **`build` `exit=0 / errors=0` 真的编过**（"不可用"预测一条都没被触发，待查是过度预测还是被 cfg 排除） | 网络长连接 + fork 依赖形态 |
@@ -389,13 +391,13 @@ rust-music 迁移中，右侧 AI 助手面板正在落笔经验（`hashline_edit
 | **报告**：三段式 + 风险分级 + 自动出报告 | ✅ | `t2h:report`；AI 路径跑完自动出报告（0.39.54） |
 | **AI 自动进化飞轮**：经验落盘 + 未命中台账 + **候选池（suggest/archive）** → 认知层 | ✅ 实现（agent 侧实跑观察中） | `t2h:notes` / `t2h:diagnose` + `notes_test` 24 例；阶段 1 已端到端实测（候选门槛三层生效、入库后出池）；**未验**：agent 在真实迁移途中是否照做 |
 | **A4 能力位矩阵**（20 项 × Windows 现状 / 鸿蒙实测 / 处置） | ✅ 20 项全测完：`app` **16**、`limit` **4**、`unknown` 0 ⇒ **可用率 80%** | `t2h:capability` + `lingqu-cli capability`；清单唯一真相点是 `src/capability.cj` 的 `capabilityCatalog()`，逐样本落档 `.lingqu/capability/<工程>.json`；明细见 [`docs/A4能力位矩阵.md`](docs/A4能力位矩阵.md) |
-| 5 样本矩阵（D-020 口径，只数移植验收项） | 🔶 **4/5 已验证，均值 87%** | `t2h:batch` 一屏出数；逐样本读数见 [`docs/A4复核-5样本.md`](docs/A4复核-5样本.md)（dbx 83% · EcoPaste 85% · rust-music 100% · m3u8dl-tauri 80% 已出数；note-gen **无 verify 落档 ⇒ 未跑、不进平均**，不是 0 分）；同轮 `batch` 读数：平均评分 65、人工介入 8 处（**1.6 处/应用** ≤5 ✅） |
+| 5 样本矩阵（D-020 口径，只数移植验收项） | ✅ **5/5 已验证，均值 89.6%**（追加样本 cc-switch **100%**） | `t2h:batch` 一屏出数；逐样本读数见 [`docs/A4复核-5样本.md`](docs/A4复核-5样本.md) 与 [`docs/需求追踪.md`](docs/需求追踪.md)（dbx 83% · EcoPaste 85% · rust-music 100% · m3u8dl-tauri 80% · note-gen 100%，五样本 `hap/deploy/verify/report` 四份落档全齐）；追加验证样本 cc-switch：`verify` 7/7 pass（100%，platform-api / events 均 pass）；同轮 `batch` 读数：人工介入 **8 处（1.6 处/应用）≤5 ✅** |
 
 ---
 
 ## ⚡ 快速开始
 
-**前置**：仓颉 SDK 1.0.5（`cjpm` / `cjc`）、[cj-tauri 框架仓](https://atomgit.com/qq8864/cj-tauri)
+**前置**：仓颉 SDK 1.2.1（`cjpm` / `cjc`）、[cj-tauri 框架仓](https://atomgit.com/qq8864/cj-tauri)
 （含 `native/libcjtbridge.dll` 与 `native/webview2/WebView2Loader.dll`）、stdx。
 详细环境变量表见 [`docs/开发环境.md`](docs/开发环境.md)。
 
@@ -467,7 +469,7 @@ bash packaging/package-win.sh            # 常规目录包（DLL 按导入闭包
 | **界面可自动断言** | `t2h:ui_report` 回投版面指标（grid 列宽 / 当前屏 / JS 错误数 / 面板状态 / 200+ 字段）落 `.lingqu/ui-report.{json,log}` | 没有视觉也能证明版面对；本轮两个截图也是这么验的（像素体检：239/300 种颜色，非空白） |
 | **落档即证据** | 每步判定写 `<工程>/.lingqu/<步骤>/<工程>.json`，失败要把闸门第一条 `failures` 贴出来 | 报告、风险分级、断点板、矩阵全部只读落档，不猜 |
 | **真机口径不靠退出码** | `hdc` 失败也返回 0 → 只按输出文本判（`install bundle successfully` / `start ability successfully`）；界面是否真画出来用 `uitest dumpLayout` 断言 | 白屏、锁屏、异签名装机这些历史坑都是这么定位的 |
-| **踩坑清单** | `docs/踩坑清单.md` **301 条**（原 `AGENTS.md` §4，**按需查**、不进提示词），每条写"现象 → 根因 → 正确做法"，并要求同批进文档 | 近几轮新增 §4-274~295（权限搬运的窗口作用域 / 移出后的幂等判据 / `firstError` 取带码那条 / `tauri.conf.json` 编译期嵌入 / git 依赖只按 rev 记指纹 / 白页=窗口无 url）与 §4-300/301（可写路径 / ArkWeb DOM storage） |
+| **踩坑清单** | `docs/踩坑清单.md` **304 条**（原 `AGENTS.md` §4，**按需查**、不进提示词），每条写"现象 → 根因 → 正确做法"，并要求同批进文档 | 近几轮新增 §4-274~295（权限搬运的窗口作用域 / 移出后的幂等判据 / `firstError` 取带码那条 / `tauri.conf.json` 编译期嵌入 / git 依赖只按 rev 记指纹 / 白页=窗口无 url）、§4-300/301（可写路径 / ArkWeb DOM storage）与 §4-302~304（cfg 判定假绿/误报 / 路径 API marker 同源 / probe 事件模式假绿） |
 
 **单测当场抓出的真 bug（0.39.55，都能过编译、跑起来必错）**
 
@@ -477,7 +479,7 @@ bash packaging/package-win.sh            # 常规目录包（DLL 按导入闭包
 | 2 | 经验里的 `工程` 字段变成 `juCang　时间：…` | 多字段行没在全角空格 `　` 处截断（§4-118） |
 | 3 | 未命中台账的累计次数**永远是 1** | `JsonObject.toJsonString()` 是**美化输出**（一条记录 4 行、冒号带空格）→「一条一行 + 按行计数」不成立（§4-117） |
 
-**为什么没有云端 CI**：编译链依赖仓颉 SDK 1.0.5 + stdx + cj-tauri 框架 + DevEco/OHOS NDK（真机步骤还要设备），
+**为什么没有云端 CI**：编译链依赖仓颉 SDK 1.2.1 + stdx + cj-tauri 框架 + DevEco/OHOS NDK（真机步骤还要设备），
 公开 CI runner 装不全这些；所以门禁**内置在仓里**（`scripts/test.sh`，跨平台 bash + `.bat` 委托），
 本地一条命令复现，任何人 clone 下来跑同一份逻辑。真机步骤以落档与证据图为准，并在
 [`docs/进度记录.md`](docs/进度记录.md) 写清「验证到什么程度」。
@@ -512,7 +514,7 @@ lingqu/
 ├── cli/                     # lingqu-cli：给 AI agent 用的命令行入口（25 条子命令，--json 输出）
 ├── assets/ui/index.html     # 工作台前端（原生 HTML/CSS/JS，8 屏 + 右栏 AI 面板，无构建步骤）
 ├── assets/capabilities/     # 能力白名单（命令 / 事件 / 权限集）
-├── skills/t2h-ohos-port/    # 给 cjh 的移植技能（SKILL.md + 5 篇 references）
+├── skills/t2h-ohos-port/    # 给 cjh 的移植技能（SKILL.md + 11 篇 references）
 ├── vendor/cjh/              # 内置 AI 引擎产物（cjh.exe + 4 DLL + SHA256SUMS）
 ├── scripts/                 # setup / test / run-dev（bash 为准，.bat 只委托）
 ├── packaging/               # 便携包与「真·单文件」打包
@@ -581,8 +583,8 @@ lingqu-cli notes --action export --path .                                # 整�
 
 | 项 | 状态 |
 |---|---|
-| **开发机（本仓实测）** | Windows 11 + 仓颉 SDK 1.0.5 + DevEco SDK + WebView2；桌面产物与 CLI 双绿 |
-| **鸿蒙 PC 真机** | HAD-W32 / HarmonyOS 7.0.0.111 / API 26：装机、启动、ArkWeb 渲染、可用率清单均已实测（3 个样本） |
+| **开发机（本仓实测）** | Windows 11 + 仓颉 SDK 1.2.1 + DevEco SDK + WebView2；桌面产物与 CLI 双绿 |
+| **鸿蒙 PC 真机** | HAD-W32 / HarmonyOS 7.0.0.111 / API 26：装机、启动、ArkWeb 渲染、可用率清单均已实测（habit-tree / EcoPaste / dbx / rust-music / note-gen / cc-switch 等样本） |
 | **Linux** | 脚本与门禁按跨平台写（bash 为准）；**本轮未在 Linux 上实跑**——如实标注，不写"已支持" |
 | **鸿蒙端外壳** | `targets/ohos` 可派生并可打包（`build-hap.sh`）；灵渠自身作为鸿蒙应用的完整链路**未验证** |
 
@@ -597,16 +599,16 @@ lingqu-cli notes --action export --path .                                # 整�
 | [`docs/P3-出口判据1-验证方案.md`](docs/P3-出口判据1-验证方案.md) | **P5 交叉编译跑通后**：依赖矩阵预测力的对照口径（Recall ≥80%）、执行八步与对照表模板 |
 | [`docs/P5-流水线Linux执行方案.md`](docs/P5-流水线Linux执行方案.md) | **在 Linux 上补环境跑流水线时**：本机现状探测、环境就绪清单（每项带验证命令）、9 步首跑序列与判据、风险预案 |
 | [`docs/AI自进化飞轮.md`](docs/AI自进化飞轮.md) | **要动"经验 / 指纹 / 技能怎么长出来"这条链路时**（五层结构、候选门槛、人工闸门、演进路线） |
-| [`docs/任务书规范.md`](docs/任务书规范.md) | **改 `src/autoport.cj` 的任务书时**（18 个必备小节与触发条件、缺了会怎样、能力该写进哪一层、怎么验收"给全了"） |
+| [`docs/任务书规范.md`](docs/任务书规范.md) | **改 `src/autoport.cj` 的任务书时**（27 个必备小节与触发条件、缺了会怎样、能力该写进哪一层、怎么验收"给全了"） |
 | [`docs/经验入库规则.md`](docs/经验入库规则.md) | **改 `pitfalls.md` / 指纹库 / 规则库之前**（三条件 + 三追问、四段→三段映射与示例、反例、PR 清单） |
 | [`AGENTS.md`](AGENTS.md) | **改代码前必读**：门禁、架构契约、编码规范、**§4 索引（必查 12 条 + 检索式）** |
-| [`docs/踩坑清单.md`](docs/踩坑清单.md) | **遇到报错原文/具体症状时按需查**：301 条踩坑（原 `AGENTS.md` §4，编号不变），**不进提示词** |
+| [`docs/踩坑清单.md`](docs/踩坑清单.md) | **遇到报错原文/具体症状时按需查**：304 条踩坑（原 `AGENTS.md` §4，编号不变），**不进提示词** |
 | [`CHANGELOG.md`](CHANGELOG.md) | 每个版本做了什么（现象 → 根因 → 处置，含实测证据） |
 | [`docs/进度记录.md`](docs/进度记录.md) | 每轮做了什么、验证到什么程度、下一步 |
 | [`docs/会话交接.md`](docs/会话交接.md) | 换会话 / 换机器怎么接（30 分钟上手） |
 | [`docs/需求追踪.md`](docs/需求追踪.md) | 质量目标 → 功能 → 界面 → 证据 的追踪矩阵 |
 | [`docs/实施路线图.md`](docs/实施路线图.md) | P0–P8 阶段任务与出口判据 |
-| [`docs/设计决策记录.md`](docs/设计决策记录.md) | ADR：D-001~D-018（含 D-015 方向、D-017/018 签名边界） |
+| [`docs/设计决策记录.md`](docs/设计决策记录.md) | ADR：D-001~D-021（含 D-015 方向、D-017/018 签名边界、D-019 选工程三路、D-020 A4 口径、D-021 用户级认知层） |
 | [`docs/自动签名实战复盘.md`](docs/自动签名实战复盘.md) | 自动签名的六个坑 + 协议细节 + 可照抄手册 |
 | [`docs/开发环境.md`](docs/开发环境.md) | 环境变量表、构建命令、按报错原文索引的排查表 |
 | [`docs/集成cjh.md`](docs/集成cjh.md) · [`docs/上游回馈-cjh.md`](docs/上游回馈-cjh.md) | cjh 集成协议；发现的上游缺口与建议 |
@@ -619,21 +621,21 @@ lingqu-cli notes --action export --path .                                # 整�
 
 ```
 P0–P6 ✅  外壳 / 对话通道 / 扫描 / 依赖 / 改造 / 构建·HAP·签名·部署 / 验证·报告
-P7   🔶  6 样本：4 个已跑 8 步 8/8（cc-switch 走手工桥接路线）；按 A4 新口径移植项通过率 habit-tree 100% / m3u8dl 100% / rust-music-3 80% / note-gen-2 83%，juCang 85% 为旧口径待重算
-         待办：其余 2 个推到底 + 基线/消融实验
+P7   ✅  5 个 A1 样本 8 步 8/8 + 四份落档全齐（EcoPaste 85 / dbx 83 / rust-music 100 / m3u8dl-tauri 80 / note-gen 100，均值 89.6%）；追加样本 cc-switch 8/8、verify 100%（2026-12-17 收口）
+         对照评测见 docs/评测报告.md（B0/B1 未实测，如实标注）
 P8   ✅  迁移指南（docs/迁移指南.md）+ 开源门面（README / LICENSE / 贡献 / 安全）
-        飞轮阶段 2/3（半自动 PR → CI 评审合并）进行中
+        飞轮阶段 1–4 已完成（0.39.56–0.39.113）；合并评审仍由人/CI 把关
 ```
 
 **质量目标（逐条证据见 [`docs/需求追踪.md`](docs/需求追踪.md)）**
 
 | 编号 | 目标 | 现状 |
 |---|---|---|
-| A1 | 5 个真实开源 Tauri 应用迁移验证 | `进行中 3/5` |
-| A2 | 迁移分析覆盖率 100% | `已实现已验证`（habit-tree：C1 100%、C2 100%，漏 0/误 0） |
-| A3 | 单应用平均人工介入 ≤ 5 处 | `进行中`（本次三样本：m3u8dl-tauri 1 处；habit-tree 与 rust-music-3 各 0 处） |
-| A4 | 鸿蒙电脑核心功能可用率 ≥ 80% | `已实现已验证`（A4 新口径，只数移植验收项：habit-tree **100%** · m3u8dl **100%** · rust-music-3 **80%** · note-gen-2 **83%** · **EcoPaste 83%**（移植项 7 / covered 6 / 通 5，1 fail + 1 unknown 待定性），五项均达线；juCang 85% 旧口径待重算） |
-| A5 | 开源 + 迁移指南 | `已实现`（仓库开源 MIT；[`docs/迁移指南.md`](docs/迁移指南.md)） |
+| A1 | 5 个真实开源 Tauri 应用迁移验证 | ✅ 达成（5/5 完整链，四份落档全齐；追加样本 cc-switch 100%） |
+| A2 | 迁移分析覆盖率 100% | ✅ 达成（C1 100%、C2 83.3~99.3%，5 份人工基线） |
+| A3 | 单应用平均人工介入 ≤ 5 处 | ✅ 达成（1.6 处/应用，8 处 / 5 应用） |
+| A4 | 鸿蒙电脑核心功能可用率 ≥ 80% | ✅ 达成（五样本 ≥80%、均值 89.6%：EcoPaste 85 · dbx 83 · rust-music 100 · m3u8dl-tauri 80 · note-gen 100；能力位 16 app / 4 limit = 80%；追加 cc-switch 100%） |
+| A5 | 开源 + 迁移指南 | ✅ 达成（双端开源 MIT；[`docs/迁移指南.md`](docs/迁移指南.md) 157 行；LICENSE/CONTRIBUTING/SECURITY 齐） |
 
 ---
 

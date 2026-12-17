@@ -78,7 +78,7 @@
 
 - 入口：`t2h:autoport_start`（页面「🤖 开始 AI 自动迁移」）→ 生成任务书 → 送进 cjh。
 - 任务书在 `src/autoport.cj` 里拼，**路径一律绝对**（§4-70：agent 的 bash cwd 是目标工程）。
-- **任务书层有独立规范**：[`docs/任务书规范.md`](任务书规范.md)——18 个必备小节、各自触发条件、
+- **任务书层有独立规范**：[`docs/任务书规范.md`](任务书规范.md)——27 个必备小节、各自触发条件、
   缺了会怎样、新增能力该写在哪一层。改任务书**先读它**；改了小节的文案/增删，规范 §3 与本文档都要同步
   （`src/tests/directive_spec_test.cj` 读真实文档断言，漏了会红）。
 - 0.39.55 起任务书里多了一节**「把踩到的坑记下来（必做，只记真发生过的）」**，
@@ -172,10 +172,10 @@ lingqu-cli notes --path . --action archive   # 已入库的移出候选池 + 台
 |---|---|---|---|
 | 错误指纹库 | `src/port/diagnose.cj` 的 `fingerprintLibrary()` | **FP-001…FP-032**（30 条；008/009 是空位，从未存在；027/028/029 = 鸿蒙启动三连环：`http` EPERM、`log` 的 `LogDir`、配置 `resource_dir`；030/031 = 桌面分支被收窄后引用点没门控：`keyring` 裸调、`#[command]` 全分支被 cfg 掉；032 = 签名材料口令解不开 `11014003`） | `t2h:diagnose` 命中即给修法，**不调模型**（省轮次）；先只认 error 行，warning 不许抢归因 |
 | 机械改造规则 | `src/port/*.cj` + `src/main.cj`（`R2-PORT-001…033`） | **33 条**，auto / guide 两档（017 只报不写；021 注掉 `EntryAbility` 里 `super` 之前的 `getUIContext()`——鸿蒙黑屏且不崩；030 只报不写——窗口在但缺 `url` ⇒ 白页，url 属应用专属、照成功移植仓决定；031 只报不写——源码侧 `cfg(target_os = "linux")` / 无门控 `mod` 没排鸿蒙 ⇒ 鸿蒙拉 gtk / webkit2gtk 一族；032/033 只报不写——桌面 API 的调用点没门控 / 定义被门控而调用点还在） | `t2h:port` 直接改；guide 档计一次人工介入（A3 口径） |
-| 技能库 | `skills/t2h-ohos-port/SKILL.md` + `references/{cargo-patches,toolchain,arkweb-shims,signing,pitfalls,native-ui-bridge,plugin-adaptation,startup-and-first-screen,device-probe,cli-and-selfcheck}.md` | 1 技能 + **10 参考**（0.39.145：新增 `device-probe.md` 与 `cli-and-selfcheck.md`，由 `SKILL.md` 下沉而来） | `t2h:skill` 装进 `~/.cjh/skills/t2h-ohos-port.md`。**注入形态**：cjh ≤1.6.18 拼正文（有 6 KB 区上限）；**1.6.23 起渐进披露**——prompt 里只有索引，正文按需 `skill_load`，另有 `/api/skills/reload` 热加载（issue #16 已修） |
+| 技能库 | `skills/t2h-ohos-port/SKILL.md` + `references/{cargo-patches,toolchain,arkweb-shims,signing,pitfalls,native-ui-bridge,plugin-adaptation,startup-and-first-screen,device-probe,cli-and-selfcheck,harmonyos-knowledge-mcp}.md` | 1 技能 + **11 参考**（0.39.145：新增 `device-probe.md` 与 `cli-and-selfcheck.md`，由 `SKILL.md` 下沉而来；另含 `harmonyos-knowledge-mcp.md`） | `t2h:skill` 装进 `~/.cjh/skills/t2h-ohos-port.md`。**注入形态**：cjh ≤1.6.18 拼正文（有 6 KB 区上限）；**1.6.23 起渐进披露**——prompt 里只有索引，正文按需 `skill_load`，另有 `/api/skills/reload` 热加载（issue #16 已修） |
 | 技能的**注入体量** | `skills/t2h-ohos-port/SKILL.md`（≤ 6,000 字节，**索引**） | `SKILL.md` 只放"不做就必错"的动作 + 10 行 references 索引；细节全部在 `references/`（不进提示词）。实测 cjh 的**技能区上限 ≈ 6,000 字节**，超出截断、后面的技能整份丢弃 | 新增经验时：**短判据进 `SKILL.md`，长细节进 `references/`**——写回 10 KB 会把别人的技能挤掉（§4-214 / cjh issue #16） |
 | 技能安装件的**新鲜度** | `src/skill_install.cj` 的 `skillRefsDriftOf` / `skillStateWithRefsOf` | 逐份比 `references` 的 SHA256；正文一致但任一份缺/不同 ⇒ `outdated` | `t2h:skill status` 点名到文件；agent 顺着技能里的绝对链接读到旧版，等于"沉淀了但没送到"（§4-212） |
-| 坑清单 | `docs/踩坑清单.md` | **282 条**（编号 1…295，含 `210b`/`217b` 后缀条目） | **按需查**：不进提示词；改代码前对照 + 遇到报错原文先 grep |
+| 坑清单 | `docs/踩坑清单.md` | **304 条**（编号 1…304，含 `210b`/`217b` 后缀条目） | **按需查**：不进提示词；改代码前对照 + 遇到报错原文先 grep |
 
 **同源不是靠纪律，是靠单测**（0.39.111）：指纹库里出现的**唯一错误码**（全数字、≥7 位，如 `9568322`）
 必须能在 `references/*.md` 里查得到——`fingerprintDocGapsOf()` 把它做成纯函数，
