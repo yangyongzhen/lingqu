@@ -184,6 +184,27 @@ public func testProbePassesOnExpectedLog(): Unit {
 }
 
 @Test
+public func testEventProbeRequiresExpectedLogNotLayoutChange(): Unit {
+    // 0.39.236：--event 模式下点“授权中心”会正常跳页（版面多出 37 条文本），
+    // 但事件没回投时旧逻辑会凭版面变化写 event pass —— 事件模式必须只认日志行
+    let before = ArrayList<LayoutNode>()
+    before.add(nodeOf("授权中心", "[20,2469][480,2540]", true))
+    let after = ArrayList<LayoutNode>()
+    after.add(nodeOf("授权中心", "[20,2469][480,2540]", true))
+    after.add(nodeOf("账号与订阅", "[640,118][800,184]", false))
+    let missed = judgeEventProbe(before, after, "[lingqu-event] official-account-cards-updated",
+        "12-17 20:33:00 I ARKWEB-CONSOLE: 页面加载完成\n")
+    @Assert(missed.verdict, "unknown")
+    @Assert(missed.note.contains("没出现期望行"), true)
+    let hit = judgeEventProbe(before, after, "[lingqu-event] session-index-status",
+        "12-17 20:21:14 I ARKWEB-CONSOLE: [lingqu-event] session-index-status true 0 0\n")
+    @Assert(hit.verdict, "pass")
+    // 探针没 dump 到版面也绝不能算通过
+    let empty = ArrayList<LayoutNode>()
+    @Assert(judgeEventProbe(empty, after, "some-log", "").verdict, "unknown")
+}
+
+@Test
 public func testProbeUnknownWhenDumpFailed(): Unit {
     // 点前就没 dump 到（设备没连 / uitest 起不来）：只能 unknown，绝不是 pass
     let before = ArrayList<LayoutNode>()

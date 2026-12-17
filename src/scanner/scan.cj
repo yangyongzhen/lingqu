@@ -295,14 +295,18 @@ public func parseHandlerRegistrations(text: String): ArrayList<String> {
 let PLATFORM_MARKERS: Array<(String, String)> = [
     ("rfd::FileDialog", "rfd::FileDialog"),
     ("rfd::MessageDialog", "rfd::MessageDialog"),
-    ("app_data_dir(", "app_data_dir"),
+    // 0.39.236：路径类 API 在 Tauri 里是 `PathResolver` 的方法（`app.path().app_data_dir()`）。
+    // 旧 marker 写裸名 `app_data_dir(`，于是工程自己定义的同名 helper（`fn app_config_dir(app: &str)`
+    // 与它的调用 `Ok(app_config_dir(&app)?)`）被当成平台 API（cc-switch 实测 2 处误报）。
+    // 加 `.` 前缀把口径钉在方法调用上；`resolve_app_data_dir(` 之类的包装名依旧不会命中。
+    (".app_data_dir(", "app_data_dir"),
     // 0.39.133：路径类 API 不止 app_data_dir——它们**同一个病**（鸿蒙上不报错但返回桌面风格路径，
     // 随后 create_dir_all 一律 EPERM）。EcoPaste 实测：`app_log_dir()` 就是这么漏掉的
     // （用户点「Log Directory → Open」提示「Open Directory failed，没有权限」，而扫描/判据全程没看见它）。
-    ("app_local_data_dir(", "app_local_data_dir"),
-    ("app_log_dir(", "app_log_dir"),
-    ("app_config_dir(", "app_config_dir"),
-    ("app_cache_dir(", "app_cache_dir"),
+    (".app_local_data_dir(", "app_local_data_dir"),
+    (".app_log_dir(", "app_log_dir"),
+    (".app_config_dir(", "app_config_dir"),
+    (".app_cache_dir(", "app_cache_dir"),
     ("dirs::data_dir", "dirs::data_dir"),
     ("dirs::config_dir", "dirs::config_dir"),
     ("std::env::var(\"HOME\")", "HOME"),
@@ -425,6 +429,26 @@ public func shippedLinesOf(text: String): Array<Bool> {
  */
 public func markerPresentIn(line: String, marker: String): Bool {
     return markerIndexIn(line, marker) >= 0
+}
+
+/**
+ * 函数体里是否真的用了某平台 API（0.39.236，纯函数，供 verify 命令层复用同一口径）。
+ *
+ * 与扫描 marker 同源：`PLATFORM_MARKERS` 里该符号对应的任一 marker 在 body 里出现即算用了。
+ * 为什么必须同源：旧口径是 `body.contains(api)` 子串匹配 —— `get_app_config_dir()` 会命中
+ * `app_config_dir`、`&mut std::process::Command` 类型标注会命中 `Command`，把根本没碰平台 API
+ * 的命令也挂到 platform-api 上（cc-switch 实测 5 个命令被冤枉成「鸿蒙分支是空壳」）。
+ */
+public func platformApiUsedInBody(apiName: String, body: String): Bool {
+    if (apiName == "") {
+        return false
+    }
+    for ((marker, symbol) in PLATFORM_MARKERS) {
+        if (symbol == apiName && markerIndexIn(body, marker) >= 0) {
+            return true
+        }
+    }
+    return false
 }
 
 /**

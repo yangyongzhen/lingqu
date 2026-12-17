@@ -5,6 +5,54 @@
 
 ---
 
+## [0.39.236] - 2026-12-17
+
+**cc-switch 移植收口：`platform-api` 从 8 处缺口修到通过、`events` 拿到 2 条真机日志行证据；顺手修掉判定层一处假绿与几处误报，以及 probe 的两处失真。**
+
+### Added
+
+- **cc-switch 样本降级落地**（`cc-switch-ohos-port` 仓）：8 类平台 API 补齐鸿蒙行为——
+  `config::temp_dir()` 统一落到沙箱 `files/tmp`（替 4 处 `std::env::temp_dir()`）；
+  `host_open` 的 `open_url`/`open_path`/`reveal_path` 与 `reveal_app_log_file` 在鸿蒙侧如实返回含路径的提示、`lib.rs` 不再装配 `tauri-plugin-opener`；
+  `copilot_vscode::default_user_roots` / `session_manager::orca_slot_roots` 在鸿蒙侧返回空或走沙箱 home；
+  `std::process::Command` 族（agy/codex CLI 构造与探测、LaunchDesktopApp、终端启动器 9 个、tool_discovery/tool_process/tool_version、
+  `run_tool_lifecycle_silently`、MCP stdio 传输、workbuddy `ps_lines`、dsh `os_release` 改读 `/proc/sys/kernel/osrelease`、
+  sync hostname 改读 `/proc/sys/kernel/hostname`、codex 进程表探测、WorkBuddy 自动拉起）逐点给出鸿蒙拒绝/纯 Rust 回退。
+  前端 7 处事件监听补 `console.info("[lingqu-event] <名>")`（ArkWeb 控制台进 hilog 的 `ARKWEB-CONSOLE`）。
+- **verify/scanner 判定修复**（真机现场暴露）：
+  - `cfgAttrExcludesOhosOf` 改**三值求值**（鸿蒙 release 假设：`target_os=linux` / `target_env=ohos` / `unix=true` / `test=false`）：
+    `#[cfg(not(target_os = "windows"))]` 不再被当成「桌面专用」而误判已落地（假绿），`#[cfg(test)]` / `all(test, unix)` 不再算缺口；
+  - 新增 `siteInCfgExcludedBlockOf`（内层 `#[cfg(...)] { }` 整块门控与语句级属性）、
+    `siteInFnSignatureOf`（`&mut std::process::Command` 这类函数签名类型不算调用点）、
+    `parentModuleDeclGateExcludesOhosOf` + `fileModuleGatedOutOnOhosOf`（跨文件 `#[cfg(target_os = "macos")] mod keychain;` /
+    `#[cfg(test)] mod tests;` / `#[cfg(windows)] pub(crate) mod hermes_wsl;` 的整模块门控，`related==0` 回退分支同口径）；
+  - 路径 API marker 收紧为方法调用形态（`.app_config_dir(` 等，本地 `fn app_config_dir` 不再算 Tauri API）；
+    verify 的命令层命中与 helper 相关性改用与扫描同源的 `platformApiUsedInBody`（`get_app_config_dir()` 不再被当成 `app_config_dir`）。
+- **probe 两处失真修复**：`--event` 模式新增 `judgeEventProbe`，**只有运行日志出现期望行才算 pass**（版面多出文本不算；
+  旧逻辑点「授权中心」凭版面变化写了一条 `event:official-account-cards-updated` 假 pass，已清掉）；hilog 采集窗口 200 → 2000 行
+  （ArkWeb/Chromium 调试日志每秒数百行，200 行约半秒，期望行刚出现就被挤出窗口）。
+- 单测 836 → 843（verify/scanner/probe 新增 7 例）。
+
+### Changed
+
+- 版本三处一致 **0.39.236**（`cjpm.toml` / `cj-tauri.toml` / 本文件），`cj-tauri sync desktop` + `sync ohos` 已重跑。
+- README 徽章 / 现状 / 版本现状 / 测试数与结构树同步 843。
+
+### 验证
+
+- 本仓 `./scripts/test.sh` 全绿：build-biz 0 warning、`TOTAL=843 / FAILED=0 / ERROR=0`、`cj-tauri check`、页面脚本语法、
+  targets/desktop build、cli build 0 warning。
+- cc-switch 真机（`5VFUN26310G06052`）：`build` exit=0 / errorCount=0 / assetDiff 109/109 → `hap`（signed=true）→ `deploy`（install/start ok）；
+  重跑 `verify` **7/7 pass（100%）**：`platform-api` pass、`events` pass（真机日志行证据 2 个：`session-index-status`、`usage-cache-updated`）；
+  `report` 重新生成；`notes` 重跑（候选 0）。
+- 事件探针未覆盖的 7 个已逐个核对原因：`deeplink-pending` 需外部 `ccswitch://` URL；`main-window-visibility-changed` 只在启动/托盘窗口显隐发射；
+  `tray-navigate` / `proxy-flags-changed` 依赖桌面 `tray.rs`（鸿蒙走 `tray_ohos.rs` no-op，且 `proxy-flags-changed` 无前端监听）；
+  `official-account-cards-updated` 需真实登录或已存官方账号（点击「授权中心」未发射，探针落 unknown）；
+  `provider-switched` 的 `apply_profile` 入口（项目切换下拉）不出现在 uitest 版面树、failover 需非官方供应商、tray 在鸿蒙 no-op；
+  `configLoadError` 仓内只有前端监听、无后端发射点。
+
+---
+
 ## [0.39.235] - 2026-12-15
 
 **「前端起来了但界面报错」进任务书：ArkWeb 默认不开 DOM storage，`localStorage` 是 `null`。**

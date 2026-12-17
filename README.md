@@ -10,8 +10,8 @@
 把「照几千字踩坑笔记手工移植一个 Tauri 应用」变成**一条命令 + 一份带证据的迁移报告**；
 而且**踩过的坑会自己长成下一轮的规则、指纹与技能**。
 
-[![Release](https://img.shields.io/badge/release-v0.39.235-00868B)](./CHANGELOG.md)
-[![Tests](https://img.shields.io/badge/tests-836%20passed-2ea44f)](./scripts/test.sh)
+[![Release](https://img.shields.io/badge/release-v0.39.236-00868B)](./CHANGELOG.md)
+[![Tests](https://img.shields.io/badge/tests-843%20passed-2ea44f)](./scripts/test.sh)
 [![Gates](https://img.shields.io/badge/gates-6%2F6%20green-2ea44f)](#-测试与质量)
 [![Language](https://img.shields.io/badge/language-Cangjie%20%2F%20Rust%20%2F%20ArkTS-00868B)](https://cangjie-lang.cn)
 [![Platform](https://img.shields.io/badge/platform-Windows%20→%20HarmonyOS%20PC-lightgrey)](#-平台与验证范围)
@@ -62,12 +62,15 @@
 | **为什么是仓颉** | 外壳（`cj-tauri`）、迁移引擎、AI 引擎（`cjh`）同栈；一个业务包 `src/` 编出桌面与鸿蒙两端产物，没有 Node/Python 运行时依赖 |
 | **特色** | **AI 自动进化飞轮**：经验与未命中错误由 agent 自己落盘，攒够次数后由人裁决进指纹 / 规则 / 技能库，下一轮自动吃上（见 [专章](#-ai-自动进化飞轮本项目的特色)，设计细节见 [`docs/AI自进化飞轮.md`](docs/AI自进化飞轮.md)） |
 | **特色** | **HAP 包自签名机制（纯仓颉实现，全程摆脱 DevEco Studio）**：本地签名链（纯仓颉 AES-128-GCM 解密口令 + 调用 hap-sign-tool）与 AGC 云生成双路线，`sign --auto` 一条命令 → `signed=true` + 真机装机启动——**迁移的最后一公里不依赖任何重型 IDE，一键到真机跑起来** |
-| **现状** | **v0.39.235**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **836 例单测** · **33 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
+| **现状** | **v0.39.236**：46 个 `t2h:*` 命令 · 25 条 CLI 子命令 · **843 例单测** · **33 条改造规则** · 30 条错误指纹 · 8 步流水线六道门禁全绿（**按版本的改动见下方「版本现状」，逐版一行**） |
 
 ---
 
 ## 版本现状（新在上，逐版一行）
 
+- **v0.39.236**：两件（**cc-switch `platform-api` 收口 + events 真机取证**——8 类平台 API 补鸿蒙降级、前端事件监听加观测日志，
+  真机 `verify` 7/7（100%）与 `events` 2 条日志行证据；**判定层修假绿/误报**——cfg 三值求值、内层 cfg 块 / 函数签名 / 跨文件 mod 门控、
+  路径 API marker 收紧 + `platformApiUsedInBody`；probe `--event` 只认日志行 + hilog 窗口 2000 行。单测 843）
 - **v0.39.235**：一件（**「前端起来了但界面报错」进任务书**——ArkWeb 默认不开 DOM storage ⇒ `window.localStorage` 是 `null`、前端 `getItem` 抛 TypeError 停在应用错误边界而 `pageLoaded=true`；任务书新增 `## 前端起来了但界面报错（ArkWeb 开关缺位）`（26→27）+ 技能 §2.6 + 踩坑 301。后续补记（2026-12-16）：补丁已 vendored 可复现、上游 issue `openharmony-ability#161` / `tauri#1` 已提、`targets/ohos` 重验通过。单测 836）
 - **v0.39.234**：一件（**「可写路径」进任务书**——鸿蒙上 `dirs::home_dir()` 返 `/storage/Users/currentUser` 不可写 ⇒ `setup` 返 Err ⇒ panic 跨 FFI 边界展开 ⇒ SIGABRT；任务书新增 `## 可写路径`（25→26）+ 技能 §2.5 + 踩坑 300）
 - **v0.39.233**：一件（随包 **cjh 1.6.27 → 1.6.29**：工具 schema loadout / 执行纪律 / bash 管道错误修复）
@@ -449,7 +452,7 @@ bash packaging/package-win.sh            # 常规目录包（DLL 按导入闭包
 ```
 [0] cj-tauri sync         清单 → 派生 targets/（改了 cj-tauri.toml 才需要 -s）
 [1] 业务包 cjpm build      零警告（unused / deprecated 一律清零，禁止"先交付后清理"）
-[2] 业务包 cjpm test       836 例 / 78 个 *_test.cj，FAILED=0 且 ERROR=0
+[2] 业务包 cjpm test       843 例 / 78 个 *_test.cj，FAILED=0 且 ERROR=0
 [3] cj-tauri check        清单校验 + 骨架漂移 + 能力三方比对（声明 × 插件自述 × 实际装配）
 [3b] 页面脚本语法          抽出 index.html 的 <script> 块逐个 node --check
 [4] targets/desktop build  骨架侧也要编得过且零警告
@@ -458,7 +461,7 @@ bash packaging/package-win.sh            # 常规目录包（DLL 按导入闭包
 
 | 质量手段 | 具体做法 | 真实产出 |
 |---|---|---|
-| **测试只测纯函数** | 进程 / 网络 / WebView2 / 真机部署**不在单测里给出与实机不符的结论**，这类以实机为准 | 836 例覆盖扫描器、依赖解析、规则改造、HAP 闸、签名判定、风险分级、扫描口径、真机探针… |
+| **测试只测纯函数** | 进程 / 网络 / WebView2 / 真机部署**不在单测里给出与实机不符的结论**，这类以实机为准 | 843 例覆盖扫描器、依赖解析、规则改造、HAP 闸、签名判定、风险分级、扫描口径、真机探针… |
 | **bug 先红后绿** | 修 bug 必须先写复现用例（红）再修（绿） | 本轮 0.39.55 的 3 个真 bug 就是单测当场抓出来的（见下） |
 | **零警告是硬判据** | 门禁统计 `warning:` 行数并**打印明细**（只报条数等于没检查） | 0.39.0 曾因"删调用方留下 unused"栽过，之后写进规矩 |
 | **界面可自动断言** | `t2h:ui_report` 回投版面指标（grid 列宽 / 当前屏 / JS 错误数 / 面板状态 / 200+ 字段）落 `.lingqu/ui-report.{json,log}` | 没有视觉也能证明版面对；本轮两个截图也是这么验的（像素体检：239/300 种颜色，非空白） |
@@ -505,7 +508,7 @@ lingqu/
 │   ├── compiler/            # 交叉编译 / HAP / 部署 / 签名（含纯仓颉 AES-128-GCM）
 │   ├── report/ report_feed.cj                  # 三段式报告 + 风险分级
 │   ├── skill_install.cj     # 把技能装进 cjh（飞轮回流通道）
-│   └── tests/               # 78 个 *_test.cj（836 例，纯函数口径）
+│   └── tests/               # 78 个 *_test.cj（843 例，纯函数口径）
 ├── cli/                     # lingqu-cli：给 AI agent 用的命令行入口（25 条子命令，--json 输出）
 ├── assets/ui/index.html     # 工作台前端（原生 HTML/CSS/JS，8 屏 + 右栏 AI 面板，无构建步骤）
 ├── assets/capabilities/     # 能力白名单（命令 / 事件 / 权限集）

@@ -1,5 +1,6 @@
 package lingqu.verify
 
+import lingqu.scanner.*
 import std.collection.*
 import stdx.encoding.json.*
 
@@ -580,7 +581,7 @@ public func firstApiHitIn(src: String, fnName: String, apiNames: ArrayList<Strin
             continue
         }
         for (api in apiNames) {
-            if (api != "" && im.body.contains(api)) {
+            if (api != "" && platformApiUsedInBody(api, im.body)) {
                 return api
             }
         }
@@ -700,19 +701,319 @@ public func fnDesktopOnlyOf(src: String, lineNo: Int64): Bool {
  *    `apps_registry.rs` 的 `mod macos`）——鸿蒙上同样不编译，不算"没落地"。
  * **不能**把 `target_os = "linux"` / `cfg(unix)` 当桌面专属——鸿蒙的 target_os 也是 linux、也是 unix。
  */
+// ---- cfg 表达式在鸿蒙 release 目标下的三值求值（0.39.236）----
+// 目标假设：target_os = "linux"、target_env = "ohos"、unix = true、windows/macos = false、
+// test = false（出货代码）。未知谓词（feature = "…" 等）按 unknown 处理，**不**当作排除。
+// 旧实现是子串启发式，把 `#[cfg(not(target_os = "windows"))]` 也当成「排除了鸿蒙」——
+// 而 `not(windows)` 在鸿蒙上恰恰为真（target_os = "linux"），反过来漏判成「已落地」（假绿）。
+let CFG_FALSE: Int64 = 0
+let CFG_TRUE: Int64 = 1
+let CFG_UNKNOWN: Int64 = 2
+
+func cfgBalancedOuterOf(s: String): Bool {
+    var depth: Int64 = 0
+    var i: Int64 = 0
+    while (i < s.size) {
+        let c = s[i]
+        if (c == 40) {
+            depth += 1
+        } else if (c == 41) {
+            depth -= 1
+            if (depth == 0 && i < s.size - 1) {
+                return false
+            }
+        }
+        i += 1
+    }
+    return depth == 0
+}
+
+func cfgSplitArgsOf(s: String): ArrayList<String> {
+    let out = ArrayList<String>()
+    var depth: Int64 = 0
+    var start: Int64 = 0
+    var i: Int64 = 0
+    while (i < s.size) {
+        let c = s[i]
+        if (c == 40) {
+            depth += 1
+        } else if (c == 41) {
+            depth -= 1
+        } else if (c == 44 && depth == 0) {
+            out.add(s[start..i].trimAscii())
+            start = i + 1
+        }
+        i += 1
+    }
+    let tail = s[start..s.size].trimAscii()
+    if (tail.size > 0) {
+        out.add(tail)
+    }
+    return out
+}
+
+func cfgEvalAtomOf(atom: String): Int64 {
+    let a = atom.trimAscii()
+    if (a == "windows" || a == "macos" || a == "test") {
+        return CFG_FALSE
+    }
+    if (a == "unix") {
+        return CFG_TRUE
+    }
+    let eq = findFrom(a, "=", 0)
+    if (eq < 0) {
+        return CFG_UNKNOWN
+    }
+    let key = a[0..eq].trimAscii()
+    var val = a[eq + 1..a.size].trimAscii()
+    if (val.size >= 2 && val[0] == 34 && val[val.size - 1] == 34) {
+        val = val[1..val.size - 1]
+    }
+    if (key == "target_os") {
+        return if (val == "linux") { CFG_TRUE } else { CFG_FALSE }
+    }
+    if (key == "target_env") {
+        return if (val == "ohos") { CFG_TRUE } else { CFG_FALSE }
+    }
+    if (key == "target_family") {
+        return if (val == "unix") { CFG_TRUE } else { CFG_FALSE }
+    }
+    return CFG_UNKNOWN
+}
+
+func cfgEvalExprOf(expr: String): Int64 {
+    var s = expr.trimAscii()
+    var guard = 0
+    while (guard < 8 && s.size >= 2 && s[0] == 40 && s[s.size - 1] == 41 && cfgBalancedOuterOf(s)) {
+        s = s[1..s.size - 1].trimAscii()
+        guard += 1
+    }
+    for (fn in ["not", "any", "all"]) {
+        let head = fn + "("
+        if (s.startsWith(head) && s.endsWith(")")) {
+            let inner = s[head.size..s.size - 1]
+            let args = cfgSplitArgsOf(inner)
+            if (fn == "not") {
+                if (args.size <= 0) {
+                    return CFG_UNKNOWN
+                }
+                let v = cfgEvalExprOf(args[0])
+                if (v == CFG_TRUE) {
+                    return CFG_FALSE
+                }
+                if (v == CFG_FALSE) {
+                    return CFG_TRUE
+                }
+                return CFG_UNKNOWN
+            }
+            var unknown = false
+            if (fn == "any") {
+                for (a in args) {
+                    let v = cfgEvalExprOf(a)
+                    if (v == CFG_TRUE) {
+                        return CFG_TRUE
+                    }
+                    if (v == CFG_UNKNOWN) {
+                        unknown = true
+                    }
+                }
+                return if (unknown) { CFG_UNKNOWN } else { CFG_FALSE }
+            }
+            for (a in args) {
+                let v = cfgEvalExprOf(a)
+                if (v == CFG_FALSE) {
+                    return CFG_FALSE
+                }
+                if (v == CFG_UNKNOWN) {
+                    unknown = true
+                }
+            }
+            return if (unknown) { CFG_UNKNOWN } else { CFG_TRUE }
+        }
+    }
+    return cfgEvalAtomOf(s)
+}
+
 public func cfgAttrExcludesOhosOf(attr: String): Bool {
     if (!attr.contains("cfg")) {
         return false
     }
-    if (attr.contains("ohos") && attr.contains("not(")) {
-        return true
+    let i = findFrom(attr, "#[cfg(", 0)
+    if (i < 0) {
+        return false
     }
-    if (attr.contains("target_os") && (attr.contains("windows") || attr.contains("macos")) &&
-        !attr.contains("ohos")) {
-        return true
+    let j = findFrom(attr, ")]", i)
+    if (j < 0) {
+        return false
     }
-    // `#[cfg(windows)]` / `#[cfg(macos)]`（不带 target_os 的简写）同样是鸿蒙侧不编译
-    return attr.contains("cfg(windows)") || attr.contains("cfg(macos)")
+    return cfgEvalExprOf(attr[i + 6..j]) == CFG_FALSE
+}
+
+/** 紧邻某一行上方的属性行（跳过空行与注释行；纯函数） */
+func attrsDirectlyAboveOf(lines: Array<String>, idx: Int64): ArrayList<String> {
+    let out = ArrayList<String>()
+    var j = idx - 1
+    while (j >= 0) {
+        let t = lines[j].trimAscii()
+        if (t == "" || t.startsWith("///") || t.startsWith("//!") || t.startsWith("//") ||
+            t.startsWith("*") || t.startsWith("/*")) {
+            j -= 1
+            continue
+        }
+        if (t.startsWith("#[")) {
+            out.add(t)
+            j -= 1
+            continue
+        }
+        break
+    }
+    return out
+}
+
+/**
+ * 命中行是不是落在**内层 cfg 块 / 语句级 cfg** 排除鸿蒙的代码里（0.39.236）。
+ *
+ * 旧判据只看「函数头上」的属性和 `mod { }` 块：`#[cfg(windows)] { … }`、`#[cfg(all(target_os = "linux",
+ * not(target_env = "ohos")))] { … }` 这种**函数体内的整块门控**识别不到，cc-switch 实测把
+ * 5 处鸿蒙根本不编译的代码算成缺口（§4-157 同族：观测缺陷当功能缺陷）。
+ */
+public func siteInCfgExcludedBlockOf(src: String, lineNo: Int64): Bool {
+    let lines = src.split("\n", -1)
+    if (lineNo < 1 || lineNo > lines.size) {
+        return false
+    }
+    let li = lineNo - 1
+    for (a in attrsDirectlyAboveOf(lines, li)) {
+        if (cfgAttrExcludesOhosOf(a)) {
+            return true
+        }
+    }
+    let stack = ArrayList<Int64>()
+    var i: Int64 = 0
+    while (i <= li) {
+        let bytes = lines[i].toArray()
+        var inStr = false
+        var j: Int64 = 0
+        while (j < bytes.size) {
+            let b = bytes[j]
+            if (b == 34) {
+                inStr = !inStr
+            } else if (!inStr && b == 47 && j + 1 < bytes.size && bytes[j + 1] == 47) {
+                break
+            } else if (!inStr && b == 123) {
+                stack.add(i)
+            } else if (!inStr && b == 125) {
+                if (stack.size > 0) {
+                    stack.remove(at: stack.size - 1)
+                }
+            }
+            j += 1
+        }
+        i += 1
+    }
+    for (openIdx in stack) {
+        for (a in attrsDirectlyAboveOf(lines, openIdx)) {
+            if (cfgAttrExcludesOhosOf(a)) {
+                return true
+            }
+        }
+        if (lines[openIdx].trimAscii() == "{") {
+            var k = openIdx - 1
+            while (k >= 0) {
+                let tk = lines[k].trimAscii()
+                if (tk == "" || tk.startsWith("//")) {
+                    k -= 1
+                    continue
+                }
+                for (a in attrsDirectlyAboveOf(lines, k)) {
+                    if (cfgAttrExcludesOhosOf(a)) {
+                        return true
+                    }
+                }
+                break
+            }
+        }
+    }
+    return false
+}
+
+/**
+ * 命中行是不是在函数签名里（参数 / 返回类型中出现平台符号，而非函数体内的调用）。
+ *
+ * 现场（cc-switch）：`pub fn apply_account_env(cmd: &mut std::process::Command, …)` 与
+ * `) -> Result<std::process::Command, String> {` 被 `std::process::Command` marker 命中，
+ * 判成「函数没有落地的鸿蒙实现」——可它们只是给已有的 Command 设环境变量，根本没起进程。
+ */
+public func siteInFnSignatureOf(src: String, lineNo: Int64, apiName: String): Bool {
+    let lines = src.split("\n", -1)
+    if (lineNo < 1 || lineNo > lines.size) {
+        return false
+    }
+    var i = lineNo - 1
+    while (i >= 0) {
+        if (fnNameOfLine(lines[i]) != "") {
+            break
+        }
+        i -= 1
+    }
+    if (i < 0) {
+        return false
+    }
+    var k = i
+    while (k < lines.size) {
+        let brace = findFrom(lines[k], "{", 0)
+        if (brace >= 0) {
+            if (k > lineNo - 1) {
+                return true
+            }
+            if (k == lineNo - 1) {
+                if (apiName == "") {
+                    return false
+                }
+                let pos = findFrom(lines[k], apiName, 0)
+                return pos >= 0 && pos < brace
+            }
+            return false
+        }
+        k += 1
+    }
+    return true
+}
+
+/**
+ * 父模块文件里 `mod <stem>;` 的紧邻 `#[cfg(...)]` 是否把鸿蒙排除（含 test-only）。
+ *
+ * 现场：`#[cfg(target_os = "macos")] mod keychain;`、`#[cfg(all(test, unix))] mod agy_smoke_tests;`、
+ * `#[cfg(windows)] pub(crate) mod hermes_wsl;` —— 整份模块在鸿蒙产物里不编译，可站点在子文件里，
+ * 旧判据只看本文件内的 `mod x { }` 块，把它们全算成「没有落地的鸿蒙分支」。
+ */
+public func parentModuleDeclGateExcludesOhosOf(parentSrc: String, stem: String): Bool {
+    let lines = parentSrc.split("\n", -1)
+    let tail = "mod " + stem
+    var i: Int64 = 0
+    while (i < lines.size) {
+        let t = lines[i].trimAscii()
+        if (t.endsWith(";")) {
+            let core = t[0..t.size - 1].trimAscii()
+            if (core.endsWith(tail)) {
+                let head = if (core.size > tail.size) {
+                    core[0..core.size - tail.size].trimAscii()
+                } else {
+                    ""
+                }
+                if (head == "" || head == "pub" || head == "pub(crate)" || head == "pub(super)" ||
+                    head == "pub(self)") {
+                    for (a in attrsDirectlyAboveOf(lines, i)) {
+                        if (cfgAttrExcludesOhosOf(a)) {
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+        i += 1
+    }
+    return false
 }
 
 /** 这一行是不是 Rust 的**声明**（`use` / `mod` / `extern crate`）——声明不是调用点。 */
@@ -1071,7 +1372,7 @@ public func helperApiRelatedOf(helperName: String, helperSrc: String, apiName: S
         return true
     }
     for (im in fnImplsOf(helperSrc, helperName)) {
-        if (im.body.indexOf(apiName).isSome()) {
+        if (platformApiUsedInBody(apiName, im.body)) {
             return true
         }
     }
@@ -1154,12 +1455,18 @@ public func judgePlatformSiteForApi(src: String, lineNo: Int64, helperSrcs: Hash
             return (false, "命中行是 use/mod 声明，不是调用点（有没有落地看命令层与真机实测）")
         }
     }
+    if (siteInFnSignatureOf(src, lineNo, apiName)) {
+        return (false, "命中行在函数签名（参数/返回类型）里，不是调用点")
+    }
     let fnName = enclosingFnOf(src, lineNo)
     if (fnName == "") {
         return (true, "找不到命中行所属函数，无法判定降级落没落地")
     }
     if (fnDesktopOnlyOf(src, lineNo)) {
         return (false, "用在 `${fnName}` 里，该函数桌面专用（`#[cfg(not(...ohos...))]`），鸿蒙上不编译这段")
+    }
+    if (siteInCfgExcludedBlockOf(src, lineNo)) {
+        return (false, "用在 `${fnName}` 里，但命中行所在的 cfg 块把鸿蒙排除了，鸿蒙上不编译这段")
     }
     // 属性挂在**模块**上（`#[cfg(target_os = "macos")] mod macos { … }`）——函数自己头上没有，
     // 但整块在鸿蒙上不编译（EcoPaste apps_registry.rs:358 实测假 fail）。

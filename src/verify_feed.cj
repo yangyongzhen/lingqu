@@ -115,15 +115,22 @@ func platformLandedOf(name: String, projName: String, projPath: String,
                             let src = readProjectSrc(projPath, file)
                             if (src != "") {
                                 judged += 1
-                                // 命中点自己这一层的 helper 候选补进表（跨文件）：命令层那份表
-                                // 是从**命令所在文件**填的，命中点换了文件就追不动（0.39.162）。
-                                fillHelperSrcsDeep(helperCallNamesAnyOf(src, enclosingFnOf(src, line)),
-                                    rsContents, helperSrcs, HELPER_TRACE_DEPTH)
-                                let (gap, why) = judgePlatformSiteForApi(src, line, helperSrcs, name)
-                                if (!gap) {
+                                if (fileModuleGatedOutOnOhosOf(projPath, file)) {
+                                    // 整份模块在父文件里被 cfg 排除鸿蒙（`#[cfg(target_os = "macos")]
+                                    // mod keychain;`）/ 是跨文件测试模块（`#[cfg(test)] mod tests;`）
+                                    // —— 鸿蒙产物里不编译，不算缺口（0.39.236）
                                     landed += 1
-                                } else if (gapNote == "") {
-                                    gapNote = "${file}:${line} —— ${why}"
+                                } else {
+                                    // 命中点自己这一层的 helper 候选补进表（跨文件）：命令层那份表
+                                    // 是从**命令所在文件**填的，命中点换了文件就追不动（0.39.162）。
+                                    fillHelperSrcsDeep(helperCallNamesAnyOf(src, enclosingFnOf(src, line)),
+                                        rsContents, helperSrcs, HELPER_TRACE_DEPTH)
+                                    let (gap, why) = judgePlatformSiteForApi(src, line, helperSrcs, name)
+                                    if (!gap) {
+                                        landed += 1
+                                    } else if (gapNote == "") {
+                                        gapNote = "${file}:${line} —— ${why}"
+                                    }
                                 }
                             }
                         } else {
@@ -137,6 +144,71 @@ func platformLandedOf(name: String, projName: String, projPath: String,
     }
     let (ok, note) = platformLandedNoteOf(judged, landed, nonRs, gapNote)
     return (ok, note, judged)
+}
+
+/** 最后一个路径分隔符（`/` 或 `\`）的下标；没有给 -1 */
+func lastPathSepIdxOf(s: String): Int64 {
+    var best: Int64 = -1
+    var i = 0
+    while (i < s.size) {
+        if (s[i] == 47 || s[i] == 92) {
+            best = i
+        }
+        i += 1
+    }
+    return best
+}
+
+/**
+ * 站点所在 `.rs` 文件是不是跨文件模块，且父模块里的 `mod <stem>;` 被 cfg 排除了鸿蒙（0.39.236）。
+ *
+ * 支持的父文件候选：同目录的 `<dir>.rs`（`a/b.rs` 声明 `mod x;` → 站点在 `a/b/x.rs`）、
+ * 同目录的 `mod.rs`，以及 crate 根（`src/lib.rs` / `src/main.rs`）声明顶层 `mod x;` 的情形。
+ * 读不到父文件按"没门控"处理（保守：仍走逐行判定，绝不因此虚增通过）。
+ */
+/** 跨文件模块的父模块文件候选（纯函数）：`a/b/x.rs` → `a/b.rs`、`a/b/mod.rs`，crate 根再加 `lib.rs`/`main.rs` */
+public func moduleParentCandidatesOf(rel: String): ArrayList<String> {
+    let out = ArrayList<String>()
+    let cut = lastPathSepIdxOf(rel)
+    if (cut < 0) {
+        return out
+    }
+    let dir = rel[0..cut]
+    out.add(dir + ".rs")
+    out.add(dir + "/mod.rs")
+    if (dir == "src" || dir.endsWith("/src")) {
+        out.add(dir + "/lib.rs")
+        out.add(dir + "/main.rs")
+    }
+    return out
+}
+
+func fileModuleGatedOutOnOhosOf(projPath: String, rel: String): Bool {
+    if (!rel.endsWith(".rs")) {
+        return false
+    }
+    let cut = lastPathSepIdxOf(rel)
+    if (cut < 0) {
+        return false
+    }
+    let file = rel[cut + 1..rel.size]
+    if (file.size <= 3) {
+        return false
+    }
+    let stem = file[0..file.size - 3]
+    for (c in moduleParentCandidatesOf(rel)) {
+        if (c == rel) {
+            continue
+        }
+        let psrc = readProjectSrc(projPath, c)
+        if (psrc == "") {
+            continue
+        }
+        if (parentModuleDeclGateExcludesOhosOf(psrc, stem)) {
+            return true
+        }
+    }
+    return false
 }
 
 /** 动作层：读工程的 scan 落档，取出 `items.platform` 数组（读不到给空数组） */
@@ -740,6 +812,11 @@ func scanSurfaceOf(scan: JsonValue, projName: String,
             let src = readProjectSrc(projPath, siteFile)
             if (src == "") {
                 p.note = "没有 IPC 命令命中它，命中行的源码也读不到 → 无法判定是否落地，不能算平台限制"
+            } else if (fileModuleGatedOutOnOhosOf(projPath, siteFile)) {
+                // 整份模块被父级 `mod` 声明的 cfg 排除鸿蒙（或仅测试模块）→ 鸿蒙产物不编译
+                // 这份文件（0.39.236；与 platformLandedOf 同一口径）
+                p.fallbackLanded = true
+                p.note = "命中文件所在模块的父级 mod 声明把鸿蒙排除了（或仅测试模块），鸿蒙上不编译"
             } else {
                 // 前端没有 `#[cfg]` 可判，落地的形态是 try/catch 兜底（getVersion 就是）
                 let isFrontend = siteFile.endsWith(".ts") || siteFile.endsWith(".js") ||

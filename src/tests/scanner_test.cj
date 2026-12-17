@@ -510,3 +510,39 @@ public func testScoreOfEmptyScanIsNoBasisNotPerfect(): Unit {
     @Expect(s.get("total").getOrThrow().asInt().getValue(), -1)
     @Expect(s.get("scannedDims").getOrThrow().asString().getValue(), "")
 }
+
+// 0.39.236：路径 API marker 必须是方法调用形态（`.`），本地同名 helper 不算平台 API
+@Test
+public func testPathApiMarkerRequiresMethodCall(): Unit {
+    let notApi = """
+fn app_config_dir(app: &str) -> String {
+    String::from(app)
+}
+fn g() -> String {
+    let _ = crate::config::get_app_config_dir();
+    app_config_dir("claude")
+}
+"""
+    let items = parsePlatformApis(src("src-tauri/src/lib.rs", notApi))
+    var sawAppConfigDir = false
+    for (it in items) {
+        if (it.name == "app_config_dir") {
+            sawAppConfigDir = true
+        }
+    }
+    @Expect(sawAppConfigDir, false)
+
+    let real = """
+fn a(app: &App) {
+    let _ = app.path().app_config_dir();
+}
+"""
+    let got = parsePlatformApis(src("src-tauri/src/lib.rs", real))
+    var seen = false
+    for (it in got) {
+        if (it.name == "app_config_dir") {
+            seen = true
+        }
+    }
+    @Expect(seen, true)
+}

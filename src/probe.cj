@@ -307,6 +307,36 @@ public func judgeProbe(before: ArrayList<LayoutNode>, after: ArrayList<LayoutNod
 }
 
 /**
+ * `--event` 模式的判定（0.39.236）：**只有运行日志出现期望行才算 pass**。
+ *
+ * 为什么不能复用 judgeProbe 的「版面多出新文本 = pass」：事件探针点的按钮通常会正常跳页/弹层，
+ * 版面必然变化；旧逻辑于是即使事件压根没回投也判 pass（cc-switch 实测：点「授权中心」没发
+ * official-account-cards-updated，却凭版面多出 37 条文本写了一条 event pass —— 和"假绿"同族）。
+ */
+public func judgeEventProbe(before: ArrayList<LayoutNode>, _: ArrayList<LayoutNode>,
+    expectLog: String, logText: String): ProbeVerdict {
+    let v = ProbeVerdict()
+    let want = expectLog.trimAscii()
+    if (want.size > 0 && logText.contains(want)) {
+        v.verdict = "pass"
+        v.note = "运行日志出现期望行「${want}」"
+        return v
+    }
+    if (before.size == 0) {
+        v.verdict = "unknown"
+        v.note = "点前没 dump 到版面（设备/uitest/窗口不可用），无法判定——不当通过"
+        return v
+    }
+    v.verdict = "unknown"
+    if (want.size > 0) {
+        v.note = "点了，但运行日志里没出现期望行「${want}」——事件回投未证实（版面变化不算数）"
+    } else {
+        v.note = "事件探针缺期望日志行，无法证实回投"
+    }
+    return v
+}
+
+/**
  * 探针条目名（纯函数）：给了 `--event` 就写 `event:<名称>`，否则写功能名。
  *
  * 为什么要分两种键：`verify` 的「后端事件回投可用」只认 `event:` 前缀
@@ -563,7 +593,10 @@ public func runProbe(args: JsonObject): JsonObject {
         if (expectLog.size > 0) {
             let (cl, ol) = probeHdc(hdc, serial, ["shell", "hilog", "-x"])
             logBuf.add("[hilog -x] exit=${cl}\n")
-            for (line in hilogTail(ol, 200)) {
+            // 0.39.236：200 行只覆盖约半秒（ArkWeb/Chromium 的 Vsync 调试日志每秒数百行），
+            // 期望行刚出现就被挤出窗口 → 退化成「版面多出文本」的弱证据。放大到 2000 行（约 5 秒），
+            // 且 hilog 在点击前已经 `hilog -r` 清过，窗口内仍是本次点击后的日志。
+            for (line in hilogTail(ol, 2000)) {
                 logText += line + "\n"
             }
         }
@@ -574,7 +607,11 @@ public func runProbe(args: JsonObject): JsonObject {
             let (cg, og) = probeHdc(hdc, serial, ["file", "recv", remoteShot, shotFile])
             logBuf.add("[recv shot] exit=${cg} ${og.trimAscii()}\n")
         }
-        verdict = judgeProbe(beforeNodes, afterNodes, expectLog, logText)
+        verdict = if (eventName.size > 0) {
+            judgeEventProbe(beforeNodes, afterNodes, expectLog, logText)
+        } else {
+            judgeProbe(beforeNodes, afterNodes, expectLog, logText)
+        }
         logBuf.add("[judge] ${verdict.verdict} —— ${verdict.note}\n")
     }
     let probeFile = lqPathOf(projPath, "verify/${projName}.probe.json")

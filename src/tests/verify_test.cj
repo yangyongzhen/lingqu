@@ -1468,3 +1468,97 @@ public func testFrontendUnknownWhenWindowHasNoUrl(): Unit {
     // 窗口有 url（或旧落档没有这个键）⇒ 仍是 pass，不推翻历史样本
     @Assert(itemOf(buildChecklist(greenInput()), "frontend").verdict, "pass")
 }
+
+// ===== 0.39.236：platform-api 判定不再误伤「内层 cfg 块 / 函数签名 / 跨文件模块门控」=====
+
+@Test
+public func testCfgAttrEvaluationUnderOhos(): Unit {
+    // `#[cfg(not(target_os = "windows"))]` 在鸿蒙上为真（target_os = "linux"）→ 不是桌面专用
+    @Expect(cfgAttrExcludesOhosOf("#[cfg(not(target_os = \"windows\"))]"), false)
+    @Expect(cfgAttrExcludesOhosOf("#[cfg(not(any(target_os = \"macos\", windows)))]"), false)
+    // 桌面专属的几种写法仍要认
+    @Expect(cfgAttrExcludesOhosOf("#[cfg(target_os = \"windows\")]"), true)
+    @Expect(cfgAttrExcludesOhosOf("#[cfg(macos)]"), true)
+    @Expect(cfgAttrExcludesOhosOf("#[cfg(all(target_os = \"linux\", not(target_env = \"ohos\")))]"), true)
+    // 测试模块在出货产物里不编译
+    @Expect(cfgAttrExcludesOhosOf("#[cfg(all(test, unix))]"), true)
+    @Expect(cfgAttrExcludesOhosOf("#[cfg(test)]"), true)
+    // 不能把 unix / linux 当桌面专用
+    @Expect(cfgAttrExcludesOhosOf("#[cfg(unix)]"), false)
+    @Expect(cfgAttrExcludesOhosOf("#[cfg(target_os = \"linux\")]"), false)
+}
+
+@Test
+public func testInnerCfgBlockExclusion(): Unit {
+    let src = "fn f() {\n" +
+        "    #[cfg(target_os = \"windows\")]\n" +
+        "    {\n" +
+        "        let _ = Command::new(\"taskkill\");\n" +
+        "    }\n" +
+        "    #[cfg(not(any(target_os = \"macos\", windows)))]\n" +
+        "    {\n" +
+        "        let _ = Command::new(\"sh\");\n" +
+        "    }\n" +
+        "}\n"
+    // windows 块里：鸿蒙上不编译
+    @Expect(siteInCfgExcludedBlockOf(src, 4), true)
+    // not(any(macos, windows)) 块：鸿蒙会进 → 不算排除
+    @Expect(siteInCfgExcludedBlockOf(src, 8), false)
+}
+
+@Test
+public func testFnSignatureHitIsNotCallSite(): Unit {
+    let src = "pub fn apply_env(cmd: &mut std::process::Command) {\n" +
+        "    cmd.env(\"A\", \"B\");\n" +
+        "}\n" +
+        "fn make() -> std::process::Command {\n" +
+        "    std::process::Command::new(\"x\")\n" +
+        "}\n"
+    // 参数类型 / 返回类型里的平台符号不是调用点
+    @Expect(siteInFnSignatureOf(src, 1, "std::process::Command"), true)
+    @Expect(siteInFnSignatureOf(src, 4, "std::process::Command"), true)
+    // 函数体内的真实调用仍是调用点
+    @Expect(siteInFnSignatureOf(src, 2, "std::process::Command"), false)
+    @Expect(siteInFnSignatureOf(src, 5, "std::process::Command"), false)
+}
+
+@Test
+public func testParentModuleDeclGateExcludesOhos(): Unit {
+    let parent = "#[cfg(target_os = \"macos\")]\nmod keychain;\n" +
+        "#[cfg(all(test, unix))]\nmod agy_smoke_tests;\n" +
+        "#[cfg(windows)]\npub(crate) mod hermes_wsl;\n" +
+        "mod plain;\n" +
+        "pub mod user_visible;\n"
+    @Expect(parentModuleDeclGateExcludesOhosOf(parent, "keychain"), true)
+    @Expect(parentModuleDeclGateExcludesOhosOf(parent, "agy_smoke_tests"), true)
+    @Expect(parentModuleDeclGateExcludesOhosOf(parent, "hermes_wsl"), true)
+    @Expect(parentModuleDeclGateExcludesOhosOf(parent, "plain"), false)
+    @Expect(parentModuleDeclGateExcludesOhosOf(parent, "user_visible"), false)
+    // 父模块候选路径：嵌套目录模块 → 同层同名 .rs 与 mod.rs；crate 根（src/）→ lib.rs/main.rs
+    let nested = moduleParentCandidatesOf("src-tauri/src/services/mcp_connectivity/tests.rs")
+    @Expect(nested.contains("src-tauri/src/services/mcp_connectivity.rs"), true)
+    @Expect(nested.contains("src-tauri/src/services/mcp_connectivity/mod.rs"), true)
+    let top = moduleParentCandidatesOf("src-tauri/src/linux_window_geometry.rs")
+    @Expect(top.contains("src-tauri/src/lib.rs"), true)
+    @Expect(top.contains("src-tauri/src/main.rs"), true)
+}
+
+@Test
+public func testFirstApiHitUsesMarkerSemantics(): Unit {
+    // `config::get_app_config_dir()` 不是 `app_config_dir` 平台 API 的调用点（旧口径按子串误命中）
+    let srcText = "fn get_app_config_dir() -> String {\n" +
+        "    String::from(\"/x\")\n" +
+        "}\n" +
+        "fn cmd() -> Result<String, String> {\n" +
+        "    let d = crate::config::get_app_config_dir();\n" +
+        "    Ok(d)\n" +
+        "}\n"
+    let apis = ArrayList<String>()
+    apis.add("app_config_dir")
+    @Expect(touchesAnyApi(srcText, "cmd", apis), false)
+    // 真的用了 `app.path().app_config_dir()` 才命中
+    let real = "fn other(app: &App) -> Result<String, String> {\n" +
+        "    Ok(app.path().app_config_dir()?.display().to_string())\n" +
+        "}\n"
+    @Expect(touchesAnyApi(real, "other", apis), true)
+}
