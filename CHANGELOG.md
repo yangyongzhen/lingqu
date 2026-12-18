@@ -41,6 +41,7 @@
 - 本仓 `./scripts/test.sh` 全绿：build-biz 0 warning、`TOTAL=860 / FAILED=0 / ERROR=0`、`cj-tauri check`、页面脚本语法、
   targets/desktop build、cli build 0 warning。
 - 15 条 issue 逐条核实与修复结论已回复到 AtomGit issue（#1–#15）。
+- **发版**：`v0.39.238`（tag 指向 `bd5cd24`）——Windows 单文件 `lingqu-0.39.238-win-x64-full.zip` 20,338,421 B（sha256 `0f8c12484e3cdaf870718f2e786dca4dd082eb9306de05aceee6d7977a86c9cd`，内含 `main.exe` 54,553,600 B），AtomGit / GitHub 双端 Release 与附件已建（附件 digest 与本地一致）。
 
 ---
 
