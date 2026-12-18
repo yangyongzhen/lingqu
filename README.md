@@ -18,7 +18,7 @@
 [![License](https://img.shields.io/badge/license-MIT-2ea44f)](./LICENSE)
 [![Live Demo](https://img.shields.io/badge/live%20demo-%E5%9C%A8%E7%BA%BF%E9%A2%84%E8%A7%88-6c8cff)](https://yangyongzhen.github.io/lingqu/)
 
-[**🖥 在线预览界面（GitHub Pages）**](https://yangyongzhen.github.io/lingqu/) · [30 秒了解](#-30-秒了解) · [为什么是它](#-为什么是它) · [AI 自动进化飞轮](#-ai-自动进化飞轮本项目的特色) · [截图](#-截图) · [能力矩阵](#-能力矩阵) · [快速开始](#-快速开始) · [测试与质量](#-测试与质量) · [架构](#-架构) · [命令表](#-命令表) · [文档](#-文档地图) · [路线](#-路线图) · [更新日志](./CHANGELOG.md) · [**📖 项目介绍**](docs/灵渠%28lingqu%29项目介绍.md)
+[**🖥 在线预览界面（GitHub Pages）**](https://yangyongzhen.github.io/lingqu/) · [30 秒了解](#-30-秒了解) · [为什么是它](#-为什么是它) · [AI 自动进化飞轮](#-ai-自动进化飞轮本项目的特色) · [截图](#-截图) · [能力矩阵](#-能力矩阵) · [用户使用指南](#-用户使用指南下载即用) · [快速开始](#-快速开始) · [测试与质量](#-测试与质量) · [架构](#-架构) · [命令表](#-命令表) · [文档](#-文档地图) · [路线](#-路线图) · [更新日志](./CHANGELOG.md) · [**📖 项目介绍**](docs/灵渠%28lingqu%29项目介绍.md)
 
 > 💡 **上面的网页仅为界面演示，不是本项目的形态**：灵渠是**桌面应用**（仓颉 + cj-tauri 外壳）——
 > **内嵌智能体、开箱即用**，交付物为**单个可执行文件**（AI 引擎随包，**双击即可运行**，无需安装任何依赖），
@@ -187,7 +187,39 @@
 
 ---
 
+## 🚀 用户使用指南（下载即用）
+
+面向**直接使用**灵渠的用户：不需要仓颉 SDK、DevEco 或任何开发环境。
+
+### 1. 下载并运行
+
+到 [AtomGit Releases](https://atomgit.com/qq8864/lingqu/releases) 或 [GitHub Releases](https://github.com/yangyongzhen/lingqu/releases) 下载 Windows 单文件产物 `lingqu-<版本>-win-x64-full.zip`，解压后**双击 `main.exe`** 即可运行（AI 引擎 cjh 已随包分发，首次启动自动释放并校验，不需要安装 Node / Python 等运行时）。
+
+### 2. 配置模型
+
+打开工作台「**设置**」，填入模型服务商的 **Base URL / API Key / 模型名**（可选 OpenAI 兼容 / Anthropic 接入协议等），测试连通后保存。
+
+> **模型能力要求**：需要模型支持**视觉（读图 / 多模态）能力**——用于最后的**真机截图验证**环节；**其他能力不做限制**。
+
+### 3. 选择或克隆要迁移的项目
+
+- 直接**选择**本机已有的 Tauri 工程目录（工程栏右侧「选择…」）；或
+- 点「**克隆…**」，输入**要移植项目的 URI / Git 地址**（如 `https://atomgit.com/…/habit-tree.git` 或 `git@host:org/repo.git`）后点「开始克隆」，克隆完成会自动设为当前工程。
+
+### 4. 连接鸿蒙真机
+
+- **建议一开始就用 USB 线接上真机**（解锁屏幕并允许 HDC / USB 调试），后续部署与真机验证会直接使用它。
+- 如果使用**无线调试**：请在**聊天窗口里告知内置 cjh 引擎无线调试的 IP 和端口**（例如 `192.168.x.x:46163`），cjh 会按你提供的信息连接设备。
+
+### 5. 一键迁移
+
+点「**🤖 开始 AI 自动迁移**」（`t2h:autoport_start`）：内置 cjh 自己读落档、改代码、交叉编译、打 HAP、签名、装机、真机验证并生成报告；只有需要你拍板（如 AGC 登录授权、签名选择）时才会叫你。进度、证据与风险分级都落在 `.lingqu/` 并显示在工作台 8 屏中——**落档说了算**。
+
+---
+
 ## ⚡ 快速开始
+
+> 面向开发者 / 从源码构建；普通用户请直接看上方 [用户使用指南](#-用户使用指南下载即用)。
 
 **前置**：仓颉 SDK 1.2.1（`cjpm` / `cjc`）、[cj-tauri 框架仓](https://atomgit.com/qq8864/cj-tauri)
 （含 `native/libcjtbridge.dll` 与 `native/webview2/WebView2Loader.dll`）、stdx。

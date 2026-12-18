@@ -34,6 +34,7 @@
 
 - 版本四处一致 **0.39.238**（`cjpm.toml` / `cj-tauri.toml` / `CHANGELOG.md` / `src/main.cj` 的 `LINGQU_APP_VERSION`），`cj-tauri sync desktop` + `sync ohos` 已重跑。
 - 单测 846 → **860**（14 条回归用例）。
+- README 增「用户使用指南（下载即用）」：下载单文件产物运行 → 设置配置模型（**需支持视觉能力**，用于最后真机截图验证，其他能力不限）→ 选择工程或输入 URI 克隆 → 建议 USB 连接真机（无线调试需在聊天窗口告知 cjh 引擎 IP:端口）→ 一键迁移。
 
 ### 验证
 
