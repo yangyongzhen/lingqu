@@ -218,6 +218,10 @@ public func parseCargoJsonl(text: String): BuildParse {
                 case None => res.badLines += 1
             }
         } else if (reason == "compiler-artifact") {
+            // #6：Linux 宿主上 proc-macro / build-script 的产物也是 `.so`，与目标平台交付物
+            // 后缀相同；只看文件名后缀会把它们误收进 artifacts。cargo 的 artifact 帧带
+            // `target.kind`，按它整帧跳过最可靠。
+            let hostOnly = artifactTargetHostOnlyOf(v)
             match (objOf(v, "filenames")) {
                 case Some(fns) => match (fns.kind()) {
                     case JsonKind.JsArray =>
@@ -236,7 +240,7 @@ public func parseCargoJsonl(text: String): BuildParse {
                                     }
                                     // 只收"最终产物"：.so/.a/.dll/.exe。
                                     // .rlib/.rmeta 是编译中间态，一个工程几百个，写进报告纯噪音。
-                                    if (!isFinalArtifact(base)) {
+                                    if (hostOnly || !isFinalArtifact(base)) {
                                         continue
                                     }
                                     if (!res.artifacts.contains(base)) {
@@ -255,6 +259,41 @@ public func parseCargoJsonl(text: String): BuildParse {
         }
     }
     return res
+}
+
+/**
+ * 纯函数：该 compiler-artifact 帧是不是**宿主侧**中间产物（#6）。
+ *
+ * cargo 的 artifact 帧里 `target.kind` 为 `["proc-macro"]` 或 `["custom-build"]` 时，
+ * 产物是给宿主编译的（Windows 是 .dll/.exe，Linux 是 .so）——Linux 上与目标交付物后缀相同，
+ * 只看文件名后缀会误收，必须按 kind 整帧跳过。
+ */
+func artifactTargetHostOnlyOf(v: JsonValue): Bool {
+    match (objOf(v, "target")) {
+        case Some(t) =>
+            match (objOf(t, "kind")) {
+                case Some(k) =>
+                    match (k.kind()) {
+                        case JsonKind.JsArray =>
+                            let arr = k.asArray()
+                            for (i in 0..arr.size()) {
+                                let it = arr.get(i).getOrThrow()
+                                match (it.kind()) {
+                                    case JsonKind.JsString =>
+                                        let s = it.asString().getValue()
+                                        if (s == "proc-macro" || s == "custom-build") {
+                                            return true
+                                        }
+                                    case _ => ()
+                                }
+                            }
+                        case _ => ()
+                    }
+                case None => ()
+            }
+        case None => ()
+    }
+    return false
 }
 
 /**

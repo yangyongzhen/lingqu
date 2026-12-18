@@ -24,6 +24,7 @@ func nodeOf(text: String, bounds: String, clickable: Bool): LayoutNode {
             n.top = b[1]
             n.right = b[2]
             n.bottom = b[3]
+            n.valid = true
         case None => ()
     }
     n.clickable = clickable
@@ -368,4 +369,36 @@ public func testProbeTriggerCommandSteps(): Unit {
     @Assert(probeTriggerNeedsBundle("shell"), false)
     @Assert(probeTriggerNeedsBundle("observe"), false)
     @Assert(probeTriggerWaitMsOf("restart") > probeTriggerWaitMsOf("launch"), true)
+}
+
+@Test
+public func testProbeSkipsNodesWithInvalidBounds(): Unit {
+    // #10：bounds 解析失败的节点坐标是 (0,0,0,0)（面积 0 最小），旧逻辑会优先选它并点到 (0,0)
+    let json = "{\"attributes\":{\"bounds\":\"[0,0][1000,2000]\",\"text\":\"\",\"clickable\":\"false\"},\"children\":["
+        + "{\"attributes\":{\"bounds\":\"\",\"text\":\"选择文件\",\"clickable\":\"true\"},\"children\":[]},"
+        + "{\"attributes\":{\"bounds\":\"oops\",\"text\":\"选择文件\",\"clickable\":\"true\"},\"children\":[]},"
+        + "{\"attributes\":{\"bounds\":\"[100,200][400,300]\",\"text\":\"选择文件\",\"clickable\":\"true\"},\"children\":[]}]}"
+    let nodes = parseLayoutNodes(json)
+    @Assert(nodes.size, 3)
+    let hit = match (findNodeByText(nodes, "选择文件")) {
+        case Some(n) => n
+        case None => return
+    }
+    @Assert(hit.valid, true)
+    @Assert(hit.left, 100)
+    @Assert(hit.top, 200)
+    let c = clickCentreOf(hit.left, hit.top, hit.right, hit.bottom)
+    @Assert(c[0], 250)
+    @Assert(c[1], 250)
+    // 只有坏节点时：宁可不找（返回 None），也不猜 (0,0)
+    let onlyBad = "{\"attributes\":{\"bounds\":\"\",\"text\":\"选择文件\",\"clickable\":\"true\"},\"children\":[]}"
+    let badNodes = parseLayoutNodes(onlyBad)
+    var hitBad = false
+    match (findNodeByText(badNodes, "选择文件")) {
+        case Some(_) => hitBad = true
+        case None => ()
+    }
+    @Assert(hitBad, false)
+    // 自动枚举候选同样不含坏坐标节点
+    @Assert(clickableTextsOf(badNodes, 8).size, 0)
 }

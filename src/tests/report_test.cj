@@ -3,6 +3,7 @@ package lingqu.tests
 import lingqu.report.*
 import lingqu.*
 import std.collection.*
+import std.fs.*
 
 /*
  * T6-4 迁移报告的纯函数单测。
@@ -346,5 +347,27 @@ public func testClipAtUtf8BoundaryAsciiExactBoundary(): Unit {
     @Assert(cut.size, 163)
     @Assert(cut.startsWith("a"), true)
     @Assert(cut.endsWith("…"), true)
+}
+
+@Test
+public func testReportArtifactsKeepTasksPathRelative(): Unit {
+    // #13：断点板附录必须写相对路径（与同列表其它条目一致），不能混入工程绝对路径
+    let dir = "/tmp/lingqu-report-probe"
+    try {
+        Directory.create(Path("${dir}/.lingqu"), recursive: true)
+        File.writeTo("${dir}/.lingqu/tasks.json", "{}".toArray())
+    } catch (e: Exception) {
+        return
+    }
+    let facts = collectReportFacts("lingqu-report-probe", dir, "2026-12-18T00:00:00")
+    var found = false
+    for (entry in facts.artifacts) {
+        if (entry[0].contains("断点板")) {
+            found = true
+            @Assert(entry[1], ".lingqu/tasks.json")
+            @Assert(entry[1].contains(dir), false)
+        }
+    }
+    @Assert(found, true)
 }
 

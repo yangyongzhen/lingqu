@@ -32,6 +32,13 @@ public func testExpectedLibNamePrefersLibSection(): Unit {
 }
 
 @Test
+public func testExpectedLibNameNormalizesHyphenInLibSection(): Unit {
+    // #5：显式 [lib] name 也要把 `-` 归一成 `_`（与 cargo 生成 lib<name>.so 一致）
+    let t = "[package]\nname = \"my-app\"\nversion = \"0.1.0\"\n\n[lib]\nname = \"my-app-lib\"\ncrate-type = [\"cdylib\"]\n"
+    @Assert(expectedLibNameOf(t, "my-app"), "libmy_app_lib.so")
+}
+
+@Test
 public func testHasCdylibCrateTypeDetectsDeclaration(): Unit {
     // 只有 bin target：没有 [lib] 段，也就没有 cdylib
     @Assert(hasCdylibCrateType(binOnlyCargoToml()), false)

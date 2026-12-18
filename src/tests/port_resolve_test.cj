@@ -127,6 +127,45 @@ public func testDialogAssetsOutcomeOnNonexistentDir(): Unit {
     @Assert(outs[0].tier, T_AUTO)
 }
 
+@Test
+public func testDialogAssetsOutcomeFillsMissingFileOnly(): Unit {
+    // #3：只有 js 存在（css 缺失）时不许整体跳过——applied 必须为 true 让命令层补 css
+    let dir = "/tmp/lingqu-dialog-partial-probe"
+    try {
+        if (!exists(Path(dir))) {
+            Directory.create(Path(dir), recursive: true)
+        }
+        File.writeTo("${dir}/lingqu-dialog.js", "// confirmDialog\n".toArray())
+        if (exists(Path("${dir}/lingqu-dialog.css"))) {
+            remove(Path("${dir}/lingqu-dialog.css"))
+        }
+    } catch (e: Exception) {
+        return
+    }
+    let outs = dialogAssetsOutcome(dir)
+    @Assert(outs.size, 1)
+    @Assert(outs[0].applied, true)
+    @Assert(outs[0].note.contains("css"), true)
+    // 反过来：只有 css 时缺 js
+    try {
+        remove(Path("${dir}/lingqu-dialog.js"))
+        File.writeTo("${dir}/lingqu-dialog.css", "/* .lq-dialog */\n".toArray())
+    } catch (e: Exception) {
+        return
+    }
+    let outs2 = dialogAssetsOutcome(dir)
+    @Assert(outs2[0].applied, true)
+    @Assert(outs2[0].note.contains("js"), true)
+    // 两份都存在才整体跳过
+    try {
+        File.writeTo("${dir}/lingqu-dialog.js", "// confirmDialog\n".toArray())
+    } catch (e: Exception) {
+        return
+    }
+    let outs3 = dialogAssetsOutcome(dir)
+    @Assert(outs3[0].applied, false)
+}
+
 /*
  * 0.39.204：009 的 helper 块幂等判据。
  *

@@ -151,7 +151,33 @@ public func hvigorErrorCodeOf(line: String): String {
 }
 
 /**
- * 纯函数：从候选错误行里挑**最能指路**的那条——**带错误码的优先**，都没有才取第一条。
+ * 纯函数：一行 hvigor 错误的「指路显著性」评分（#8）。
+ *
+ * 只认 ≥6 位错误码会漏掉大量无码失败（如 `ArkTS Compiler Error: ...`、口令不对、权限不足）——
+ * 它们排在 `Failed :entry:default@xxx` 之后，却才是真正原因。
+ * 3 = 带错误码；2 = 命中高信息量关键词；1 = 普通 ERROR 行（含 task 失败行）。
+ */
+public func hvigorErrorSignificanceOf(line: String): Int64 {
+    let t = line.trimAscii()
+    if (t.size == 0) {
+        return 0
+    }
+    if (hvigorErrorCodeOf(t) != "") {
+        return 3
+    }
+    let low = t.toAsciiLower()
+    for (k in ["arkts compiler error", "password", "permission", "not found", "no such file",
+               "certificate", "keystore", "ohpm error"]) {
+        if (low.contains(k)) {
+            return 2
+        }
+    }
+    return 1
+}
+
+/**
+ * 纯函数：从候选错误行里挑**最能指路**的那条——按 `hvigorErrorSignificanceOf` 取最高分，
+ * 同分取最先出现的（都没有码/关键词时退回第一条）。
  *
  * 为什么必须这样（0.39.212，rust-music-3 一键迁移实测）：hvigor 输出顺序是
  * `> hvigor ERROR: Failed :entry:default@SignHap...` 在前、真正的原因
@@ -160,20 +186,20 @@ public func hvigorErrorCodeOf(line: String): String {
  * 而 11014003 一句话就指明"口令不对、要 --newKeys"。
  */
 public func pickFirstErrorOf(candidates: ArrayList<String>): String {
-    var firstAny = ""
+    var best = ""
+    var bestScore: Int64 = 0
     for (l in candidates) {
         let t = l.trimAscii()
         if (t.size == 0) {
             continue
         }
-        if (firstAny == "") {
-            firstAny = t
-        }
-        if (hvigorErrorCodeOf(t) != "") {
-            return t
+        let score = hvigorErrorSignificanceOf(t)
+        if (score > bestScore) {
+            best = t
+            bestScore = score
         }
     }
-    return firstAny
+    return best
 }
 
 /** 解析 hvigor 的 stdout/stderr：成功标志 + 错误行 + 产物名 */

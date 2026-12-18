@@ -381,3 +381,27 @@ public func testLoginWaitSecsOf(): Unit {
     // 上限夹取：再长就该由人自己判断
     @Expect(loginWaitSecsOf("99999"), 7200)
 }
+
+@Test
+public func testAgcReloginNeededOf(): Unit {
+    // #4：不只认「拉团队列表失败」，设备/证书/profile 步的令牌失效也要触发重登
+    @Expect(agcReloginNeededOf("拉团队列表失败（token 可能已失效）。"), true)
+    @Expect(agcReloginNeededOf("③ 拉设备列表失败：AGC 错误 205389...：token expired"), true)
+    @Expect(agcReloginNeededOf("⑤ 拉证书列表失败：HTTP 401"), true)
+    @Expect(agcReloginNeededOf("⑥ unauthorized"), true)
+    // 普通失败不许误触发重登
+    @Expect(agcReloginNeededOf("⑤ 205389872 certificate number exceeds limit."), false)
+    @Expect(agcReloginNeededOf(""), false)
+}
+
+@Test
+public func testAgcLoginWaitErrorOrder(): Unit {
+    // #15：超时（done=false && tempToken=""）必须先报超时，而不是「回调里没有 tempToken」
+    let timeout = agcLoginWaitErrorOf(false, "", "", 300)
+    @Expect(timeout.contains("等回调超时（300 秒）"), true)
+    // 收到回调但缺 tempToken（如用户取消）→ 用 rejectReason；没有就报缺字段
+    @Expect(agcLoginWaitErrorOf(true, "", "用户取消登录", 300), "用户取消登录")
+    @Expect(agcLoginWaitErrorOf(true, "", "", 300), "回调里没有 tempToken")
+    // 收到 tempToken → 继续换 JWT（无错误）
+    @Expect(agcLoginWaitErrorOf(true, "tok", "", 300), "")
+}

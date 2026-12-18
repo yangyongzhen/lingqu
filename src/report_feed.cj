@@ -313,7 +313,7 @@ public func collectReportFacts(projName: String, projPath: String, now: String):
     if (lessons.size > 0) {
         facts.artifacts.add(("本地经验（agent 记录）", ".lingqu/notes/${projName}.md"))
     }
-    facts.artifacts.add(("断点板（8 步状态）", resolveLqPath(projPath, "tasks.json")))
+    addArtifactIfExists(facts.artifacts, "断点板（8 步状态）", ".lingqu/tasks.json", projPath)
     addArtifactIfExists(facts.artifacts, "扫描画像", ".lingqu/scan/${projName}.json", projPath)
     addArtifactIfExists(facts.artifacts, "依赖矩阵", ".lingqu/deps/${projName}.json", projPath)
     addArtifactIfExists(facts.artifacts, "人工决策", ".lingqu/port/${projName}/decisions.json", projPath)

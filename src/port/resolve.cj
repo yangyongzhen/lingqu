@@ -244,11 +244,21 @@ public func dialogAssetsOutcome(frontendDir: String): ArrayList<RuleOutcome> {
     let cssPath = "${frontendDir}/lingqu-dialog.css"
     var o = RuleOutcome("R2-PORT-014", false, "", "", dialogJsContent() + "\n---\n" + dialogCssContent())
     o.tier = T_AUTO
-    if (fileContains(jsPath, "confirmDialog") || fileContains(cssPath, "lq-dialog")) {
+    // #3：JS 与 CSS 各自独立判存在——缺哪个补哪个；只有两份都在才整体跳过。
+    // 旧写法 `js || css` 把"只缺一个"也判成已存在，缺失那份永远不会被补。
+    let jsOk = fileContains(jsPath, "confirmDialog")
+    let cssOk = fileContains(cssPath, "lq-dialog")
+    if (jsOk && cssOk) {
         o.note = "lingqu-dialog.js/.css 已存在——跳过"
     } else {
         o.applied = true
-        o.note = "生成 lingqu-dialog.js/.css（引入后按 012 的方案替换调用点）"
+        if (jsOk) {
+            o.note = "lingqu-dialog.css 缺失——补生成（js 已存在）"
+        } else if (cssOk) {
+            o.note = "lingqu-dialog.js 缺失——补生成（css 已存在）"
+        } else {
+            o.note = "生成 lingqu-dialog.js/.css（引入后按 012 的方案替换调用点）"
+        }
     }
     out.add(o)
     return out

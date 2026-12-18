@@ -695,6 +695,24 @@ public func openUrlInBrowser(url: String): String {
 }
 
 /**
+ * 纯函数：等回调结束后的错误判定（#15）。
+ *
+ * 先判 `done` 再判 `tempToken`：超时时 `done == false && tempToken == ""`，
+ * 旧顺序先命中 `tempToken == ""` ⇒ 用户等 300 秒只看到「回调里没有 tempToken」，
+ * 专门写的超时文案永远执行不到。返回空串表示收到了 tempToken，可继续换 JWT。
+ */
+public func agcLoginWaitErrorOf(done: Bool, tempToken: String, rejectReason: String,
+    timeoutSec: Int64): String {
+    if (!done) {
+        return "等回调超时（${timeoutSec} 秒）：浏览器里没有完成登录？"
+    }
+    if (tempToken == "") {
+        return if (rejectReason != "") { rejectReason } else { "回调里没有 tempToken" }
+    }
+    return ""
+}
+
+/**
  * 阻塞式登录：起回调服务 → 打印/打开登录页 → 等回调 → 换 JWT → 校验 → 拉团队。
  *
  * `timeoutSec` 内没等到回调就放弃（默认 300 秒 = 5 分钟，与 flutter 一致）。
@@ -813,12 +831,9 @@ public func agcLogin(timeoutSec: Int64, openBrowser: Bool): AgcLoginOutcome {
             let _ = e
         }
     }
-    if (state.tempToken == "") {
-        out.error = if (state.rejectReason != "") { state.rejectReason } else { "回调里没有 tempToken" }
-        return out
-    }
-    if (!state.done.load()) {
-        out.error = "等回调超时（${timeoutSec} 秒）：浏览器里没有完成登录？"
+    let waitErr = agcLoginWaitErrorOf(state.done.load(), state.tempToken, state.rejectReason, timeoutSec)
+    if (waitErr != "") {
+        out.error = waitErr
         return out
     }
     // tempToken → JWT

@@ -152,6 +152,21 @@ public func testArtifactsKeepOnlyFinalProducts(): Unit {
 }
 
 @Test
+public func testParseCargoJsonlSkipsHostProcMacroAndBuildScriptSo(): Unit {
+    // #6：Linux 宿主上 proc-macro / custom-build 的产物也是 .so，必须按 target.kind 整帧跳过
+    let line1 = "{\"reason\":\"compiler-artifact\",\"target\":{\"kind\":[\"proc-macro\"],\"crate_types\":[\"proc-macro\"],\"name\":\"serde_derive\",\"src_path\":\"x.rs\"},\"filenames\":[\"/home/u/target/debug/libserde_derive.so\"]}"
+    let line2 = "{\"reason\":\"compiler-artifact\",\"target\":{\"kind\":[\"cdylib\"],\"crate_types\":[\"cdylib\"],\"name\":\"demo\",\"src_path\":\"src/lib.rs\"},\"filenames\":[\"/home/u/target/aarch64-unknown-linux-ohos/release/libdemo.so\"]}"
+    let line3 = "{\"reason\":\"build-finished\",\"success\":true}"
+    let p = parseCargoJsonl(line1 + "\n" + line2 + "\n" + line3 + "\n")
+    @Assert(p.finishedOk, true)
+    @Assert(p.artifacts.size, 1)
+    @Assert(p.artifacts[0], "libdemo.so")
+    let cb = "{\"reason\":\"compiler-artifact\",\"target\":{\"kind\":[\"custom-build\"],\"crate_types\":[\"bin\"],\"name\":\"build-script-build\"},\"filenames\":[\"/tmp/build-script-build.so\"]}"
+    let p2 = parseCargoJsonl(cb + "\n")
+    @Assert(p2.artifacts.size, 0)
+}
+
+@Test
 public func testMergeGates(): Unit {
     let a = checkCompileGate(0, 0)
     let b = checkRegressionGate(0, 0)

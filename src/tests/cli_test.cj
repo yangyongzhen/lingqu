@@ -198,3 +198,56 @@ public func cliNumericAndBoolArgsAreNotSilentlyIgnored(): Unit {
     @Assert(intArgOfText("6", 40), 6)
     @Assert(o.get("autoport").isSome(), true)
 }
+
+@Test
+public func testArgvBoolFlagSpaceFormFalse(): Unit {
+    // #9：`--run false` 必须等价于 `--run=false`；`--shot false` 同理
+    let o = argvToJsonWithValues(["autoport", "--path", "E:/p", "--run", "false"])
+    let args = objOf(o, "autoport")
+    assertStr(args, "path", "E:/p")
+    match (args.get("run")) {
+        case Some(v) => match (v.kind()) {
+            case JsonKind.JsString => @Assert(v.asString().getValue(), "false")
+            case _ => @Assert(false, true)
+        }
+        case None => @Assert(false, true)
+    }
+    let o2 = argvToJsonWithValues(["probe", "--path", ".", "--shot", "false"])
+    let a2 = objOf(o2, "probe")
+    match (a2.get("shot")) {
+        case Some(v) => match (v.kind()) {
+            case JsonKind.JsString => @Assert(v.asString().getValue(), "false")
+            case _ => @Assert(false, true)
+        }
+        case None => @Assert(false, true)
+    }
+    // 不带值的布尔开关仍是 true（不许被后一个位置参数误吞）
+    let o3 = argvToJsonWithValues(["scan", "--verifyOnly", "--path", "."])
+    let a3 = objOf(o3, "scan")
+    match (a3.get("verifyOnly")) {
+        case Some(v) => match (v.kind()) {
+            case JsonKind.JsBool => @Assert(v.asBool().getValue(), true)
+            case _ => @Assert(false, true)
+        }
+        case None => @Assert(false, true)
+    }
+}
+
+@Test
+public func testCliSuggestArgvHandlesQuotedPaths(): Unit {
+    // #12：含空格路径（双引号）必须整体作为一个 argv，引号去掉
+    let a1 = cliSuggestArgv("lingqu-cli scan --path \"C:\\Users\\John Doe\\proj\"")
+    @Assert(a1.size, 3)
+    @Assert(a1[0], "scan")
+    @Assert(a1[1], "--path")
+    @Assert(a1[2], "C:\\Users\\John Doe\\proj")
+    // 单引号同样认
+    let a2 = cliSuggestArgv("lingqu-cli scan --path 'C:/My Projects/p' --json")
+    @Assert(a2.size, 4)
+    @Assert(a2[2], "C:/My Projects/p")
+    @Assert(a2[3], "--json")
+    // 原有无引号形态不变
+    let a3 = cliSuggestArgv("lingqu-cli build --path . --verifyOnly")
+    @Assert(a3.size, 4)
+    @Assert(a3[3], "--verifyOnly")
+}

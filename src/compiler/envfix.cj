@@ -199,18 +199,23 @@ public func fixStaleCargoConfigOf(configPath: String, ndk: String): ArrayList<St
                     start -= 1
                 }
                 let raw = ln[start..(at + t.size)]
-                let real = unescapePathOf(raw)
-                if (!exists(Path(real))) {
-                    let sug = "${raw} → ${ndk}/${t}"
-                    var dup = false
-                    for (f in fixes) {
-                        if (f == sug) {
-                            dup = true
-                            break
+                // #2：`link-arg=--sysroot=...` 里参数名 `--sysroot` 不是路径——只认像路径的 token
+                // （以 `-` 开头的参数名 / 不含分隔符与盘符的裸词一律跳过），否则会误报一条
+                // `过期 SDK 路径 --sysroot → ndk/sysroot` 把人带偏。
+                if (!raw.startsWith("-") && (raw.contains("/") || raw.contains("\\") || raw.contains(":"))) {
+                    let real = unescapePathOf(raw)
+                    if (!exists(Path(real))) {
+                        let sug = "${raw} → ${ndk}/${t}"
+                        var dup = false
+                        for (f in fixes) {
+                            if (f == sug) {
+                                dup = true
+                                break
+                            }
                         }
-                    }
-                    if (!dup) {
-                        fixes.add(sug)
+                        if (!dup) {
+                            fixes.add(sug)
+                        }
                     }
                 }
                 idx = at + t.size
@@ -218,6 +223,71 @@ public func fixStaleCargoConfigOf(configPath: String, ndk: String): ArrayList<St
         }
     }
     return fixes
+}
+
+/**
+ * 纯函数：把 OHOS 目标的 CC 环境补进 `.cargo/config.toml` 文本（#1）。
+ *
+ * 幂等判据是**整个 [env] 段**而不是单个 CC 键：已有 `[env]` 时只把缺的键插进该段
+ * （绝不再追加第二个 `[env]` 表——TOML 不允许重复表，cargo 会连 manifest 都读不进）；
+ * 只有确无 `[env]` 段时才追加带表头的完整片段。
+ */
+public func mergeTargetCcEnvTextOf(text: String, ndkP: String): String {
+    let ccKey = "CC_aarch64_unknown_linux_ohos"
+    if (text.contains(ccKey)) {
+        return text
+    }
+    var add = ""
+    if (!text.contains("OHOS_NDK_HOME")) {
+        add += "OHOS_NDK_HOME = \"${ndkP}\"\n"
+    }
+    add += "${ccKey} = \"${ndkP}/llvm/bin/clang\"\n"
+    if (!text.contains("AR_aarch64_unknown_linux_ohos")) {
+        add += "AR_aarch64_unknown_linux_ohos = \"${ndkP}/llvm/bin/llvm-ar\"\n"
+    }
+    if (!text.contains("CFLAGS_aarch64_unknown_linux_ohos")) {
+        add += "CFLAGS_aarch64_unknown_linux_ohos = \"-target aarch64-linux-ohos --sysroot=${ndkP}/sysroot -D__MUSL__\"\n"
+    }
+    let lines = text.split("\n", -1)
+    var envAt: Int64 = -1
+    for (i in 0..lines.size) {
+        let t = lines[i].trimAscii()
+        if (t == "[env]" || t.startsWith("[env] ") || t.startsWith("[env]\t")) {
+            envAt = i
+            break
+        }
+    }
+    if (envAt < 0) {
+        return text + "\n[env]\n" + add
+    }
+    var endAt = Int64(lines.size)
+    var j = envAt + 1
+    while (j < lines.size) {
+        let t = lines[j].trimAscii()
+        if (t.startsWith("[") && !t.startsWith("[env]")) {
+            endAt = j
+            break
+        }
+        j += 1
+    }
+    var head = ""
+    for (i in 0..endAt) {
+        if (i > 0) {
+            head += "\n"
+        }
+        head += lines[i]
+    }
+    if (!head.endsWith("\n")) {
+        head += "\n"
+    }
+    var rest = ""
+    for (i in endAt..lines.size) {
+        rest += lines[i]
+        if (i + 1 < lines.size) {
+            rest += "\n"
+        }
+    }
+    return head + add + rest
 }
 
 /**
@@ -231,26 +301,22 @@ public func ensureTargetCcOf(configPath: String, ndk: String, lockText: String):
     var text = ""
     if (exists(Path(configPath))) {
         text = lenientUtf8(File.readFrom(configPath))
-        if (text.contains("CC_aarch64_unknown_linux_ohos")) {
-            return false
-        }
     }
     // 与 R2-PORT-008 生成的 `[env]` 片段**逐字一致**（此处内联而不是 import lingqu.port，
     // 避免 compiler ↔ port 的包依赖成环；两边改动要同步，见 toolchain.cj 的 cargoEnvOnlyToml）。
     // 注意：写进 TOML 基本字符串的路径**必须正斜杠**（`D:\oh` 里的 `\o` 不是合法转义，
     // 实测把 tauri-mqtt 的配置写成解析失败）。
     let ndkP = posixPathOf(ndk)
-    var frag = "\n[env]\n"
-    frag += "OHOS_NDK_HOME = \"${ndkP}\"\n"
-    frag += "CC_aarch64_unknown_linux_ohos = \"${ndkP}/llvm/bin/clang\"\n"
-    frag += "AR_aarch64_unknown_linux_ohos = \"${ndkP}/llvm/bin/llvm-ar\"\n"
-    frag += "CFLAGS_aarch64_unknown_linux_ohos = \"-target aarch64-linux-ohos --sysroot=${ndkP}/sysroot -D__MUSL__\"\n"
+    let newText = mergeTargetCcEnvTextOf(text, ndkP)
+    if (newText == text) {
+        return false
+    }
     try {
         let bak = configPath + ".lingqu-bak"
         if (exists(Path(configPath)) && !exists(Path(bak))) {
             File.writeTo(Path(bak), File.readFrom(configPath))
         }
-        File.writeTo(Path(configPath), (text + frag + "\n").toArray())
+        File.writeTo(Path(configPath), newText.toArray())
         return true
     } catch (e: Exception) {
         let _ = e

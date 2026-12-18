@@ -33,6 +33,8 @@ public class LayoutNode {
     public var text: String = ""
     public var nodeType: String = ""
     public var clickable: Bool = false
+    /** bounds 是否解析成功（#10：解析失败仍留文本用于版面比对，但绝不能进入按坐标点击的候选） */
+    public var valid: Bool = false
     public var left: Int64 = 0
     public var top: Int64 = 0
     public var right: Int64 = 0
@@ -123,6 +125,7 @@ func walkLayout(v: JsonValue, out: ArrayList<LayoutNode>): Unit {
                         n.top = b[1]
                         n.right = b[2]
                         n.bottom = b[3]
+                        n.valid = true
                     case None => ()
                 }
                 out.add(n)
@@ -177,7 +180,8 @@ public func findNodeByText(nodes: ArrayList<LayoutNode>, want: String): Option<L
     }
     var best: Option<LayoutNode> = None
     for (n in nodes) {
-        if (!n.text.contains(want)) {
+        // #10：bounds 解析失败的节点坐标全是 0（面积 0），面积最小优先会把它选中 ⇒ 点到 (0,0)
+        if (!n.valid || !n.text.contains(want)) {
             continue
         }
         match (best) {
@@ -913,7 +917,7 @@ public func clickableTextsOf(nodes: ArrayList<LayoutNode>, take: Int64): ArrayLi
         return out
     }
     for (n in nodes) {
-        if (!n.clickable) {
+        if (!n.valid || !n.clickable) {
             continue
         }
         let t = n.text.trimAscii()
@@ -925,6 +929,9 @@ public func clickableTextsOf(nodes: ArrayList<LayoutNode>, take: Int64): ArrayLi
         }
     }
     for (n in nodes) {
+        if (!n.valid) {
+            continue
+        }
         let t = n.text.trimAscii()
         if (candidateTextOk(t) && !out.contains(t)) {
             out.add(t)

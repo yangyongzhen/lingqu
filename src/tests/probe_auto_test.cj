@@ -16,6 +16,7 @@ func nodeOf(text: String, clickable: Bool): LayoutNode {
     let n = LayoutNode()
     n.text = text
     n.clickable = clickable
+    n.valid = true
     return n
 }
 

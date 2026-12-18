@@ -251,6 +251,31 @@ func reloadTokenAfterLogin(out: AutoSignOutcome): Option<AgcLoginOutcome> {
 }
 
 /**
+ * 纯函数：错误文本是否属于「令牌失效，需要重新登录」（#4）。
+ *
+ * 为什么不能只认 `拉团队列表失败`：autoSign 的令牌要连过设备注册③ / 证书⑤ / profile⑥，
+ * 任一步失效时错误文案各不相同；只认团队那一种就会直接放弃、卡在签名等人工。
+ */
+public func agcReloginNeededOf(error: String): Bool {
+    let e = error.trimAscii()
+    if (e.size == 0) {
+        return false
+    }
+    if (e.contains("拉团队列表失败") || e.contains("没有可用的登录令牌") ||
+        e.contains("token 可能已失效") || e.contains("未授权") || e.contains("令牌")) {
+        return true
+    }
+    let low = e.toAsciiLower()
+    for (m in ["http 401", "unauthorized", "invalid token", "token expired", "token is invalid",
+               "token has expired", "session expired"]) {
+        if (low.contains(m)) {
+            return true
+        }
+    }
+    return false
+}
+
+/**
  * 带登录的自动签名（0.39.214）——**命令层用这个**；`autoSign` 保持不碰网络、不起服务（单测能跑）。
  *
  * 现场（用户实测「为啥总卡在签名」「也没见弹出来浏览器啊」）：
@@ -277,7 +302,7 @@ public func autoSignWithLogin(inp: AutoSignInput, token: AgcLoginOutcome): AutoS
         }
     }
     let first = autoSign(inp, token)
-    if (!first.error.contains("拉团队列表失败")) {
+    if (!first.needLogin && !agcReloginNeededOf(first.error)) {
         return first
     }
     if (!startLoginForAuto(gate)) {

@@ -110,6 +110,11 @@ public func checkGates(proposals: ArrayList<PatchProposal>, rounds: Int64, sameF
         rep.fail("经济性闸：同指纹已失败 ${sameFingerprintFails} 次（阈值 2），转 guide 交人工")
     }
 
+    // #7：没有任何提案时不许静默「全绿」——那会把"规则没命中/调用方没给提案"掩盖成闸门通过。
+    if (proposals.size == 0) {
+        rep.fail("空提案闸：本轮没有产生任何补丁提案——请核对是「确实无需改动」还是「规则未命中」")
+    }
+
     // 第 2 闸：单点原则
     if (proposals.size > 1) {
         rep.fail("单点闸：一次只允许一处语义修改，收到 ${proposals.size} 个文件的补丁")
@@ -405,14 +410,15 @@ public func expectedLibNameOf(cargoToml: String, fallback: String): String {
     if (lib != "") {
         name = lib
     } else if (pkg != "") {
-        name = pkg.replace("-", "_")
+        name = pkg
     } else {
-        name = fallback.replace("-", "_")
+        name = fallback
     }
     if (name == "") {
         name = "app"
     }
-    return "lib${name}.so"
+    // #5：cargo 生成 cdylib 时把 lib target name 里的 `-` 归一成 `_`——三个来源统一归一
+    return "lib${name.replace("-", "_")}.so"
 }
 
 /** Cargo.toml 是否声明了 cdylib 产物（`[lib] crate-type` 里含 cdylib，支持跨行数组） */

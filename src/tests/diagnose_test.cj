@@ -175,6 +175,22 @@ public func testGatesStructureAndRounds(): Unit {
 }
 
 @Test
+public func testGatesEmptyProposalsAreNotSilentlyGreen(): Unit {
+    // #7：没有任何补丁提案时闸门不能静默 passed=true
+    let empty = ArrayList<PatchProposal>()
+    let rep = checkGates(empty, 0, 0)
+    @Assert(rep.passed, false)
+    @Assert(rep.failures.size > 0, true)
+    var mentions = false
+    for (f in rep.failures) {
+        if (f.contains("空提案")) {
+            mentions = true
+        }
+    }
+    @Assert(mentions, true)
+}
+
+@Test
 public func testFailLedgerCountsPerFingerprint(): Unit {
     // 同指纹失败计数累加；不同指纹分开计数
     let led = FailLedger()

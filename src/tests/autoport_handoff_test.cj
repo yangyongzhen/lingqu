@@ -94,3 +94,21 @@ public func testTraceLastKindOfText(): Unit {
     @Assert(traceLastKindOfText(""), "")
     @Assert(traceLastKindOfText("\n   \n"), "")
 }
+
+@Test
+public func testHandoffVerdictCountsSkippedAsConcluded(): Unit {
+    // #11：跳过步也算「有结论」——交接文案分子必须与 handoffDue 的 allConcluded 同口径
+    let rows = ArrayList<MigrateRow>()
+    rows.add(mkHandoffRow("scan", true, true))
+    rows.add(mkHandoffRow("deps", true, true))
+    let a = mkHandoffRow("deploy", false, false)
+    a.skipped = "未连接真机"
+    rows.add(a)
+    let b = mkHandoffRow("verify", false, false)
+    b.skipped = "未连接真机"
+    rows.add(b)
+    let v = autoportHandoffVerdict(rows)
+    @Assert(v.contains("4/4"), true)
+    let e = handoffEscalation(rows)
+    @Assert(e.contains("4/4"), true)
+}

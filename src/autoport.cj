@@ -1017,6 +1017,9 @@ public func isStalled(history: ArrayList<String>, window: Int64): Bool {
         return false
     }
     let first = history[0]
+    // #14 核实结论：空快照 = 没读到落档（可观测数据缺失），不是"它一直没动"。
+    // 按 §4-63「没测到 ≠ 没通过」，读盘失败时宁可不报停滞，也不误杀正在干活的 agent；
+    // 既有单测 testStallDetectionNeedsEnoughIdenticalSamples 已钉住此口径，保留。
     if (first.size == 0) {
         return false
     }
@@ -1242,7 +1245,7 @@ public func handoffDue(turnEnded: Bool, allConcluded: Bool, busy: Bool): Bool {
 
 /** 交接时的一句话结论（纯函数）：说清「谁停了 / 到哪一步 / 该谁接手」 */
 public func autoportHandoffVerdict(rows: ArrayList<MigrateRow>): String {
-    let done = autoportDoneCount(rows)
+    let done = autoportConcludedCount(rows)
     let total = Int64(rows.size)
     var failed = ""
     for (r in rows) {
@@ -1259,7 +1262,7 @@ public func autoportHandoffVerdict(rows: ArrayList<MigrateRow>): String {
 
 /** 交接时升级给人的那句话（纯函数）：与「停滞 / 超预算」同一处上屏，说清下一步怎么做 */
 public func handoffEscalation(rows: ArrayList<MigrateRow>): String {
-    let done = autoportDoneCount(rows)
+    let done = autoportConcludedCount(rows)
     let total = Int64(rows.size)
     return "这一轮 AI 已经自己收工，迁移没做完（${done}/${total}）：先把最后那条工具报错修掉再点「继续」，" +
         "或者直接接管；光等它不会自己再动。"

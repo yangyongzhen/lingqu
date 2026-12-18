@@ -40,6 +40,13 @@ func cliIsBoolFlag(key: String): Bool {
     return false
 }
 
+/** 纯函数：下一元素是不是布尔字面量（与 `boolArgOfText` 同一组词；#9） */
+public func cliIsBoolText(s: String): Bool {
+    let t = s.trimAscii()
+    return t == "true" || t == "1" || t == "yes" || t == "on" ||
+        t == "false" || t == "0" || t == "no" || t == "off"
+}
+
 /**
  * 纯函数：argv → `{命令: {参数}}`。
  *
@@ -119,11 +126,15 @@ public func argvToJsonWithValues(argv: Array<String>): JsonObject {
         let a = argv[i]
         if (a.startsWith("--") && !a.contains("=")) {
             let isBool = cliIsBoolFlag(a[2..a.size])
-            // 下一个元素不是开关、也不是命令名（前面已有命令名）→ 当作它的值
-            if (!isBool && i + 1 < argv.size && !argv[i + 1].startsWith("--")) {
-                norm.add(a + "=" + argv[i + 1])
-                i += 2
-                continue
+            // 下一个元素不是开关 → 当作它的值；布尔开关只在下一元素是布尔字面量时才粘合
+            // （#9：`--run false` 必须等价于 `--run=false`；否则 false 被当位置参数丢掉、仍为 true）
+            if (i + 1 < argv.size && !argv[i + 1].startsWith("--")) {
+                let nextIsValue = if (isBool) { cliIsBoolText(argv[i + 1]) } else { true }
+                if (nextIsValue) {
+                    norm.add(a + "=" + argv[i + 1])
+                    i += 2
+                    continue
+                }
             }
         }
         norm.add(a)
@@ -429,13 +440,61 @@ public func cliSuggestParse(text: String): ArrayList<String> {
     return out
 }
 
-/** 把一条建议（`lingqu-cli scan --path .`）拆成 argv（去掉 `lingqu-cli` 本身） */
+/**
+ * 把一条建议（`lingqu-cli scan --path .`）拆成 argv（去掉 `lingqu-cli` 本身）。
+ *
+ * #12：按 shell 风格分词——单/双引号包裹的片段整体作为一个 argv（去掉包裹引号），
+ * 引号外的空白才是分隔符。旧实现 `split(" ")` 会把 Windows 含空格路径拆坏
+ * （`--path "C:\Users\John Doe\proj"` → `"C:\Users\John` + `Doe\proj"`）。
+ * 反斜杠不当作转义符（Windows 路径靠它），引号内只识别同种引号闭合。
+ */
 public func cliSuggestArgv(suggestion: String): Array<String> {
     let out = ArrayList<String>()
-    for (part in suggestion.split(" ")) {
-        let p = part.trimAscii()
-        if (p != "" && p != "lingqu-cli") {
-            out.add(p)
+    let bs = suggestion.toArray()
+    let cur = ArrayList<Byte>()
+    var inSingle = false
+    var inDouble = false
+    var tokenStarted = false
+    var i: Int64 = 0
+    while (i < bs.size) {
+        let b = bs[i]
+        if (inSingle) {
+            if (b == 39) {
+                inSingle = false
+            } else {
+                cur.add(b)
+            }
+        } else if (inDouble) {
+            if (b == 34) {
+                inDouble = false
+            } else {
+                cur.add(b)
+            }
+        } else if (b == 34) {
+            inDouble = true
+            tokenStarted = true
+        } else if (b == 39) {
+            inSingle = true
+            tokenStarted = true
+        } else if (b == 32 || b == 9 || b == 10 || b == 13) {
+            if (tokenStarted) {
+                let tok = String.fromUtf8(cur.toArray())
+                if (tok != "lingqu-cli") {
+                    out.add(tok)
+                }
+                cur.clear()
+                tokenStarted = false
+            }
+        } else {
+            cur.add(b)
+            tokenStarted = true
+        }
+        i += 1
+    }
+    if (tokenStarted) {
+        let tok = String.fromUtf8(cur.toArray())
+        if (tok != "lingqu-cli") {
+            out.add(tok)
         }
     }
     return out.toArray()

@@ -291,6 +291,20 @@ public func testPickFirstErrorPrefersCodedLine(): Unit {
 }
 
 @Test
+public func testPickFirstErrorPrefersArkTsErrorWithoutCode(): Unit {
+    // #8：无 6 位错误码的 ArkTS 编译错误比 task 失败行更该被选出来
+    let errs = ArrayList<String>()
+    errs.add("> hvigor ERROR: Failed :entry:default@CompileArkTS")
+    errs.add("> hvigor ERROR: ArkTS Compiler Error: Object literal must correspond to some explicitly declared class or interface")
+    @Expect(pickFirstErrorOf(errs).contains("ArkTS Compiler Error"), true)
+    // 带码的行仍最优先
+    let errs2 = ArrayList<String>()
+    errs2.add("> hvigor ERROR: ArkTS Compiler Error: Object literal...")
+    errs2.add("ERROR: 11014003 Init keystore failed")
+    @Expect(pickFirstErrorOf(errs2), "ERROR: 11014003 Init keystore failed")
+}
+
+@Test
 public func testHvigorErrorCodeOf(): Unit {
     @Expect(hvigorErrorCodeOf("ERROR: 11014003 Init keystore failed"), "11014003")
     @Expect(hvigorErrorCodeOf("> hvigor ERROR: 00303074 Configuration Error"), "00303074")

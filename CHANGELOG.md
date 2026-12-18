@@ -5,6 +5,44 @@
 
 ---
 
+## [0.39.238] - 2026-12-18
+
+**社区 issue 核实与修复：AtomGit 15 条 issue 逐条复现核查，14 条属实并修复（各补回归单测），1 条（#14）经核实为既有设计、保留原行为并回复说明。**
+
+### Fixed
+
+- **#1 `ensureTargetCcOf` 在已有 `[env]` 段时追加第二个 `[env]` 表**：改为纯函数 `mergeTargetCcEnvTextOf`，已有 `[env]` 时把缺失键插进该段，只有确无 `[env]` 才追加带表头片段（TOML 重复表会让 cargo 读不进 manifest）。
+- **#2 `fixStaleCargoConfigOf` 把 `link-arg=--sysroot=` 的参数名当过期路径误报**：只对像路径的 token 做存在性检查（跳过以 `-` 开头/无分隔符的裸词）。
+- **#3 `dialogAssetsOutcome` JS 或 CSS 任一存在就整体跳过**：两份资源独立判存在，缺哪个补哪个。
+- **#4 `autoSignWithLogin` 只认「拉团队列表失败」才重登**：新增 `agcReloginNeededOf`（团队/设备/证书/profile 步骤的令牌失效文本统一识别）；`first.needLogin` 或命中即触发重新登录。
+- **#5 `expectedLibNameOf` 显式 `[lib] name` 未做 `-`→`_` 归一**：三个来源统一归一后再拼 `lib<name>.so`。
+- **#6 `parseCargoJsonl` 把 Linux 宿主 proc-macro/custom-build 的 `.so` 当交付产物**：按 `target.kind`（`proc-macro` / `custom-build`）整帧跳过（`artifactTargetHostOnlyOf`）。
+- **#7 `checkGates` 对空 proposals 静默全绿**：空提案记为失败「空提案闸」，不再掩盖规则未命中/未给提案。
+- **#8 `pickFirstErrorOf` 忽略无 6 位错误码的失败行**：新增 `hvigorErrorSignificanceOf` 评分（带码 3 / 高信息量关键词 2 / 普通行 1），同分取最先。
+- **#9 `argvToJsonWithValues` 吞掉 `--flag false` 空格形态**：布尔开关后跟布尔字面量时归一成 `--flag=<值>`（`cliIsBoolText`），与 `--flag=false` 等价。
+- **#10 探针把 bounds 解析失败的节点当坐标 (0,0) 点击**：`LayoutNode` 增 `valid` 标记，bounds 解析失败仅留文本用于版面比对，`findNodeByText`/`clickableTextsOf` 跳过无效坐标节点。
+- **#11 交接文案分子用 `autoportDoneCount` 少算 skipped 步**：`autoportHandoffVerdict` / `handoffEscalation` 改用 `autoportConcludedCount`（与 `handoffDue` 口径一致）。
+- **#12 `cliSuggestArgv` 用 `split(" ")` 拆建议命令**：改成支持单/双引号的 shell 风格分词，含空格 Windows 路径整体保留。
+- **#13 报告断点板附录写成绝对路径**：改用 `addArtifactIfExists(..., ".lingqu/tasks.json", ...)`，与同列表其他条目同为相对路径且仅存在时登记。
+- **#15 `agcLogin` 超时分支不可达**：新增 `agcLoginWaitErrorOf`，先判 `done` 再判 `tempToken`；超时输出「等回调超时（N 秒）…」。
+
+### 核实不属实（未改行为）
+
+- **#14 `isStalled` 对连续空快照返回 false**：空快照表示没读到落档（可观测数据缺失），不是「落档一直没变」；按 §4-63「没测到 ≠ 没通过」宁可不报停滞，既有单测 `testStallDetectionNeedsEnoughIdenticalSamples` 已固化该口径。仅在代码注释里写清设计依据。
+
+### Changed
+
+- 版本四处一致 **0.39.238**（`cjpm.toml` / `cj-tauri.toml` / `CHANGELOG.md` / `src/main.cj` 的 `LINGQU_APP_VERSION`），`cj-tauri sync desktop` + `sync ohos` 已重跑。
+- 单测 846 → **860**（14 条回归用例）。
+
+### 验证
+
+- 本仓 `./scripts/test.sh` 全绿：build-biz 0 warning、`TOTAL=860 / FAILED=0 / ERROR=0`、`cj-tauri check`、页面脚本语法、
+  targets/desktop build、cli build 0 warning。
+- 15 条 issue 逐条核实与修复结论已回复到 AtomGit issue（#1–#15）。
+
+---
+
 ## [0.39.237] - 2026-12-18
 
 **非点击触发通道：点不出来的事件（deep link / 启动窗口显隐 / 外部 shell 动作）也能用 `probe` 取证，证据仍只认运行日志行。**
