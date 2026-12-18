@@ -5,6 +5,39 @@
 
 ---
 
+## [0.39.237] - 2026-12-18
+
+**非点击触发通道：点不出来的事件（deep link / 启动窗口显隐 / 外部 shell 动作）也能用 `probe` 取证，证据仍只认运行日志行。**
+
+### Added
+
+- **`probe --trigger`（非点击触发）**：`click`（默认，原坐标点击）/ `launch`（`aa start -a <ability> -b <bundle>`）/
+  `restart`（`aa force-stop` 后再 `aa start`）/ `deeplink`（`aa start ... -U '<uri>'`，URI 带单引号防设备 shell 拆 `?`/`&`）/
+  `shell`（`hdc shell <cmd>`）/ `observe`（只清日志观察、不触发）。配套入参：`--uri`/`--uri-file`、`--cmd`/`--cmd-file`、
+  `--ability`（默认 `EntryAbility`）、`--bundle`（缺省取 deploy 落档 / `AppScope/app.json5`）。
+  纯函数：`probeTriggerKindOf` / `probeTriggerArgsErrorOf` / `probeUriErrorOf` / `probeStartArgsOf` / `probeForceStopArgsOf` /
+  `probeTriggerStepsOf` / `probeTriggerNeedsBundle` / `probeTriggerWaitMsOf`（各带单测）。
+- **纪律不变**：非点击触发**必须带 `--expect-log`**，判定仍走 `judgeEventProbe`（只认运行日志出现期望行）——
+  重启/唤起后版面必然变化，非点击触发一律不认版面变化。
+- 任务书「工具箱」、`lingqu-cli --help`、`verify` 的 events unknown 提示三处都给了非点击触发用法（§4-130）。
+
+### Changed
+
+- 版本三处一致 **0.39.237**（`cjpm.toml` / `cj-tauri.toml` / 本文件），`cj-tauri sync desktop` + `sync ohos` 已重跑。
+- **README 按开源项目惯例重组**：移除「项目信息」「进度描述」「版本现状逐版长清单」（版本历史指向 `CHANGELOG.md`），
+  保留「技术基础」；合并样本表、精简能力矩阵与质量说明中的版本史。单测 843 → 846（probe 触发通道新增 3 例）。
+- `judgeEventProbe` 的 unknown 文案改成对点击/非点击触发都成立的「触发后运行日志里没出现期望行…」（判据不变）。
+- 单测 843 → 846（probe 触发通道新增 3 例）。
+
+### 验证
+
+- 本仓 `./scripts/test.sh` 全绿：build-biz 0 warning、`TOTAL=846 / FAILED=0 / ERROR=0`、`cj-tauri check`、页面脚本语法、
+  targets/desktop build、cli build 0 warning。
+- **未验**：非点击触发的真机实测——本轮 `hdc list targets -v` 只有 COM1/COM2 串口噪声（`5VFUN26310G06052` 不在线），
+  `--trigger launch|restart|deeplink|shell|observe` 的设备命令序列与日志命中只经纯函数单测，**未上真机**。
+
+---
+
 ## [0.39.236] - 2026-12-17
 
 **cc-switch 移植收口：`platform-api` 从 8 处缺口修到通过、`events` 拿到 2 条真机日志行证据；顺手修掉判定层一处假绿与几处误报，以及 probe 的两处失真。**

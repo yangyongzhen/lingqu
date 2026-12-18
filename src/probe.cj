@@ -324,12 +324,12 @@ public func judgeEventProbe(before: ArrayList<LayoutNode>, _: ArrayList<LayoutNo
     }
     if (before.size == 0) {
         v.verdict = "unknown"
-        v.note = "点前没 dump 到版面（设备/uitest/窗口不可用），无法判定——不当通过"
+        v.note = "触发前没 dump 到版面（设备/uitest/窗口不可用），无法判定——不当通过"
         return v
     }
     v.verdict = "unknown"
     if (want.size > 0) {
-        v.note = "点了，但运行日志里没出现期望行「${want}」——事件回投未证实（版面变化不算数）"
+        v.note = "触发后运行日志里没出现期望行「${want}」——事件回投未证实（版面变化不算数）"
     } else {
         v.note = "事件探针缺期望日志行，无法证实回投"
     }
@@ -352,27 +352,154 @@ public func probeEntryKeyOf(feature: String, eventName: String): String {
 }
 
 /**
- * `probe` 的入参校验（纯函数；返回空串 = 通过）。
+ * 非点击触发通道（0.39.237）——把「点不出来的事件」也变成能测的通道。
+ *
+ * 为什么需要它：`probe` 原先只有 `--click` 一条触发路径，而有些事件天生不由点击触发
+ * （deep link 要外部 URL 唤起、窗口显隐在启动/重显时发射、系统/文件动作要 `aa` 或 shell 命令）。
+ * 这些事件以前只能落 `unknown`，不是"没发射"，是**探针没有触发它们的手**（§4-130 同族）。
+ *
+ * 纪律不变：非点击触发**不认版面变化**，证据仍然只认运行日志里那一行
+ * （`judgeEventProbe`）——不然重启一下版面必然变，等于无条件 pass。
+ */
+public let PROBE_TRIGGER_KINDS: Array<String> = ["click", "launch", "restart", "deeplink", "shell", "observe"]
+
+/** 规范化 `--trigger` 值（纯函数）：空串 = click；不认识的值返回 ""（由校验函数报错） */
+public func probeTriggerKindOf(raw: String): String {
+    let s = raw.trimAscii().toAsciiLower()
+    if (s.size == 0) {
+        return "click"
+    }
+    for (k in PROBE_TRIGGER_KINDS) {
+        if (s == k) {
+            return k
+        }
+    }
+    return ""
+}
+
+/** 触发前要不要解析包名（`launch` / `restart` / `deeplink` 都要 `-b <bundle>`） */
+public func probeTriggerNeedsBundle(kind: String): Bool {
+    return kind == "launch" || kind == "restart" || kind == "deeplink"
+}
+
+/** 触发后等多久再采日志/版面（重启要等应用真正起来；纯函数，口径单测钉住） */
+public func probeTriggerWaitMsOf(kind: String): Int64 {
+    if (kind == "restart") {
+        return 4000
+    }
+    if (kind == "launch") {
+        return 1800
+    }
+    if (kind == "deeplink") {
+        return 1500
+    }
+    if (kind == "shell" || kind == "observe") {
+        return 1200
+    }
+    return 900
+}
+
+/** URI 会被设备 shell 解析：带空白/单引号/换行就会被拆开或截断——拒绝，不猜 */
+public func probeUriErrorOf(uri: String): String {
+    let u = uri.trimAscii()
+    if (u.size == 0) {
+        return "缺少 --uri / --uri-file：deeplink 触发要给出外部 URL（如 `myapp://import?x=1`）"
+    }
+    for (b in u.toArray()) {
+        if (b == 39 || b == 10 || b == 13 || b == 32 || b == 9) {
+            return "URI 含单引号或空白字符：设备 shell 会把它拆开，请改成不含空白/单引号的 URL"
+        }
+    }
+    return ""
+}
+
+/** `aa start ...` 的 hdc 尾部参数（纯函数；URI 用单引号包住，防设备 shell 把 `&`/`?` 拆开） */
+public func probeStartArgsOf(ability: String, bundle: String, uri: String): Array<String> {
+    let ab = if (ability.trimAscii().size > 0) { ability.trimAscii() } else { "EntryAbility" }
+    let out = ArrayList<String>()
+    out.add("shell")
+    out.add("aa")
+    out.add("start")
+    out.add("-a")
+    out.add(ab)
+    out.add("-b")
+    out.add(bundle.trimAscii())
+    let u = uri.trimAscii()
+    if (u.size > 0) {
+        out.add("-U")
+        out.add("'${u}'")
+    }
+    return out.toArray()
+}
+
+/** `aa force-stop <bundle>` 的 hdc 尾部参数 */
+public func probeForceStopArgsOf(bundle: String): Array<String> {
+    return ["shell", "aa", "force-stop", bundle.trimAscii()]
+}
+
+/**
+ * 非点击触发的命令序列（纯函数，单测钉住）：每个元素是一条 hdc 尾部 argv。
+ * click 走坐标点击，不由这里产命令（返回空表）；observe 不触发（同样空表）。
+ */
+public func probeTriggerStepsOf(kind: String, ability: String, bundle: String,
+    uri: String, cmd: String): ArrayList<Array<String>> {
+    let steps = ArrayList<Array<String>>()
+    if (kind == "launch") {
+        steps.add(probeStartArgsOf(ability, bundle, ""))
+    } else if (kind == "restart") {
+        steps.add(probeForceStopArgsOf(bundle))
+        steps.add(probeStartArgsOf(ability, bundle, ""))
+    } else if (kind == "deeplink") {
+        steps.add(probeStartArgsOf(ability, bundle, uri))
+    } else if (kind == "shell") {
+        steps.add(["shell", cmd.trimAscii()])
+    }
+    return steps
+}
+
+/**
+ * `probe` 的入参校验（纯函数；返回空串 = 通过）——点击与非点击触发共用这一处口径。
  *
  * `--event` 模式**必须**带 `--expect-log`：事件"回投生效"的唯一硬证据是运行日志里那一行。
- * 只看"点后版面变了"证明不了事件回来了（§4-157：点了没反应也可能只是没点中，反方向同样不成立），
- * 所以宁可拒跑，也不写一条靠猜的 pass。
+ * 非点击触发同样必须带（且不看版面变化）：重启/唤起后版面必然变，拿它当 pass 就是假绿。
  */
-public func probeEventArgsErrorOf(feature: String, eventName: String, clickText: String,
-    expectLog: String): String {
+public func probeTriggerArgsErrorOf(kind: String, feature: String, eventName: String,
+    clickText: String, uri: String, cmd: String, expectLog: String): String {
+    if (kind.size == 0) {
+        return "--trigger 不认识：可选 click / launch / restart / deeplink / shell / observe（空 = click）"
+    }
     let e = eventName.trimAscii()
     let f = feature.trimAscii()
     if (e.size == 0 && f.size == 0) {
         return "缺少 --feature（业务功能冒烟）或 --event（后端事件回投）：两个至少给一个"
     }
-    if (clickText.trimAscii().size == 0) {
+    if (kind == "click" && clickText.trimAscii().size == 0) {
         return "缺少 --click / --click-file：要指界面上能看到的按钮文本（中文一律写进 UTF-8 文件，argv 传中文会崩，§4-119）"
+    }
+    if (kind == "deeplink") {
+        let ue = probeUriErrorOf(uri)
+        if (ue.size > 0) {
+            return ue
+        }
+    }
+    if (kind == "shell" && cmd.trimAscii().size == 0) {
+        return "缺少 --cmd / --cmd-file：shell 触发要给出在设备上执行的命令（如 `aa force-stop <bundle>`）"
     }
     if (e.size > 0 && expectLog.trimAscii().size == 0) {
         return "`--event ${e}` 必须配 --expect-log / --expect-log-file：" +
             "事件「回投生效」的证据就是运行日志里那一行；没有它只能证明按了按钮，证明不了事件回来了"
     }
+    if (kind != "click" && expectLog.trimAscii().size == 0) {
+        return "`--trigger ${kind}` 非点击触发必须配 --expect-log / --expect-log-file：" +
+            "没有日志行就没法证明这次触点点亮了目标（非点击触发一律不认版面变化）"
+    }
     return ""
+}
+
+/** 原事件参数校验（保留原签名；等价于 click 触发） */
+public func probeEventArgsErrorOf(feature: String, eventName: String, clickText: String,
+    expectLog: String): String {
+    return probeTriggerArgsErrorOf("click", feature, eventName, clickText, "", "", expectLog)
 }
 
 /**
@@ -486,6 +613,9 @@ func probeDumpTo(hdc: String, serial: String, local: String, remote: String,
 /**
  * `lingqu-cli probe --path . --feature <命令> --click <界面文本> [--expect-log <日志行>] [--shot true]`
  *
+ * 非点击触发（0.39.237，点不出来的事件用）：`--trigger launch|restart|deeplink|shell|observe`
+ * （deeplink 配 `--uri`/`--uri-file`，shell 配 `--cmd`/`--cmd-file`；非点击触发必须带 `--expect-log`）。
+ *
  * 这不是单元测试能覆盖的部分（真机 / 进程 / WebView，§1-5），只保证：
  * 每条外部命令的退出码与输出都进 `log`，判定走纯函数，落档是合并写入。
  */
@@ -525,24 +655,58 @@ public func runProbe(args: JsonObject): JsonObject {
     if (expectLog.size == 0) {
         expectLog = argStr(args, "expectLog", "").trimAscii()
     }
+    // 非点击触发（0.39.237）：`--trigger launch|restart|deeplink|shell|observe`（空 = click 原路径）
+    let triggerRaw = argStr(args, "trigger", "").trimAscii()
+    let triggerKind = probeTriggerKindOf(triggerRaw)
+    var uriText = argStr(args, "uri", "").trimAscii()
+    if (uriText.size == 0) {
+        let uf = argStr(args, "uri-file", "").trimAscii()
+        if (uf.size > 0) {
+            uriText = readTextOrEmpty(uf).trimAscii()
+        }
+    }
+    var cmdText = argStr(args, "cmd", "").trimAscii()
+    if (cmdText.size == 0) {
+        let cmf = argStr(args, "cmd-file", "").trimAscii()
+        if (cmf.size > 0) {
+            cmdText = readTextOrEmpty(cmf).trimAscii()
+        }
+    }
+    var abilityName = argStr(args, "ability", "").trimAscii()
+    if (abilityName.size == 0) {
+        abilityName = "EntryAbility"
+    }
     let wantShot = argBool(args, "shot", true)
     let entryKey = probeEntryKeyOf(feature, eventName)
     out.put("path", JsonString(projPath))
     out.put("feature", JsonString(feature))
     out.put("event", JsonString(eventName))
+    out.put("trigger", JsonString(if (triggerKind.size > 0) { triggerKind } else { triggerRaw }))
     out.put("entry", JsonString(entryKey))
     if (hdc.size == 0) {
         out.put("ok", JsonBool(false))
         out.put("error", JsonString("没有 hdc（DEVECO_SDK_HOME / DEVECO_HOME / OHOS_HOME 下都没找到 toolchains）"))
         return out
     }
-    let argsErr = probeEventArgsErrorOf(feature, eventName, clickText, expectLog)
+    let argsErr = probeTriggerArgsErrorOf(triggerKind, feature, eventName, clickText, uriText, cmdText, expectLog)
     if (argsErr != "") {
         out.put("ok", JsonBool(false))
         out.put("error", JsonString(argsErr))
         return out
     }
     let projName = sanitizeFileName(projectNameOf(projPath))
+    // launch / restart / deeplink 需要 bundle 名：`--bundle` 优先，否则取 deploy 落档 / AppScope/app.json5
+    var bundleName = argStr(args, "bundle", "").trimAscii()
+    if (probeTriggerNeedsBundle(triggerKind)) {
+        if (bundleName.size == 0) {
+            bundleName = probeExpectBundleOf(projName, projPath)
+        }
+        if (bundleName.size == 0) {
+            out.put("ok", JsonBool(false))
+            out.put("error", JsonString("`--trigger ${triggerKind}` 需要包名：给 --bundle，或先跑过 deploy / 有 AppScope/app.json5"))
+            return out
+        }
+    }
     let serial = probeDeviceOf(hdc, projName, projPath)
     if (serial.size == 0) {
         out.put("ok", JsonBool(false))
@@ -563,30 +727,66 @@ public func runProbe(args: JsonObject): JsonObject {
     let afterFile = "${shotsDir}/${stem}-after.layout.json"
     let shotFile = "${shotsDir}/${stem}.jpeg"
     let logBuf = ProbeLog()
-    logBuf.add("[probe] 工程 ${projName} 设备 ${serial} 条目 ${entryKey} 点击「${clickText}」\n")
+    if (triggerKind == "click") {
+        logBuf.add("[probe] 工程 ${projName} 设备 ${serial} 条目 ${entryKey} 点击「${clickText}」\n")
+    } else {
+        logBuf.add("[probe] 工程 ${projName} 设备 ${serial} 条目 ${entryKey} 触发 ${triggerKind}\n")
+    }
     let beforeNodes = probeDumpTo(hdc, serial, beforeFile, "/data/local/tmp/probe-before.json", logBuf)
     var verdict = ProbeVerdict()
-    var clicked = false
-    match (findNodeByText(beforeNodes, clickText)) {
-        case Some(n) =>
-            let c = clickCentreOf(n.left, n.top, n.right, n.bottom)
-            if (expectLog.size > 0) {
-                // 只清 hilog 缓冲（要判"这次点击产生的日志"），不动别的落档
-                let (cr, or) = probeHdc(hdc, serial, ["shell", "hilog", "-r"])
-                logBuf.add("[hilog -r] exit=${cr} ${or.trimAscii()}\n")
+    var triggered = false
+    if (triggerKind == "click") {
+        match (findNodeByText(beforeNodes, clickText)) {
+            case Some(n) =>
+                let c = clickCentreOf(n.left, n.top, n.right, n.bottom)
+                if (expectLog.size > 0) {
+                    // 只清 hilog 缓冲（要判"这次点击产生的日志"），不动别的落档
+                    let (cr, or) = probeHdc(hdc, serial, ["shell", "hilog", "-r"])
+                    logBuf.add("[hilog -r] exit=${cr} ${or.trimAscii()}\n")
+                }
+                let (cc, oc) = probeHdc(hdc, serial,
+                    ["shell", "uitest", "uiInput", "click", "${c[0]}", "${c[1]}"])
+                logBuf.add("[click] (${c[0]},${c[1]}) 「${n.text}」 exit=${cc} ${oc.trimAscii()}\n")
+                triggered = cc == 0
+                sleep(Duration.millisecond * 900)
+            case None =>
+                verdict.verdict = "unknown"
+                verdict.note = "点前版面树里找不到「${clickText}」（可能不在前台 / 文本不同 / 需要先滑动）"
+                logBuf.add("[click] ${verdict.note}\n")
+        }
+    } else {
+        // 非点击触发：先清 hilog（证据只认本次触发后的日志行），再按 kind 发设备命令
+        if (expectLog.size > 0) {
+            let (cr, or) = probeHdc(hdc, serial, ["shell", "hilog", "-r"])
+            logBuf.add("[hilog -r] exit=${cr} ${or.trimAscii()}\n")
+        }
+        let steps = probeTriggerStepsOf(triggerKind, abilityName, bundleName, uriText, cmdText)
+        if (triggerKind == "observe") {
+            triggered = true
+        } else {
+            triggered = steps.size > 0
+            var idx: Int64 = 0
+            for (step in steps) {
+                let (tc, to) = probeHdc(hdc, serial, step)
+                logBuf.add("[trigger ${triggerKind}#${idx}] exit=${tc} ${to.trimAscii()}\n")
+                if (tc != 0) {
+                    triggered = false
+                }
+                idx += 1
+                if (triggerKind == "restart" && idx == 1) {
+                    sleep(Duration.millisecond * 600)
+                }
             }
-            let (cc, oc) = probeHdc(hdc, serial,
-                ["shell", "uitest", "uiInput", "click", "${c[0]}", "${c[1]}"])
-            logBuf.add("[click] (${c[0]},${c[1]}) 「${n.text}」 exit=${cc} ${oc.trimAscii()}\n")
-            clicked = cc == 0
-            sleep(Duration.millisecond * 900)
-        case None =>
+        }
+        sleep(Duration.millisecond * probeTriggerWaitMsOf(triggerKind))
+        if (!triggered) {
             verdict.verdict = "unknown"
-            verdict.note = "点前版面树里找不到「${clickText}」（可能不在前台 / 文本不同 / 需要先滑动）"
-            logBuf.add("[click] ${verdict.note}\n")
+            verdict.note = "触发命令失败（--trigger ${triggerKind}）——命令没跑成不能算测过"
+            logBuf.add("[trigger] ${verdict.note}\n")
+        }
     }
     out.put("beforeNodes", JsonInt(beforeNodes.size))
-    if (clicked) {
+    if (triggered) {
         let afterNodes = probeDumpTo(hdc, serial, afterFile, "/data/local/tmp/probe-after.json", logBuf)
         out.put("afterNodes", JsonInt(afterNodes.size))
         var logText = ""
@@ -607,7 +807,7 @@ public func runProbe(args: JsonObject): JsonObject {
             let (cg, og) = probeHdc(hdc, serial, ["file", "recv", remoteShot, shotFile])
             logBuf.add("[recv shot] exit=${cg} ${og.trimAscii()}\n")
         }
-        verdict = if (eventName.size > 0) {
+        verdict = if (eventName.size > 0 || triggerKind != "click") {
             judgeEventProbe(beforeNodes, afterNodes, expectLog, logText)
         } else {
             judgeProbe(beforeNodes, afterNodes, expectLog, logText)

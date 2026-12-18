@@ -2149,7 +2149,8 @@ public func buildChecklist(inp: ChecklistInput): ArrayList<CheckItem> {
         } else {
             ev.verdict = "unknown"
             ev.note = "事件通路要逐条触发才算验证；当前只有「应用起来了」这条间接证据" +
-                "（补法：`lingqu-cli probe --path . --event <事件名> --click-file <按钮文本文件> --expect-log-file <期望日志行文件>`，" +
+                "（补法：`lingqu-cli probe --path . --event <事件名> --click-file <按钮文本文件> --expect-log-file <期望日志行文件>`；" +
+                "点不出来的事件改用非点击触发 `--trigger restart|launch|deeplink|shell|observe`（deeplink 配 `--uri-file`、shell 配 `--cmd-file`）；" +
                 "它会把 `event:<事件名>` 写进 `<工程>.probe.json`，下次 verify 直接判 pass）"
             if (inp.started) {
                 ev.evidence.add("应用已启动（间接证据，未逐条触发）")

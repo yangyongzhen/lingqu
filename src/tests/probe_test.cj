@@ -281,3 +281,91 @@ public func testProbeEventArgsRequireLogEvidence(): Unit {
     // 功能冒烟模式（无 --event）不要求 expect-log，保持原行为
     @Assert(probeEventArgsErrorOf("start_download", "", "开始下载", ""), "")
 }
+
+// ------------------------------------------------------------------
+// 非点击触发通道（0.39.237）：点不出来的事件（deep link / 启动窗口显隐 / 外部动作）
+// 用设备命令触发（launch / restart / deeplink / shell / observe），
+// 证据仍只认运行日志行——非点击触发一律不看版面变化。
+// ------------------------------------------------------------------
+
+@Test
+public func testProbeTriggerKindNormalization(): Unit {
+    // 空 = 原路径（点击）
+    @Assert(probeTriggerKindOf(""), "click")
+    @Assert(probeTriggerKindOf("  CLICK "), "click")
+    @Assert(probeTriggerKindOf("Deeplink"), "deeplink")
+    @Assert(probeTriggerKindOf(" restart "), "restart")
+    @Assert(probeTriggerKindOf("shell"), "shell")
+    @Assert(probeTriggerKindOf("observe"), "observe")
+    // 不认识的值不能默默当 click：返回空串让校验层拒跑
+    @Assert(probeTriggerKindOf("clickk"), "")
+}
+
+@Test
+public func testProbeTriggerArgsValidation(): Unit {
+    // 不认识的触发方式：报错并点名 --trigger
+    let bad = probeTriggerArgsErrorOf("", "", "evt", "", "", "", "log")
+    @Assert(bad.contains("--trigger"), true)
+    // click：仍要点击文本
+    @Assert(probeTriggerArgsErrorOf("click", "", "evt", "", "", "", "log").contains("--click"), true)
+    // launch / restart / observe：不需要点击文本，但必须给日志证据
+    @Assert(probeTriggerArgsErrorOf("restart", "", "evt", "", "", "", "log"), "")
+    let noLog = probeTriggerArgsErrorOf("restart", "", "evt", "", "", "", "")
+    @Assert(noLog.size > 0, true)
+    @Assert(noLog.contains("expect-log"), true)
+    // 功能冒烟（无 --event）走非点击触发同样要日志（不认版面变化）
+    @Assert(probeTriggerArgsErrorOf("launch", "startup", "", "", "", "", "").size > 0, true)
+    @Assert(probeTriggerArgsErrorOf("observe", "", "evt", "", "", "", "log"), "")
+    // deeplink：要 URI，且 URI 不能含空白/单引号（会被设备 shell 拆开）
+    @Assert(probeTriggerArgsErrorOf("deeplink", "", "evt", "", "", "", "log").contains("--uri"), true)
+    @Assert(probeTriggerArgsErrorOf("deeplink", "", "evt", "", "myapp://import?a=1", "", "log"), "")
+    @Assert(probeTriggerArgsErrorOf("deeplink", "", "evt", "", "myapp://a b", "", "log").size > 0, true)
+    @Assert(probeTriggerArgsErrorOf("deeplink", "", "evt", "", "myapp://a'x", "", "log").size > 0, true)
+    // shell：要命令
+    @Assert(probeTriggerArgsErrorOf("shell", "", "evt", "", "", "", "log").contains("--cmd"), true)
+    @Assert(probeTriggerArgsErrorOf("shell", "", "evt", "", "", "aa force-stop com.x", "log"), "")
+}
+
+@Test
+public func testProbeTriggerCommandSteps(): Unit {
+    // launch / restart / deeplink：aa start -a <ability> -b <bundle>（deeplink 多一个带引号的 -U）
+    let launch = probeTriggerStepsOf("launch", "EntryAbility", "com.ccswitch.desktop", "", "")
+    @Assert(launch.size, 1)
+    let l0 = launch[0]
+    @Assert(l0.size, 7)
+    @Assert(l0[0], "shell")
+    @Assert(l0[1], "aa")
+    @Assert(l0[2], "start")
+    @Assert(l0[3], "-a")
+    @Assert(l0[4], "EntryAbility")
+    @Assert(l0[5], "-b")
+    @Assert(l0[6], "com.ccswitch.desktop")
+    let restart = probeTriggerStepsOf("restart", "EntryAbility", "com.ccswitch.desktop", "", "")
+    @Assert(restart.size, 2)
+    @Assert(restart[0][0], "shell")
+    @Assert(restart[0][2], "force-stop")
+    @Assert(restart[0][3], "com.ccswitch.desktop")
+    @Assert(restart[1][2], "start")
+    let dl = probeTriggerStepsOf("deeplink", "EntryAbility", "com.ccswitch.desktop",
+        "ccswitch://import?x=1", "")
+    @Assert(dl.size, 1)
+    @Assert(dl[0].size, 9)
+    @Assert(dl[0][7], "-U")
+    // URI 必须带单引号进设备 shell，否则 `?`/`&` 会被拆开
+    @Assert(dl[0][8], "'ccswitch://import?x=1'")
+    // shell：一条 `hdc shell <cmd>`；observe：一条命令都不发（只清日志观察）
+    let sh = probeTriggerStepsOf("shell", "", "", "", "aa force-stop com.x")
+    @Assert(sh.size, 1)
+    @Assert(sh[0].size, 2)
+    @Assert(sh[0][1], "aa force-stop com.x")
+    @Assert(probeTriggerStepsOf("observe", "", "", "", "").size, 0)
+    // click 走坐标点击，不由这里产命令
+    @Assert(probeTriggerStepsOf("click", "", "", "", "").size, 0)
+    // 包名解析与等待口径
+    @Assert(probeTriggerNeedsBundle("launch"), true)
+    @Assert(probeTriggerNeedsBundle("restart"), true)
+    @Assert(probeTriggerNeedsBundle("deeplink"), true)
+    @Assert(probeTriggerNeedsBundle("shell"), false)
+    @Assert(probeTriggerNeedsBundle("observe"), false)
+    @Assert(probeTriggerWaitMsOf("restart") > probeTriggerWaitMsOf("launch"), true)
+}

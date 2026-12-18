@@ -181,6 +181,10 @@ public func cliUsage(): String {
     text += "  lingqu-cli probe --path E:/work/habit-tree --event download_done --click-file ./pick.txt --expect-log-file ./evt.txt\n"
     text += "                                         # 验「后端事件回投」：点一次触发事件，运行日志出现 evt.txt 那行才算 pass\n"
     text += "                                         # 结论写 `event:download_done`，verify 据此把该事件判 pass（不带 --expect-log 会拒跑）\n"
+    text += "  lingqu-cli probe --path E:/work/habit-tree --event main-window-visibility-changed --trigger restart --expect-log-file ./evt.txt\n"
+    text += "                                         # 非点击触发（点不出来的事件）：--trigger click|launch|restart|deeplink|shell|observe（空=click）\n"
+    text += "                                         # deeplink 配 --uri / --uri-file，shell 配 --cmd / --cmd-file；--ability 默认 EntryAbility，--bundle 默认取 deploy/AppScope\n"
+    text += "                                         # 非点击触发必须带 --expect-log（证据仍只认日志行，版面变化不算数）\n"
     text += "  lingqu-cli notes --path E:/work/habit-tree --action archive --to user\n" +
         "                                         # 已入库经验并入**用户级**认知层 ~/.lingqu/flywheel/lessons.md（不登录、不提 PR 也能积累）\n"
     text += "  lingqu-cli notes --path E:/work/habit-tree --action archive --to repo\n" +
