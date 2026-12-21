@@ -103,6 +103,7 @@ public func parseCargoLock(text: String): ArrayList<DepItem> {
     let items = ArrayList<DepItem>()
     var curName = ""
     var curVersion = ""
+    var inPackage = false
     let lines = text.split("\n", -1)
     for (raw in lines) {
         let t = raw.trimAscii()
@@ -113,16 +114,28 @@ public func parseCargoLock(text: String): ArrayList<DepItem> {
             }
             curName = ""
             curVersion = ""
+            inPackage = t.startsWith("[[package]]")
             continue
         }
-        if (t.startsWith("[") || t.startsWith("#") || t.startsWith("//")) {
+        if (t.startsWith("[")) {
+            // 单方括号表头（如 `[metadata]`）不是 package 块：先收掉上一包并退出，
+            // 否则后面的 name/version 会覆盖最后一个依赖（#31）
+            if (curName != "") {
+                items.add(DepItem(curName, curVersion))
+            }
+            curName = ""
+            curVersion = ""
+            inPackage = false
             continue
         }
-        if (t.startsWith("name")) {
+        if (t.startsWith("#") || t.startsWith("//")) {
+            continue
+        }
+        if (inPackage && isLockKeyLineOf(t, "name")) {
             curName = quotedValue(t)
             continue
         }
-        if (t.startsWith("version")) {
+        if (inPackage && isLockKeyLineOf(t, "version")) {
             curVersion = quotedValue(t)
             continue
         }
@@ -131,6 +144,19 @@ public func parseCargoLock(text: String): ArrayList<DepItem> {
         items.add(DepItem(curName, curVersion))
     }
     return items
+}
+
+/** 纯函数：这一行是否是 `key = ...` / `key=...` 形式的 TOML 键（键名精确匹配，`names` 不算 `name`） */
+func isLockKeyLineOf(t: String, key: String): Bool {
+    if (!t.startsWith(key)) {
+        return false
+    }
+    let bytes = t.toArray()
+    var i = key.size
+    while (i < Int64(bytes.size) && (bytes[i] == 32u8 || bytes[i] == 9u8)) {
+        i += 1
+    }
+    return i < Int64(bytes.size) && bytes[i] == 61u8
 }
 
 // ===== 目标图（0.39.205）=====
@@ -332,12 +358,21 @@ func bytesTextOrEmpty(bytes: Array<Byte>): String {
     }
 }
 
-/** 取文本尾部 n 个字符（给落档留可读的报错尾巴） */
-func tailTextOf(text: String, n: Int64): String {
+/** 取文本尾部 n 个字符（给落档留可读的报错尾巴；按字节截但断在 UTF-8 字符边界，#28） */
+public func tailTextOf(text: String, n: Int64): String {
+    if (n <= 0) {
+        return ""
+    }
     if (text.size <= n) {
         return text
     }
-    return text[text.size - n..]
+    let bytes = text.toArray()
+    var start = Int64(bytes.size) - n
+    // 起点落在续字节（10xxxxxx）上就往后挪到下一个字符首字节
+    while (start < Int64(bytes.size) && ((Int64(bytes[start]) & 0xC0) == 0x80)) {
+        start += 1
+    }
+    return text[start..]
 }
 
 /** 目标图里含根包自己（`我的应用 v0.1.0 (…)`），不是依赖，剔掉 */

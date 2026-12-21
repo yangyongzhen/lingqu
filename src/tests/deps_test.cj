@@ -68,6 +68,38 @@ public func testParseCargoLockEmptyAndGarbage(): Unit {
 }
 
 @Test
+public func testParseCargoLockStopsAtSingleBracketSection(): Unit {
+    // #31：[metadata] 等单方括号段头之后不再是 package 块，其 name/version 不能覆盖末依赖
+    let lock = "[[package]]\nname = \"foo\"\nversion = \"1.0.0\"\n[metadata]\nname = \"corrupt\"\nversion = \"9.9.9\"\n"
+    let items = parseCargoLock(lock)
+    @Assert(items.size, 1)
+    @Assert(items[0].name, "foo")
+    @Assert(items[0].version, "1.0.0")
+    // 键名精确匹配：names / version_note 之类不能当成 name / version
+    let tricky = "[[package]]\nnames = \"nope\"\nversion_note = \"x\"\nname = \"bar\"\nversion = \"2.0.0\"\n"
+    let got = parseCargoLock(tricky)
+    @Assert(got.size, 1)
+    @Assert(got[0].name, "bar")
+    @Assert(got[0].version, "2.0.0")
+}
+
+@Test
+public func testTailTextOfKeepsUtf8Boundary(): Unit {
+    // #28：按字节取尾部时断在中文多字节字符中间不能抛异常
+    var s = ""
+    for (_ in 0..20) {
+        s += "中"
+    }
+    s = s + "abc"
+    @Assert(tailTextOf(s, 3), "abc")
+    @Assert(tailTextOf(s, 4), "abc")    // 切点落在"中"的续字节上 → 让出完整字符
+    @Assert(tailTextOf(s, 5), "abc")
+    // 边界：n<=0 → 空串；原文短于 n → 原样
+    @Assert(tailTextOf("abc", 0), "")
+    @Assert(tailTextOf("abc", 10), "abc")
+}
+
+@Test
 public func testPatchedCrates(): Unit {
     let toml = """
     [dependencies]

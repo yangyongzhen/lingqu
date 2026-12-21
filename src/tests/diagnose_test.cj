@@ -152,6 +152,49 @@ public func testGatesWhitelistAndSinglePoint(): Unit {
 }
 
 @Test
+public func testGatesWhitelistRejectsTraversalAndBackslashBypass(): Unit {
+    // #21：目录穿越与 Windows 反斜杠不能绕过白名单/禁区
+    var ps = ArrayList<PatchProposal>()
+    ps.add(PatchProposal("src/../../outside.rs", 1, 0, ""))
+    @Assert(checkGates(ps, 0, 0).passed, false)
+    ps = ArrayList<PatchProposal>()
+    ps.add(PatchProposal("src/..\\.git\\config", 1, 0, ""))
+    @Assert(checkGates(ps, 0, 0).passed, false)
+    // 绝对路径 / 盘符路径拒
+    ps = ArrayList<PatchProposal>()
+    ps.add(PatchProposal("/etc/passwd", 1, 0, ""))
+    @Assert(checkGates(ps, 0, 0).passed, false)
+    ps = ArrayList<PatchProposal>()
+    ps.add(PatchProposal("C:\\proj\\src-tauri\\src\\lib.rs", 1, 0, ""))
+    @Assert(checkGates(ps, 0, 0).passed, false)
+    // 合法 Windows 反斜杠相对路径归一化后放行；文件名里含 `..` 不是穿越段
+    ps = ArrayList<PatchProposal>()
+    ps.add(PatchProposal("src-tauri\\src\\lib.rs", 1, 0, ""))
+    @Assert(checkGates(ps, 0, 0).passed, true)
+    ps = ArrayList<PatchProposal>()
+    ps.add(PatchProposal("src-tauri/src/a..b.rs", 1, 0, ""))
+    @Assert(checkGates(ps, 0, 0).passed, true)
+}
+
+@Test
+public func testGatesPlaceholderProposalSkipsEmptyPatchGateOnly(): Unit {
+    // #17：诊断产出的预估提案（0 行占位）不能被空补丁闸恒拒
+    let hits = diagnoseLog("cannot find crate napi_ohos\n")
+    let proposals = patchProposalsFromDiagnosis(hits)
+    @Assert(proposals.size, 1)
+    @Assert(proposals[0].estimated, true)
+    @Assert(checkGates(proposals, 0, 0).passed, true)
+    // 真实 diff 的 (0,0) 仍被空补丁闸拒
+    var real = ArrayList<PatchProposal>()
+    real.add(PatchProposal("src-tauri/Cargo.toml", 0, 0, "FP-001"))
+    @Assert(checkGates(real, 0, 0).passed, false)
+    // 预估提案也不能绕过白名单闸
+    var bad = ArrayList<PatchProposal>()
+    bad.add(PatchProposal("src/../outside.rs", 0, 0, "FP-001", estimated: true))
+    @Assert(checkGates(bad, 0, 0).passed, false)
+}
+
+@Test
 public func testGatesStructureAndRounds(): Unit {
     // 第 3 闸：大段删除（>80 行）疑似整体重写，拒；空补丁拒
     var ps = ArrayList<PatchProposal>()

@@ -255,6 +255,47 @@ public func testNarrowLinuxTargetSectionOf(): Unit {
     // 非 linux 段原样返回
     @Assert(narrowLinuxTargetSectionOf("[target.'cfg(target_os = \"windows\")'.dependencies]"),
         "[target.'cfg(target_os = \"windows\")'.dependencies]")
+    // #23：双引号段头本身不含转义引号时，内层也要转义（单引号段头才写裸引号）
+    @Assert(narrowLinuxTargetSectionOf("[target.\"cfg(unix)\".dependencies]"),
+        "[target.\"cfg(all(unix, not(target_env = \\\"ohos\\\")))\".dependencies]")
+}
+
+@Test
+public func testAddOhosToNotAnyRespectsHeaderQuoteStyle(): Unit {
+    // #23：双引号 TOML 串里插的内层引号必须转义
+    @Assert(addOhosToNotAnyOf("[target.\"cfg(not(any(unix, windows)))\".dependencies]"),
+        "[target.\"cfg(not(any(unix, windows, target_env = \\\"ohos\\\")))\".dependencies]")
+    // 单引号字面串：内层写裸引号
+    @Assert(addOhosToNotAnyOf("[target.'cfg(not(any(target_os = \"android\", target_os = \"ios\")))'.dependencies]"),
+        "[target.'cfg(not(any(target_os = \"android\", target_os = \"ios\", target_env = \"ohos\")))'.dependencies]")
+}
+
+@Test
+public func testPatchSectionRuleIgnoresSubtableHeader(): Unit {
+    // #32：`[patch.crates-io.serde]` 子表不能被当成 `[patch.crates-io]` 而把 fork 条目插进去
+    let toml = "[dependencies]\ntauri = \"2\"\n\n[patch.crates-io.serde]\ngit = \"https://example.com/s\"\n"
+    let res = applyCargoTomlRules(toml)
+    @Assert(res.afterText.contains("[patch.crates-io]"), true)
+    @Assert(res.afterText.contains("[patch.crates-io.serde]\ngit = \"https://example.com/s\""), true)
+    // 子表没有被污染（旧实现会把注释和 fork 条目插到子表第一行下面）
+    @Assert(res.afterText.contains("[patch.crates-io.serde]\n# === lingqu"), false)
+}
+
+@Test
+public func testTauriBuildPinTargetsVersionKeyOnly(): Unit {
+    // #34：features 排在 version 前面时不能改错引号串；tauri-build-helper 不能被误匹配
+    let toml = "[build-dependencies]\ntauri-build = { features = [\"codegen\"], version = \"2.5.0\" }\n"
+    let res = applyCargoTomlRules(toml)
+    @Assert(res.afterText.contains("version = \"=2.6.3\""), true)
+    @Assert(res.afterText.contains("features = [\"codegen\"]"), true)
+    // 无关依赖 tauri-build-helper：一行都不能动
+    let helper = "[build-dependencies]\ntauri-build-helper = \"1.0\"\n"
+    let res2 = applyCargoTomlRules(helper)
+    @Assert(res2.afterText.contains("tauri-build-helper = \"1.0\""), true)
+    @Assert(res2.afterText.contains("=2.6.3"), false)
+    // 普通字符串形态照旧钉版本
+    let plain = "[build-dependencies]\ntauri-build = \"2.5.0\"\n"
+    @Assert(applyCargoTomlRules(plain).afterText.contains("tauri-build = \"=2.6.3\""), true)
 }
 
 @Test
@@ -358,6 +399,25 @@ public func testRewriteTlsFamilyDepOf(): Unit {
     @Assert(rewriteTlsFamilyDepOf(other, "reqwest_dav"), other)
     let commented = "# reqwest_dav = \"=0.2.1\""
     @Assert(rewriteTlsFamilyDepOf(commented, "reqwest_dav"), commented)
+}
+
+@Test
+public func testRewriteTlsFamilyDepOfEdgeCases(): Unit {
+    // #22-1：只有 default-features = true 没有 features 键 ⇒ 必须补 features 并关掉默认特性
+    let onlyDefTrue = "reqwest_dav = { version = \"=0.2.1\", default-features = true }"
+    let f1 = rewriteTlsFamilyDepOf(onlyDefTrue, "reqwest_dav")
+    @Assert(f1.contains("default-features = false"), true)
+    @Assert(f1.contains("features = [\"rustls-tls\"]"), true)
+    // #22-2：default-features = true + 已有 rustls-tls ⇒ 必须把 true 改成 false（旧实现直接跳过）
+    let defTrueRustls = "reqwest_dav = { version = \"=0.2.1\", default-features = true, features = [\"rustls-tls\"] }"
+    let f2 = rewriteTlsFamilyDepOf(defTrueRustls, "reqwest_dav")
+    @Assert(f2.contains("default-features = false"), true)
+    @Assert(f2.contains("default-features = true"), false)
+    // #22-3：字符串形态的行尾注释必须保留在 `}` 之外，不能拼进内联表
+    let withComment = "reqwest_dav = \"=0.2.1\" # webdav"
+    let f3 = rewriteTlsFamilyDepOf(withComment, "reqwest_dav")
+    @Assert(f3,
+        "reqwest_dav = { version = \"=0.2.1\", default-features = false, features = [\"rustls-tls\"] } # webdav")
 }
 
 @Test

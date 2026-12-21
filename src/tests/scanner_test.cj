@@ -408,6 +408,9 @@ serde = "1"
     @Expect(cargoDepVersion(cargo, "name"), "grove")
     @Expect(cargoDepVersion(cargo, "tauri"), "=2.11.5")
     @Expect(cargoDepVersion(cargo, "serde"), "1")
+    // #24：无空格写法 `tauri="2.11.5"` 与制表符写法都要认
+    @Expect(cargoDepVersion("tauri=\"2.11.5\"\n", "tauri"), "2.11.5")
+    @Expect(cargoDepVersion("tauri\t=\t\"2.11.5\"\n", "tauri"), "2.11.5")
 }
 
 // ---------------- 工程布局（rust-music-3 实测：只认 src-tauri/ 会让清单恒为 0） ----------------
@@ -451,6 +454,33 @@ public func testShippedLinesOfSkipCommentsAndTests(): Unit {
     @Expect(flags[8], true)
     // 整行的 `//` 注释（不是代码行）也不算出货代码；行尾注释由 stripTrailingCommentOf 处理
     @Expect(flags[9], false)
+}
+
+@Test
+public func testShippedLinesOfSingleLineTestFormsDoNotSwallowProd(): Unit {
+    // #29：`#[cfg(test)] mod tests;` / `use ...;` / 单行 `#[test] fn foo() {}` 不能吞掉后面的生产代码
+    let semi = "#[cfg(test)]\nmod tests;\npub fn prod() {\n    app.path().app_data_dir();\n}\n"
+    let f1 = shippedLinesOf(semi)
+    @Expect(f1[0], false)
+    @Expect(f1[1], false)
+    @Expect(f1[2], true)
+    @Expect(f1[3], true)
+    @Expect(f1[4], true)
+    let useLine = "#[cfg(test)]\nuse std::fs;\nfn prod() {}\n"
+    let f2 = shippedLinesOf(useLine)
+    @Expect(f2[0], false)
+    @Expect(f2[1], false)
+    @Expect(f2[2], true)
+    let oneLine = "#[test]\nfn foo() {}\npub fn prod() {}\n"
+    let f3 = shippedLinesOf(oneLine)
+    @Expect(f3[0], false)
+    @Expect(f3[1], false)
+    @Expect(f3[2], true)
+    // 属性与函数写在同一行也能识别
+    let sameLine = "#[test] fn foo() {}\npub fn prod() {}\n"
+    let f4 = shippedLinesOf(sameLine)
+    @Expect(f4[0], false)
+    @Expect(f4[1], true)
 }
 
 @Test

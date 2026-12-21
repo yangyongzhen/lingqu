@@ -61,6 +61,27 @@ public class HdcDevice {
  * `-v` 的形态是 `<serial>\t<TCP|USB>\t<Connected|Offline|Unauthorized>\t<...>\thdc`，
  * 所以"取最后一个字段"拿到的是 `hdc`（0.39.150 实测的真凶）。这里按已知状态词扫描。
  */
+/** 纯函数：按连续空白（空格 / 制表符）切列 */
+func splitWhitespaceOf(line: String): Array<String> {
+    let out = ArrayList<String>()
+    let bytes = line.toArray()
+    var i: Int64 = 0
+    while (i < Int64(bytes.size)) {
+        while (i < Int64(bytes.size) && (bytes[i] == 32u8 || bytes[i] == 9u8)) {
+            i += 1
+        }
+        if (i >= Int64(bytes.size)) {
+            break
+        }
+        let start = i
+        while (i < Int64(bytes.size) && bytes[i] != 32u8 && bytes[i] != 9u8) {
+            i += 1
+        }
+        out.add(String.fromUtf8(bytes[start..i]))
+    }
+    return out.toArray()
+}
+
 public func hdcStateOfPartsOf(parts: Array<String>): String {
     var i: Int64 = 1
     while (i < Int64(parts.size)) {
@@ -99,8 +120,11 @@ public func parseHdcTargets(text: String): ArrayList<HdcDevice> {
         if (line.startsWith("COM") || line.contains("UART")) {
             continue
         }
-        // 常见形态：`<serial>` 或 `<serial>\t<state>` 或 `127.0.0.1:5555\tTCP\tConnected`
-        let parts = line.split("\t", -1)
+        // 常见形态：`<serial>` 或 `<serial>\t<state>` 或 `<serial>  TCP  Offline`（空格分隔也要认，#35）
+        let parts = splitWhitespaceOf(line)
+        if (parts.size == 0) {
+            continue
+        }
         let serial = parts[0].trimAscii()
         if (serial.size == 0) {
             continue

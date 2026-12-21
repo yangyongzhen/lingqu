@@ -264,7 +264,7 @@ public func preparePr(projDir: String, projName: String, tokenEnv: String): PrPr
         res.branch = "lingqu/lessons/" + projName
         try {
             if (!exists(Path(dir))) {
-                Directory.create(Path(dir))
+                Directory.create(Path(dir), recursive: true)
             }
             let lb = String.fromUtf8(File.readFrom(lessonBlockPath))
             File.writeTo(bodyPath, ("# ${projName}：经验沉淀（待合并）\n\n" + lb).toArray())
@@ -281,7 +281,7 @@ public func preparePr(projDir: String, projName: String, tokenEnv: String): PrPr
     res.branch = prBranchName(projName, all.size)
     try {
         if (!exists(Path(dir))) {
-            Directory.create(Path(dir))
+            Directory.create(Path(dir), recursive: true)
         }
         let body0 = renderPrBody(projName, all)
         // 阶段 2 打通（0.39.114）：archive --to repo 落下的经验块并进正文，人不用手动搬运

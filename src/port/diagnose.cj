@@ -597,7 +597,7 @@ public func patchProposalsFromDiagnosis(items: ArrayList<Diagnosis>): ArrayList<
             continue
         }
         seen.add(file)
-        out.add(PatchProposal(file, 0, 0, d.fingerprint.id))
+        out.add(PatchProposal(file, 0, 0, d.fingerprint.id, estimated: true))
     }
     return out
 }
@@ -657,9 +657,25 @@ public func missSignatureOf(logText: String): String {
     }
     var sig = String.fromUtf8(out.toArray()).trimAscii()
     if (sig.size > 120) {
-        sig = sig[0..120]
+        sig = safePrefixUtf8Of(sig, 120)
     }
     return sig
+}
+
+/** 纯函数：按字节取前缀且断在 UTF-8 字符边界（port 包不能反向依赖 lingqu 主包，故就地实现，#28） */
+func safePrefixUtf8Of(s: String, maxBytes: Int64): String {
+    if (maxBytes <= 0) {
+        return ""
+    }
+    let bytes = s.toArray()
+    if (Int64(bytes.size) <= maxBytes) {
+        return s
+    }
+    var n = maxBytes
+    while (n > 0 && ((Int64(bytes[n]) & 0xC0) == 0x80)) {
+        n -= 1
+    }
+    return String.fromUtf8(bytes[0..n])
 }
 
 /** 纯函数：同形态攒到几次该怎么处置（给界面/报告看，一句话说清"下一步"） */

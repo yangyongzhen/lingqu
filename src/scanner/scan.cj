@@ -362,6 +362,63 @@ public func isTestAttrLine(trimmed: String): Bool {
     return false
 }
 
+/** 剥掉行首连续的 `#[...]` 属性，返回剩下的声明文本（全是属性时给空串） */
+func stripLeadingAttrsOf(line: String): String {
+    var cur = line.trimAscii()
+    while (cur.startsWith("#[")) {
+        match (cur.indexOf("]")) {
+            case Some(at) => cur = cur[(at + 1)..].trimAscii()
+            case None => return ""
+        }
+    }
+    return cur
+}
+
+/** 单行内花括号是否成对（`fn foo() {}` 这种单行条目） */
+func bracesBalancedInSingleLineOf(s: String): Bool {
+    var opens: Int64 = 0
+    var closes: Int64 = 0
+    for (b in s.toArray()) {
+        if (b == 123u8) {
+            opens += 1
+        } else if (b == 125u8) {
+            closes += 1
+        }
+    }
+    return opens > 0 && opens == closes
+}
+
+/** 从声明行 `j` 起算测试条目的收尾行下标（含）：单行条目只占本行，多行块按花括号深度配平 */
+func testItemEndOf(lines: Array<String>, j: Int64, decl: String): Int64 {
+    let n = lines.size
+    if (decl.endsWith(";") || bracesBalancedInSingleLineOf(decl)) {
+        return j
+    }
+    var depth: Int64 = 0
+    var sawOpen = false
+    var k = j
+    while (k < n) {
+        let src = if (k == j) { decl } else { lines[k] }
+        for (b in src.toArray()) {
+            if (b == 123u8) {
+                depth += 1
+                sawOpen = true
+            } else if (b == 125u8) {
+                depth -= 1
+            }
+        }
+        if (sawOpen) {
+            if (depth <= 0) {
+                return k
+            }
+        } else if (src.trimAscii().endsWith(";")) {
+            return k
+        }
+        k += 1
+    }
+    return n - 1
+}
+
 /**
  * 逐行标出**出货代码**（`true` = 会进产物）。
  *
@@ -392,12 +449,23 @@ public func shippedLinesOf(text: String): Array<Bool> {
             continue
         }
         if (isTestAttrLine(t)) {
-            // 测试作用域：属性行 → 第一条顶格 `}`
-            var j = i + 1
-            while (j < n && !lines[j].startsWith("}")) {
+            // 测试作用域：属性行 → 其后的声明行。声明可能是 `mod tests;` / `use ...;`（分号结尾）
+            // 或 `fn foo() {}`（单行成对花括号）——只跳过声明本身，不能一路吞到下一个顶格 `}`（#29）
+            var j = i
+            var decl = stripLeadingAttrsOf(lines[i].trimAscii())
+            while (decl.size == 0 && j + 1 < n) {
                 j += 1
+                decl = stripLeadingAttrsOf(lines[j].trimAscii())
             }
-            let end = if (j < n) { j } else { n - 1 }
+            if (decl.size == 0) {
+                var k = i
+                while (k < n) {
+                    flags[k] = false
+                    k += 1
+                }
+                break
+            }
+            let end = testItemEndOf(lines, j, decl)
             var k = i
             while (k <= end) {
                 flags[k] = false
@@ -1207,7 +1275,8 @@ public func cargoDepVersion(cargoText: String, dep: String): String {
     let lines = cargoText.split("\n", -1)
     for (line in lines) {
         let t = line.trimAscii()
-        if (t.startsWith(dep) && t.size > dep.size && (t[dep.size] == 32u8 || t[dep.size] == 62u8) || t.startsWith(dep + " =")) {
+        if (t.startsWith(dep) && t.size > dep.size &&
+            (t[dep.size] == 32u8 || t[dep.size] == 9u8 || t[dep.size] == 61u8) || t.startsWith(dep + " =")) {
             match (t.indexOf("=")) {
                 case Some(eq) =>
                     let rest = t[(eq + 1)..t.size]

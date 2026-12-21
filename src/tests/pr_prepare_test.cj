@@ -2,6 +2,7 @@ package lingqu.tests
 
 import std.collection.*
 import std.fs.*
+import std.time.*
 import lingqu.*
 
 /*
@@ -157,4 +158,26 @@ public func testSubmitAuthIsMultiSourceNotOneVar(): Unit {
     // 结果对象必须带这个字段（界面据此显示"怎么开"，而不是只剩一句"退化为本地产物"）
     let empty = PrPrepareResult()
     @Expect(empty.howToEnable, "")
+}
+
+@Test
+public func testPreparePrCreatesNestedPrDirOnFirstRun(): Unit {
+    // #25：父目录 `.lingqu/pr/` 不存在时（首次运行）必须 recursive 建，不能抛 FSException
+    let stamp = DateTime.now().toUnixTimeStamp().toMilliseconds()
+    let dir = "/tmp/lingqu-pr-first-" + "${stamp}"
+    let notesDir = dir + "/.lingqu/notes"
+    try {
+        Directory.create(Path(notesDir), recursive: true)
+        var text = "# 经验（fresh-probe）\n\n"
+        text += "### 首次目录\n"
+        text += "- 现象：a\n- 根因：b\n- 复现：c\n- 修法：d\n"
+        text += "- 次数：2　工程：fresh-probe　时间：2026-12-21\n"
+        File.writeTo(notesDir + "/fresh-probe.md", text.toArray())
+    } catch (e: Exception) {
+        return // /tmp 不可写则跳过，不造假
+    }
+    let r = preparePr(dir, "fresh-probe", "")
+    @Assert(r.outError, "")
+    @Assert(r.prepared, 1)
+    @Assert(exists(Path(r.bodyPath)), true)
 }

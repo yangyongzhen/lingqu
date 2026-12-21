@@ -455,6 +455,18 @@ public func testMissSignaturePicksErrorLineAndEmptyCases(): Unit {
 }
 
 @Test
+public func testMissSignatureTruncatesWithoutBreakingUtf8(): Unit {
+    // #28：含中文的错误行截到 120 字节时不能切在字符中间抛异常
+    var line = "error: "
+    for (_ in 0..40) {
+        line += "中"
+    }
+    let sig = missSignatureOf(line)
+    @Assert(sig.size > 0, true)
+    @Assert(sig.size <= 120, true)
+}
+
+@Test
 public func testMissCountOf(): Unit {
     let ledger = "{\"sig\":\"error: boom\"}\n{\"sig\":\"error: other\"}\n{\"sig\":\"error: boom\"}\n"
     @Assert(missCountOf(ledger, "error: boom"), 2)

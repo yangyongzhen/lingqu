@@ -278,30 +278,38 @@ public func isSafeDownloadUrl(u: String): Bool {
     }
     let lowered = lowerAscii(s)
     let afterScheme = lowered[8..lowered.size]
-    var authority = afterScheme
-    match (afterScheme.indexOf("/")) {
-        case Some(at) => authority = afterScheme[0..at]
-        case None => ()
-    }
+    // authority 必须截到首个 `/ ? # \` 之前（否则 `127.0.0.1?a=b` 整串会被当成 host，#18）
+    let authority = urlAuthorityOf(afterScheme)
+    // 去 userinfo：`https://evil.com@127.0.0.1/` 的 host 是最后一个 `@` 之后那段
+    let hostPort = afterLastAtOf(authority)
     // 取 host：**带方括号的 IPv6 要整段取到 `]`**，不能按第一个 `:` 切
     // （`[::1]` 按 `:` 切会得到 `[`，护栏就漏了——单测当场抓到）
-    var host = authority
-    if (authority.startsWith("[")) {
-        match (authority.indexOf("]")) {
-            case Some(at) => host = authority[0..(at + 1)]
-            case None => host = authority
+    var host = hostPort
+    if (hostPort.startsWith("[")) {
+        match (hostPort.indexOf("]")) {
+            case Some(at) => host = hostPort[0..(at + 1)]
+            case None => host = hostPort
         }
     } else {
-        match (authority.indexOf(":")) {
-            case Some(at) => host = authority[0..at]
+        match (hostPort.indexOf(":")) {
+            case Some(at) => host = hostPort[0..at]
             case None => ()
         }
     }
-    if (host == "" || host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]") {
+    // 规范化尾点：`localhost.` / `0.0.0.0.` 与不带点等价（#18）
+    while (host.endsWith(".")) {
+        host = host[0..(host.size - 1)]
+    }
+    if (host == "" || host == "localhost" || host == "127.0.0.1" || host == "0.0.0.0" ||
+        host == "::1" || host == "[::1]" || host == "::" || host == "[::]") {
         return false
     }
     // 其它带 `:` 的 host（未加方括号的 IPv6 等）一律拒：不猜
     if (host.indexOf(":").isSome()) {
+        return false
+    }
+    // 纯数字点分写法必须严格是标准 IPv4：`2130706433`（十进制整数 IP）、`127.1`、`0177.0.0.1` 一律拒（#18）
+    if (isNumericDottedHostOf(host) && !isStdIpv4Of(host)) {
         return false
     }
     if (host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.")) {
@@ -319,6 +327,73 @@ public func isSafeDownloadUrl(u: String): Bool {
     }
     if (host.endsWith(".internal") || host.endsWith(".local")) {
         return false
+    }
+    return true
+}
+
+/** authority 截到首个 `/ ? # \` 之前（#18） */
+func urlAuthorityOf(afterScheme: String): String {
+    var end = afterScheme.size
+    for (sep in ["/", "?", "#", "\\"]) {
+        match (afterScheme.indexOf(sep)) {
+            case Some(at) => if (at < end) { end = at }
+            case None => ()
+        }
+    }
+    return afterScheme[0..end]
+}
+
+/** 取最后一个 `@` 之后的部分（剥 userinfo，#18） */
+func afterLastAtOf(s: String): String {
+    var cur = s
+    while (true) {
+        match (cur.indexOf("@")) {
+            case Some(at) => cur = cur[(at + 1)..]
+            case None => break
+        }
+    }
+    return cur
+}
+
+/** host 是否只由数字和点组成（`2130706433`、`127.1`、`10.0.0.1` 这类，#18） */
+func isNumericDottedHostOf(host: String): Bool {
+    if (host.size == 0) {
+        return false
+    }
+    var sawDigit = false
+    for (b in host.toArray()) {
+        if (b >= 48u8 && b <= 57u8) {
+            sawDigit = true
+        } else if (b != 46u8) {
+            return false
+        }
+    }
+    return sawDigit
+}
+
+/** 严格标准 IPv4：恰好 4 段、每段 1-3 位纯数字、无前导零、值 0-255（#18） */
+func isStdIpv4Of(host: String): Bool {
+    let parts = host.split(".", -1)
+    if (parts.size != 4) {
+        return false
+    }
+    for (p in parts) {
+        if (p.size == 0 || p.size > 3) {
+            return false
+        }
+        if (p.size > 1 && p[0] == 48u8) {
+            return false
+        }
+        var v: Int64 = 0
+        for (b in p.toArray()) {
+            if (b < 48u8 || b > 57u8) {
+                return false
+            }
+            v = v * 10 + Int64(b - 48u8)
+        }
+        if (v > 255) {
+            return false
+        }
     }
     return true
 }
@@ -627,6 +702,27 @@ public func digitsOnlyValue(s: String): Int64 {
     return v
 }
 
+/** 纯十进制 Int64 文本 → 数值（失败/溢出给 fallback；不受网段用的小整数上限限制，#26） */
+public func parseDigitsInt64Or(s: String, fallback: Int64): Int64 {
+    let t = s.trimAscii()
+    if (t == "") {
+        return fallback
+    }
+    var v: Int64 = 0
+    for (b in t.toArray()) {
+        if (b < 48u8 || b > 57u8) {
+            return fallback
+        }
+        let d = Int64(b - 48u8)
+        // 9223372036854775807 = Int64 上限：乘 10 加 d 前先挡溢出
+        if (v > 922337203685477580 || (v == 922337203685477580 && d > 7)) {
+            return fallback
+        }
+        v = v * 10 + d
+    }
+    return v
+}
+
 /**
  * 用系统 `curl` 原样下载（保留 URL 的原始字节，避免签名被重编码）。
  *
@@ -637,45 +733,80 @@ public func digitsOnlyValue(s: String): Int64 {
 
 public func downloadRawBytes(url: String): Array<Byte> {
     let tmp = "${agcTempDir()}/lingqu-dl-${toHexLower(randomBytes(4))}.bin"
-    // `-sS` 静默但报错、`-L` 跟随跳转、`-f` HTTP 错误码当失败、`--max-time` 防挂死
-    let args = ArrayList<String>()
-    args.add("-sS")
-    args.add("-L")
-    args.add("-f")
-    args.add("--max-time")
-    args.add("90")
-    args.add("-o")
-    args.add(tmp)
-    args.add(url)
-    try {
-        let (code, _, errOut) = executeWithOutput("curl", args.toArray())
-        if (code != 0) {
-            // curl 不可用或下载失败：退回内置客户端（可能仍失败，但至少留证据）
-            let r = agcHttp("GET", url, ArrayList<String>(), "", 60000)
-            if (r.error == "" && r.status == 200) {
-                return r.body.toArray()
-            }
-            var e = lenientUtf8(errOut).trimAscii()
-            if (Int64(e.size) > 180) {
-                e = e[0..180]
-            }
-            gLastDownloadErr = "curl exit=${code}「${e}」；内置客户端 status=${r.status} ${r.error}"
+    var curUrl = url
+    var hops = 0
+    // 不用 curl 的 `-L` 盲跟跳转：逐跳复检跳转目标是否仍通过 isSafeDownloadUrl（#18）
+    while (true) {
+        if (!isSafeDownloadUrl(curUrl)) {
+            gLastDownloadErr = "下载地址未通过安全校验（仅允许公网 https，拒绝本机/内网与不安全跳转）：" +
+                utf8PrefixOf(curUrl, 120)
             return []
         }
-        if (!exists(Path(tmp))) {
-            return []
-        }
-        let data = File.readFrom(tmp)
+        // `-sS` 静默但报错、`-f` HTTP 错误码当失败、`--max-time` 防挂死；`-w` 拿状态码与跳转目标
+        let args = ArrayList<String>()
+        args.add("-sS")
+        args.add("-f")
+        args.add("--max-time")
+        args.add("90")
+        args.add("-o")
+        args.add(tmp)
+        args.add("-w")
+        args.add("%{http_code} %{redirect_url}")
+        args.add(curUrl)
         try {
-            remove(Path(tmp))
+            let (code, out, errOut) = executeWithOutput("curl", args.toArray())
+            if (code != 0) {
+                // curl 不可用或下载失败：退回内置客户端（可能仍失败，但至少留证据）
+                let r = agcHttp("GET", curUrl, ArrayList<String>(), "", 60000)
+                if (r.error == "" && r.status == 200) {
+                    return r.body.toArray()
+                }
+                var e = lenientUtf8(errOut).trimAscii()
+                if (Int64(e.size) > 180) {
+                    e = utf8PrefixOf(e, 180)
+                }
+                gLastDownloadErr = "curl exit=${code}「${e}」；内置客户端 status=${r.status} ${r.error}"
+                return []
+            }
+            let meta = lenientUtf8(out).trimAscii()
+            var redir = ""
+            match (meta.indexOf(" ")) {
+                case Some(sp) => redir = meta[(sp + 1)..].trimAscii()
+                case None => ()
+            }
+            // 3xx 且有 Location：删掉本次临时文件，校验后跟下一跳（上限 5 跳）
+            if (meta.startsWith("3") && redir != "") {
+                hops += 1
+                if (hops > 5) {
+                    gLastDownloadErr = "下载重定向次数过多（>5）"
+                    return []
+                }
+                if (exists(Path(tmp))) {
+                    try {
+                        remove(Path(tmp))
+                    } catch (e: Exception) {
+                        let _ = e
+                    }
+                }
+                curUrl = redir
+                continue
+            }
+            if (!exists(Path(tmp))) {
+                return []
+            }
+            let data = File.readFrom(tmp)
+            try {
+                remove(Path(tmp))
+            } catch (e: Exception) {
+                let _ = e
+            }
+            return data
         } catch (e: Exception) {
             let _ = e
+            return []
         }
-        return data
-    } catch (e: Exception) {
-        let _ = e
-        return []
     }
+    return []
 }
 
 /** 取整数字段（数字或"数字字符串"都认；取不到给 fallback） */
@@ -684,7 +815,7 @@ func jsonIntField(root: JsonValue, key: String, fallback: Int64): Int64 {
         case JsonKind.JsObject => match (root.asObject().get(key)) {
             case Some(v) => match (v.kind()) {
                 case JsonKind.JsInt => return v.asInt().getValue()
-                case JsonKind.JsString => return digitsOnlyValue(v.asString().getValue())
+                case JsonKind.JsString => return parseDigitsInt64Or(v.asString().getValue(), fallback)
                 case _ => return fallback
             }
             case None => return fallback

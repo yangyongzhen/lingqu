@@ -613,7 +613,7 @@ class LoginCallbackHandler <: HttpRequestHandler {
                     res.body(("<!doctype html><meta charset=\"utf-8\"><title>内部回调地址</title>" +
                         "<body style=\"font-family:system-ui;padding:40px;color:#333\">" +
                         "<h2>这是内部回调地址</h2><p>它只用于接收华为登录页的跳转，<b>不要手动打开</b>。</p>" +
-                        "<p><a href=\"" + this.state.loginUrl + "\" style=\"font-size:18px\">" +
+                        "<p><a href=\"" + htmlEscapeOf(this.state.loginUrl) + "\" style=\"font-size:18px\">" +
                         "👉 点这里去华为登录页（同一条有效链接）</a></p>" +
                         "<p style=\"color:#888\">或者回到终端里复制打印出来的那条 /console/DevEcoIDE/apply?... 链接。</p>" +
                         "</body>").toArray())
@@ -634,14 +634,41 @@ class LoginCallbackHandler <: HttpRequestHandler {
     }
 }
 
-/** 登录成功/失败页（纯文本 HTML，刻意不带外链） */
+/** 登录成功/失败页（纯文本 HTML，刻意不带外链）；msg 必须转义后再插值（#19 防反射型 XSS） */
 public func loginPageHtml(ok: Bool, msg: String): String {
     let color = if (ok) { "#1f7a45" } else { "#b03a2e" }
     let title = if (ok) { "登录成功" } else { "登录未完成" }
     return "<!doctype html><meta charset=\"utf-8\"><title>${title}</title>" +
         "<body style=\"font-family:system-ui;padding:40px;color:#333\">" +
-        "<h2 style=\"color:${color}\">${title}</h2><p>${msg}</p>" +
+        "<h2 style=\"color:${color}\">${title}</h2><p>${htmlEscapeOf(msg)}</p>" +
         "<p style=\"color:#888\">灵渠迁移台 · 自动签名登录</p></body>"
+}
+
+/** 纯函数：HTML 转义 `& < > " '`（字形逐字节替换后整体按宽容 UTF-8 解码，中文不受影响） */
+public func htmlEscapeOf(s: String): String {
+    let out = ArrayList<Byte>()
+    for (b in s.toArray()) {
+        var rep = ""
+        if (b == 38u8) {
+            rep = "&amp;"
+        } else if (b == 60u8) {
+            rep = "&lt;"
+        } else if (b == 62u8) {
+            rep = "&gt;"
+        } else if (b == 34u8) {
+            rep = "&quot;"
+        } else if (b == 39u8) {
+            rep = "&#39;"
+        }
+        if (rep == "") {
+            out.add(b)
+        } else {
+            for (x in rep.toArray()) {
+                out.add(x)
+            }
+        }
+    }
+    return lenientUtf8(out.toArray())
 }
 
 /** 小写化（只处理 ASCII；Host 头本身是 ASCII） */

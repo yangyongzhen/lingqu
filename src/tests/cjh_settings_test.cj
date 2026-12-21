@@ -281,3 +281,50 @@ public func testMcpHttpRejectsEmptyInput(): Unit {
     // 没有 '{' 的畸形文本：原样返回
     @Assert(ensureMcpHttpServer("not json", "a", "https://e.com"), "not json")
 }
+
+@Test
+public func testJsonPatchersAvoidTrailingCommaOnEmptyObjectAndDuplicateKeys(): Unit {
+    // #33-1：空对象 {} 插入不能产生 `,}`
+    let maxIter = ensureMaxIterations("{}", 120)
+    @Assert(maxIter.contains(",}"), false)
+    @Assert(maxIterationsOf(maxIter), 120)
+    // #33-2：显式 0 必须原地替换，不能插出第二个键
+    let zero = ensureMaxIterations("{\"max_iterations\": 0}", 120)
+    @Assert(maxIterationsOf(zero), 120)
+    @Assert(keyCountOf(zero, "\"max_iterations\""), 1)
+    // 显式空串的 provider_protocol 原地替换
+    let proto = setProviderProtocol("{\"provider_protocol\": \"\"}", "anthropic")
+    @Assert(providerProtocolOf(proto), "anthropic")
+    @Assert(keyCountOf(proto, "\"provider_protocol\""), 1)
+    // 空对象上插 provider_protocol / web 键 / mcp_servers 都不能产出非法 JSON
+    let protoEmpty = setProviderProtocol("{}", "anthropic")
+    @Assert(protoEmpty.contains(",}"), false)
+    @Assert(providerProtocolOf(protoEmpty), "anthropic")
+    let webEmpty = ensureKeepRunningOnDisconnect("{\"web\": {}}")
+    @Assert(webEmpty.contains(",}"), false)
+    @Assert(webEmpty.contains("keep_running_on_disconnect"), true)
+    let mcpEmpty = ensureMcpHttpServer("{}", "kms", "https://example.com/mcp")
+    @Assert(mcpEmpty.contains(",}"), false)
+    @Assert(mcpEmpty.contains("\"mcp_servers\""), true)
+    let mcpInnerEmpty = ensureMcpHttpServer("{\n  \"mcp_servers\": {}\n}", "kms", "https://example.com/mcp")
+    @Assert(mcpInnerEmpty.contains(",}"), false)
+    @Assert(mcpInnerEmpty.contains("\"kms\""), true)
+}
+
+/** 统计子串出现次数（重复键回归用） */
+func keyCountOf(s: String, key: String): Int64 {
+    var n: Int64 = 0
+    var from: Int64 = 0
+    while (from < s.size) {
+        let rel = match (s[from..].indexOf(key)) {
+            case Some(v) => v
+            case None => -1
+        }
+        if (rel < 0) {
+            break
+        }
+        n += 1
+        from = from + rel + key.size
+    }
+    return n
+}

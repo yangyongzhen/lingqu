@@ -683,7 +683,8 @@ func ensureCerMatchesProfile(out: AutoSignOutcome, token: AgcLoginOutcome, teamI
     var devPem = ""
     try {
         if (exists(Path(out.p7bPath))) {
-            devPem = profileDevCertPemOf(extractProfileJson(String.fromUtf8(File.readFrom(out.p7bPath))))
+            // .p7b 是二进制 DER/PKCS#7：严格 UTF-8 解码必抛异常被试成「读不出」（#20）
+            devPem = profileDevCertPemOf(extractProfileJson(latin1Of(File.readFrom(out.p7bPath))))
         }
     } catch (e: Exception) {
         let _ = e

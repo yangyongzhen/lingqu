@@ -183,11 +183,23 @@ public func featuresInnerOf(line: String): String {
     return rest[0..bc]
 }
 
-/** 段定位：返回 header 行下标；没有返回 -1 */
+/**
+ * 段定位：返回 header 行下标；没有返回 -1。
+ *
+ * 必须**精确匹配表头**（允许后跟空白或 # 注释）：前缀匹配会让 `[patch.crates-io]`
+ * 命中 `[patch.crates-io.serde]` 子表，把 fork 条目插进子表破坏 Cargo.toml（#32）。
+ */
 func sectionIndex(lines: ArrayList<String>, headerPrefix: String): Int64 {
     for (i in 0..lines.size) {
-        if (lines[i].trimAscii().startsWith(headerPrefix)) {
+        let l = lines[i].trimAscii()
+        if (l == headerPrefix) {
             return i
+        }
+        if (l.startsWith(headerPrefix)) {
+            let rest = l[headerPrefix.size..].trimAscii()
+            if (rest == "" || rest.startsWith("#")) {
+                return i
+            }
         }
     }
     return -1
@@ -463,19 +475,29 @@ func ruleTauriBuildPin(lines: ArrayList<String>, out: RuleOutcome): ArrayList<St
     var i = idx + 1
     while (i < end) {
         let t = lines[i].trimAscii()
-        if (t.startsWith("tauri-build")) {
+        // 键名必须恰好是 tauri-build（后跟空白或 `=`），不能误匹配 tauri-build-helper（#34）
+        if (isDepKeyLineOf(t, "tauri-build")) {
             if (t.contains("\"=2.6.3\"")) {
                 out.note = "tauri-build 已钉 =2.6.3——跳过"
                 return lines
             }
-            let eq = indexOfOr(t, "\"")
-            let eq2 = indexOfOr(t[eq + 1..], "\"")
-            if (eq < 0 || eq2 < 0) {
+            // 内联表里必须定位 `version` 键后再替换：features/package 排在前面时不能改错引号串（#34）
+            let open = if (t.contains("{")) {
+                versionOpenQuoteOf(t)
+            } else {
+                nextQuoteFrom(t, 0)
+            }
+            if (open < 0) {
+                out.note = "tauri-build 行格式不认识（找不到 version 字段）——跳过（留人工）"
+                return lines
+            }
+            let closeRel = indexOfOr(t[(open + 1)..], "\"")
+            if (closeRel < 0) {
                 out.note = "tauri-build 行格式不认识——跳过（留人工）"
                 return lines
             }
-            let open = eq + 1
-            let newline = t[0..open] + "=2.6.3" + t[(open + eq2)..]
+            let closeIdx = open + 1 + closeRel
+            let newline = t[0..(open + 1)] + "=2.6.3" + t[closeIdx..]
             out.applied = true
             out.before = lines[i]
             out.after = newline
@@ -487,6 +509,52 @@ func ruleTauriBuildPin(lines: ArrayList<String>, out: RuleOutcome): ArrayList<St
     }
     out.note = "[build-dependencies] 里没有 tauri-build——跳过"
     return lines
+}
+
+/** 这一行是否是名为 `name` 的依赖键（`name =` / `name=` / `name` 后跟空白；排除 `name-xxx`） */
+func isDepKeyLineOf(t: String, name: String): Bool {
+    if (!t.startsWith(name) || t.size <= name.size) {
+        return false
+    }
+    let b = t[name.size]
+    return b == 32u8 || b == 9u8 || b == 61u8
+}
+
+/** 从 `from` 起找第一个 `"`（返回下标；没有给 -1） */
+func nextQuoteFrom(t: String, from: Int64): Int64 {
+    let bytes = t.toArray()
+    var i = from
+    while (i < Int64(bytes.size)) {
+        if (bytes[i] == 34u8) {
+            return i
+        }
+        i += 1
+    }
+    return -1
+}
+
+/** 内联表里 `version = "..."` 的开引号下标（没有 version 字段给 -1） */
+func versionOpenQuoteOf(t: String): Int64 {
+    match (t.indexOf("version")) {
+        case Some(vp) =>
+            let bytes = t.toArray()
+            var i = vp + 7
+            while (i < Int64(bytes.size) && (bytes[i] == 32u8 || bytes[i] == 9u8)) {
+                i += 1
+            }
+            if (i >= Int64(bytes.size) || bytes[i] != 61u8) {
+                return -1
+            }
+            i += 1
+            while (i < Int64(bytes.size) && (bytes[i] == 32u8 || bytes[i] == 9u8)) {
+                i += 1
+            }
+            if (i < Int64(bytes.size) && bytes[i] == 34u8) {
+                return i
+            }
+            return -1
+        case None => return -1
+    }
 }
 
 /**
@@ -1379,14 +1447,32 @@ public func addOhosToNotAnyOf(line: String): String {
         return line
     }
     let head = line[0..close]
-    // 引号风格必须跟段头一致：`[target."cfg(not(any(target_os = \"android\")))"]` 里内层引号是转义的，
-    // 直接写 `target_env = "ohos"` 会把 TOML 串提前截断（2026-12-06 实测：cargo 直接报 parse error）。
-    let lit = if (head.contains("\\\"")) {
+    // 引号风格必须跟含 cfg 的 TOML 串一致：双引号基本串里内层引号要转义，
+    // 单引号字面串里直接写 `"`——不能看「行里是否已有转义引号」来猜（#23）
+    let lit = if (cfgInBasicStringOf(line[0..idx])) {
         "\\\"ohos\\\""
     } else {
         "\"ohos\""
     }
     return head + ", target_env = " + lit + line[close..]
+}
+
+/**
+ * cfg 表达式所在 TOML 串是不是**双引号基本串**（`"cfg(...)"`）：是 ⇒ 内层引号写成 `\"`；
+ * 单引号字面串（`'cfg(...)'`）⇒ 原样写 `"`（#23）。判据看 cfg 前面最近的那个引号字符。
+ */
+func cfgInBasicStringOf(textBeforeCfg: String): Bool {
+    var lastQuote: Byte = 0
+    for (b in textBeforeCfg.toArray()) {
+        if (b == 34u8 || b == 39u8) {
+            lastQuote = b
+        }
+    }
+    if (lastQuote == 0) {
+        // 认不出外层引号：退回旧判据（已有转义引号就按转义写）
+        return textBeforeCfg.contains("\\\"")
+    }
+    return lastQuote == 34u8
 }
 
 /**
@@ -1466,7 +1552,7 @@ public func narrowLinuxTargetSectionOf(header: String): String {
         return header
     }
     let expr = core[start + Int64(key.size)..close]
-    let lit = if (core.contains("\\\"")) {
+    let lit = if (cfgInBasicStringOf(core[0..start])) {
         "\\\"ohos\\\""
     } else {
         "\"ohos\""
@@ -1534,21 +1620,32 @@ public func rewriteTlsFamilyDepOf(line: String, name: String): String {
     }
     let swapped = swapDefaultTlsOf(line)
     let tt = swapped.trimAscii()
-    if (tt.contains("default-features") && tt.contains("\"rustls-tls\"")) {
+    // 幂等判据：默认特性已关**且**已含 rustls-tls
+    // （旧判据只看两个串同时出现，default-features = true 会被误判成已换好，#22）
+    if (tlsFamilySwappedOf(tt)) {
         return swapped
     }
     let indent = leadingIndentOf(line)
-    // 形态 A：`name = "=0.2.1"`
+    // 形态 A：`name = "=0.2.1"`（可能带行尾注释）
     if (!tt.contains("{")) {
         let eq = indexOfOr(tt, "=")
         if (eq < 0) {
             return swapped
         }
-        let ver = tt[eq + 1..].trimAscii()
-        if (!ver.startsWith("\"")) {
+        let verRaw = tt[(eq + 1)..].trimAscii()
+        if (!verRaw.startsWith("\"")) {
             return swapped
         }
-        return indent + name + " = { version = " + ver + ", default-features = false, features = [\"rustls-tls\"] }"
+        let verLen = quotedLiteralLenOf(verRaw)
+        if (verLen <= 0) {
+            return swapped
+        }
+        let ver = verRaw[0..verLen]
+        let tail = verRaw[verLen..].trimAscii()
+        // 行尾 `# comment` 不能拼进内联表，保留在 `}` 之外（#22）
+        let comment = if (tail.startsWith("#")) { " " + tail } else { "" }
+        return indent + name + " = { version = " + ver +
+            ", default-features = false, features = [\"rustls-tls\"] }" + comment
     }
     // 形态 B：单行内联表
     let lb = indexOfOr(tt, "{")
@@ -1556,25 +1653,32 @@ public func rewriteTlsFamilyDepOf(line: String, name: String): String {
     if (lb < 0 || rb < 0 || rb <= lb) {
         return swapped
     }
-    var body = tt[lb + 1..rb].trimAscii()
-    if (body.contains("features")) {
-        let fb = indexOfOr(body, "[")
+    var body = tt[(lb + 1)..rb].trimAscii()
+    let tail = tt[(rb + 1)..].trimAscii()
+    let comment = if (tail.startsWith("#")) { " " + tail } else { "" }
+    // 键名精确识别 features（`body.contains("features")` 会命中 default-features）
+    let fk = featuresKeyPosOf(body)
+    if (fk >= 0) {
+        let fb = indexOfOr(body[(fk + 8)..], "[")
         if (fb < 0) {
             return swapped
         }
-        let fe = indexOfOr(body[fb..], "]")
-        if (fe < 0) {
+        let absFb = fk + 8 + fb
+        let feRel = indexOfOr(body[(absFb + 1)..], "]")
+        if (feRel < 0) {
             // 多行 features：机械合并会改坏结构，留人工
             return swapped
         }
-        let abs = fb + fe
-        let inner = body[fb + 1..abs].trimAscii()
-        var ni = inner
-        if (ni.size > 0) {
-            ni += ", "
+        let absFe = absFb + 1 + feRel
+        let inner = body[(absFb + 1)..absFe].trimAscii()
+        if (!inner.contains("\"rustls-tls\"")) {
+            var ni = inner
+            if (ni.size > 0) {
+                ni += ", "
+            }
+            ni += "\"rustls-tls\""
+            body = body[0..(absFb + 1)] + ni + body[absFe..]
         }
-        ni += "\"rustls-tls\""
-        body = body[0..fb + 1] + ni + body[abs..]
     } else {
         if (body.size > 0) {
             body += ", "
@@ -1588,7 +1692,70 @@ public func rewriteTlsFamilyDepOf(line: String, name: String): String {
     } else if (!body.contains("default-features")) {
         body = "default-features = false, " + body
     }
-    return indent + name + " = { " + body + " }"
+    return indent + name + " = { " + body + " }" + comment
+}
+
+/** 依赖行是否已换成 rustls 后端：`default-features = false`（任意空白写法）且已含 `rustls-tls` */
+func tlsFamilySwappedOf(t: String): Bool {
+    if (!t.contains("\"rustls-tls\"")) {
+        return false
+    }
+    return t.contains("default-features = false") || t.contains("default-features=false")
+}
+
+/** 从开引号起的字符串字面量长度（含两端引号；不合法给 -1） */
+func quotedLiteralLenOf(s: String): Int64 {
+    if (!s.startsWith("\"")) {
+        return -1
+    }
+    let bytes = s.toArray()
+    var i: Int64 = 1
+    while (i < Int64(bytes.size)) {
+        let b = bytes[i]
+        if (b == 92u8) {          // '\\'：跳过转义字符
+            i += 2
+            continue
+        }
+        if (b == 34u8) {          // '"'
+            return i + 1
+        }
+        i += 1
+    }
+    return -1
+}
+
+/** 纯函数：在内联表 body 里找 `features` **键**的位置（排除 default-features 等）；没有给 -1 */
+func featuresKeyPosOf(body: String): Int64 {
+    let bytes = body.toArray()
+    var searchFrom: Int64 = 0
+    while (searchFrom < Int64(bytes.size)) {
+        let rel = match (body[searchFrom..].indexOf("features")) {
+            case Some(v) => v
+            case None => -1
+        }
+        if (rel < 0) {
+            return -1
+        }
+        let p = searchFrom + rel
+        var prevOk = true
+        if (p > 0) {
+            let pc = bytes[p - 1]
+            if ((pc >= 65u8 && pc <= 90u8) || (pc >= 97u8 && pc <= 122u8) ||
+                (pc >= 48u8 && pc <= 57u8) || pc == 95u8 || pc == 45u8) {
+                prevOk = false
+            }
+        }
+        var j = p + 8
+        while (j < Int64(bytes.size) && (bytes[j] == 32u8 || bytes[j] == 9u8)) {
+            j += 1
+        }
+        let nextOk = j < Int64(bytes.size) && bytes[j] == 61u8
+        if (prevOk && nextOk) {
+            return p
+        }
+        searchFrom = p + 1
+    }
+    return -1
 }
 
 /**

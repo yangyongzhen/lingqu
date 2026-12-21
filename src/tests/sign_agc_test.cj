@@ -144,6 +144,19 @@ public func testLoginPurePartsFromModule(): Unit {
     @Assert(line.contains("token"), false)             // 摘要里绝不能出现 token 字样
 }
 
+@Test
+public func testUrlDecodeLenientAndLoginPageHtmlEscapes(): Unit {
+    // #27：非法百分号序列（%FF）不得抛异常
+    @Assert(urlDecode("%FF"), "?")
+    @Assert(urlDecode("a%ZZb"), "a%ZZb")
+    // #19：登录页插值必须 HTML 转义，中文不受影响
+    let page = loginPageHtml(false, "非大陆站点账号（siteId=<script>alert(1)</script>）")
+    @Assert(page.contains("<script>"), false)
+    @Assert(page.contains("&lt;script&gt;"), true)
+    @Assert(page.contains("非大陆站点账号"), true)
+    @Assert(htmlEscapeOf("a&b<c>\"d\"'e'"), "a&amp;b&lt;c&gt;&quot;d&quot;&#39;e&#39;")
+}
+
 // 0.39.17：登录 URL 含 `&`，打开浏览器时**不能经过 shell 解析**
 // （实测踩到：`cmd /c start "" <url>` 把 `&appid=...` 当命令执行，浏览器只拿到截断地址）
 @Test

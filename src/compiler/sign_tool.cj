@@ -221,13 +221,13 @@ public func runSignTool(javaPath: String, jarPath: String, args: ArrayList<Strin
     }
 }
 
-/** 取文本尾部（错误信息只要最后几句就够定位） */
+/** 取文本尾部（错误信息只要最后几句就够定位；断在 UTF-8 字符边界，#28） */
 public func tailOf(s: String, n: Int64): String {
     let t = s.trimAscii()
     if (Int64(t.size) <= n) {
         return t
     }
-    return "…" + t[(Int64(t.size) - n)..Int64(t.size)]
+    return "…" + utf8TailOf(t, n)
 }
 
 /** 生成密钥对（p12）；口令由调用方给，失败返回原因 */

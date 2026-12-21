@@ -811,3 +811,38 @@ public func testCerHasCertOfMatchesOnlySameCert(): Unit {
     // 空 pem 一律不命中（避免"取不到就当通过"）
     @Assert(cerHasCertOf(chain, ""), false)
 }
+
+@Test
+public func testBinaryP7bProfileDecodeWithLatin1FindsDevCert(): Unit {
+    // #20：真实 .p7b 是二进制；严格 String.fromUtf8 遇非法字节会抛异常被静默吞掉 → 一致性自检恒跳过
+    let sample = readSampleProfile()
+    let rawBytes = ArrayList<UInt8>()
+    rawBytes.add(0x30u8)
+    rawBytes.add(0x82u8)
+    rawBytes.add(0xFFu8)   // 非法 UTF-8 首字节（String.fromUtf8 必抛）
+    for (b in sample.toArray()) {
+        rawBytes.add(b)
+    }
+    let raw = latin1Of(rawBytes.toArray())
+    let json = extractProfileJson(raw)
+    @Assert(json.contains("\"bundle-info\""), true)
+    let pem = profileDevCertPemOf(json)
+    @Assert(pem.size > 0, true)
+    // 解码后的正文必须与直接读样本解出来的完全一致
+    @Assert(pem, profileDevCertPemOf(extractProfileJson(sample)))
+}
+
+@Test
+public func testTailOfKeepsUtf8Boundary(): Unit {
+    // #28：按字节取尾部截断不能切在中文多字节字符中间
+    var s = ""
+    for (_ in 0..40) {
+        s += "中"
+    }
+    s = s + "ab"
+    @Assert(tailOf(s, 5), "…中ab")
+    // 短文本原样返回（trim 后）
+    @Assert(tailOf("  abc  ", 10), "abc")
+    // n<=0 只留省略号（不越界）
+    @Assert(tailOf("中文", 0), "…")
+}

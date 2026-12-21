@@ -5,6 +5,46 @@
 
 ---
 
+## [0.39.239] - 2026-12-21
+
+**社区 issue 核实与修复：AtomGit 20 条新 issue（#16–#35）逐条对照源码核实，20 条全部属实并修复（各补回归单测）。**
+
+### Fixed
+
+- **#16 `unwrapToValue` 对 `Some(` / `Err(` 硬编码切片偏移 3**：按各前缀长度剥离（`Ok(`=3、`Err(`=4、`Some(`=5），并校验外层括号配对（`Ok(a) + Ok(b)` 不再被误剥）。
+- **#17 诊断预估补丁恒被空补丁闸拒**：`PatchProposal` 增 `estimated` 标志，`patchProposalsFromDiagnosis` 置位；`checkGates` 只对真实 diff 判空补丁（白名单/单点/轮次闸照旧生效）。
+- **#18 `isSafeDownloadUrl` 多处 SSRF 绕过 + `curl -L` 盲跟跳转**：authority 截到首个 `/ ? # \` 之前、剥 `userinfo@`、规范化尾点、拒 `0.0.0.0` 与非标准数字 IP（`2130706433` / `127.1` / `0177.0.0.1`）；`downloadRawBytes` 去掉 `-L`，逐跳复检 `Location`（上限 5 跳）。
+- **#19 `loginPageHtml` 未转义 `siteId`（反射型 XSS）**：新增 `htmlEscapeOf`（`& < > " '`），回调页 `msg` 与内部页 `loginUrl` 均转义。
+- **#20 `ensureCerMatchesProfile` 对二进制 `.p7b` 用 `String.fromUtf8`**：改 `latin1Of` 解码，与 `sign.cj` / `main.cj` 读取口径一致，证书一致性自检不再恒跳过。
+- **#21 `isWhitelisted` 可被 `../` 与反斜杠绕过**：归一化 `\`→`/`，拒 `..` 段、绝对路径与盘符路径（`src/../../outside.rs`、`src/..\.git\config` 均拒）。
+- **#22 `rewriteTlsFamilyDepOf` 三处缺陷**：精确识别 `features` 键（不误命中 `default-features`）、按 `default-features = false` 判已换好、形态 A 行尾注释保留在 `}` 之外。
+- **#23 `narrowLinuxTargetSectionOf` / `addOhosToNotAnyOf` 双引号段头输出未转义引号**：按 cfg 前最近引号字符判定所在 TOML 串是双引号还是单引号，分别输出 `\"ohos\"` / `"ohos"`。
+- **#24 `cargoDepVersion` 把 `'='` 写成 `62('>')`**：改 61u8 并兼容制表符，`tauri="2.11.5"` 不再漏识。
+- **#25 `preparePr` 建 `.lingqu/pr/<工程>` 缺 `recursive: true`**：两处统一递归创建。
+- **#26 字符串形式毫秒时间戳被 `digitsOnlyValue` 上限截成 -1**：新增 `parseDigitsInt64Or`（完整 Int64 + 溢出回落 fallback），`jsonIntField` 字符串分支改用它，过期证书不再绕过 `usable()`。
+- **#27 `urlDecode` 严格 `String.fromUtf8` 遇 `%FF` 抛异常**：改 `lenientUtf8`，非法百分号序列不崩。
+- **#28 5 处按字节下标截断中文抛异常**：`missSignatureOf` / `ohpmFailureReasonOf` / `tailTextOf` / `tailOf` / `downloadRawBytes` 错误串改 UTF-8 边界安全截断（port 包 `safePrefixUtf8Of`、compiler 包 `utf8PrefixOf` / `utf8TailOf`、deps 包 `tailTextOf`）。
+- **#29 `shippedLinesOf` 吞掉单行/分号形式测试后的生产代码**：识别 `mod tests;` / `use ...;` / 单行 `fn foo() {}` 与同行属性，按花括号深度配平收尾。
+- **#30 `cfgExcludesLinuxOf` 误判 `all(not(test), target_os = "linux")`**：按括号配对判定 linux/unix 是否真在 `not(...)` 内。
+- **#31 `parseCargoLock` 遇 `[metadata]` 未退出 `[[package]]`**：单方括号段头收尾当前包并清状态，键名精确匹配 `name =` / `version =`。
+- **#32 `sectionIndex` 前缀匹配把 `[patch.crates-io]` 命中子表**：改精确表头匹配（允许后跟空白或 `#` 注释）。
+- **#33 `cjh_settings.cj` JSON 补丁空对象产出尾逗号 / 0 与 "" 产出重复键**：新增 `insertObjectEntryAt`（空对象不补逗号）；`max_iterations` / `provider_protocol` 按键存在判定原地替换。
+- **#34 `ruleTauriBuildPin` 误匹配 `tauri-build-*` 且替换首个引号串**：键名精确匹配，内联表定位 `version` 键后再替换版本串。
+- **#35 `parseHdcTargets` 只按 `\t` 分割**：改为按连续空白（空格/制表符）切列，空格形式的 `Offline` 设备不再误判为在线。
+
+### Changed
+
+- 版本四处一致 **0.39.239**（`cjpm.toml` / `cj-tauri.toml` / `CHANGELOG.md` / `src/main.cj` 的 `LINGQU_APP_VERSION`），`cj-tauri sync desktop` + `sync ohos` 已重跑。
+- 单测 860 → **879**（19 个新增回归用例）。
+
+### 验证
+
+- 本仓 `./scripts/test.sh` 全绿：build-biz 0 warning、`TOTAL=879 / FAILED=0 / ERROR=0`、`cj-tauri check`、页面脚本语法、
+  targets/desktop build、cli build 0 warning。
+- 20 条 issue 逐条核实与修复结论已回复到 AtomGit issue（#16–#35）。
+
+---
+
 ## [0.39.238] - 2026-12-18
 
 **社区 issue 核实与修复：AtomGit 15 条 issue 逐条复现核查，14 条属实并修复（各补回归单测），1 条（#14）经核实为既有设计、保留原行为并回复说明。**

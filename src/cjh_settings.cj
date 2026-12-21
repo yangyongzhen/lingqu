@@ -19,6 +19,24 @@ import stdx.encoding.json.*
 public let KEEP_RUNNING_KEY: String = "keep_running_on_disconnect"
 
 /**
+ * 纯函数：在对象开括号 `{` 之后（下标 `afterBrace`）插入一条条目文本。
+ *
+ * 对象是空对象 `{}` 时**不能补逗号**，否则产出 `{ "k": v,}` 非法 JSON（#33）。
+ * 非空对象则在条目尾补逗号，与原有字段分隔。
+ */
+func insertObjectEntryAt(json: String, afterBrace: Int64, entry: String): String {
+    let bytes = json.toArray()
+    var i = afterBrace
+    while (i < Int64(bytes.size) &&
+        (bytes[i] == 32u8 || bytes[i] == 9u8 || bytes[i] == 10u8 || bytes[i] == 13u8)) {
+        i += 1
+    }
+    let empty = i >= Int64(bytes.size) || bytes[i] == 125u8   // '}'
+    let comma = if (empty) { "" } else { "," }
+    return json[0..afterBrace] + entry + comma + json[afterBrace..]
+}
+
+/**
  * 确保 settings JSON 里 `web.keep_running_on_disconnect` 为 true（纯函数，幂等）
  *
  * - 已有该键且值为 true → 原样返回
@@ -47,7 +65,7 @@ public func ensureKeepRunningOnDisconnect(json: String): String {
             match (afterKey.indexOf("{")) {
                 case Some(bi) =>
                     let at = wi + 5 + bi + 1
-                    return json[0..at] + "\n    \"" + KEEP_RUNNING_KEY + "\": true," + json[at..]
+                    return insertObjectEntryAt(json, at, "\n    \"" + KEEP_RUNNING_KEY + "\": true")
                 case None => return json
             }
         case None => return json
@@ -190,7 +208,8 @@ public func ensureMaxIterations(json: String, target: Int64): String {
         return json
     }
     let want = "${target}"
-    if (cur > 0) {
+    // 键存在（哪怕显式写成 0）就原地替换：旧判据 cur > 0 会给 0 再插一条重名键（#33）
+    if (maxIterKeyOf(json) != "") {
         // 就地替换：定位 key → 冒号 → 数字区间
         let ki = match (json.indexOf(key)) {
             case Some(v) => v
@@ -222,7 +241,7 @@ public func ensureMaxIterations(json: String, target: Int64): String {
         case None => return json
     }
     let at = brace + 1
-    return json[0..at] + "\n  ${key}: ${want}," + json[at..]
+    return insertObjectEntryAt(json, at, "\n  ${key}: ${want}")
 }
 
 /**
@@ -431,7 +450,7 @@ public func ensureMcpHttpServer(json: String, name: String, url: String): String
     // 已有 mcp_servers 段：在该对象的 `{` 之后插入
     let at = mcpServersInsertAt(json)
     if (let Some(at) <- at) {
-        return json[0..at] + "\n    ${entry}," + json[at..]
+        return insertObjectEntryAt(json, at, "\n    ${entry}")
     }
     // 没有 mcp_servers 段：整段插到第一个 '{' 之后
     let brace = match (json.indexOf("{")) {
@@ -439,7 +458,7 @@ public func ensureMcpHttpServer(json: String, name: String, url: String): String
         case None => return json
     }
     let at2 = brace + 1
-    return json[0..at2] + "\n  \"mcp_servers\": {\n    ${entry}\n  }," + json[at2..]
+    return insertObjectEntryAt(json, at2, "\n  \"mcp_servers\": {\n    ${entry}\n  }")
 }
 
 /**
@@ -570,7 +589,8 @@ public func setProviderProtocol(json: String, proto: String): String {
     if (cur == want) {
         return json
     }
-    if (cur != "") {
+    // 键存在（哪怕值显式是空串 ""）就就地替换：旧判据 cur != "" 会给空值再插一条重名键（#33）
+    if (protocolKeyOf(json) != "") {
         // 就地替换：定位 key → 冒号 → 第一个字符串字面量的开引号
         let ki = match (json.indexOf(key)) {
             case Some(v) => v
@@ -608,7 +628,7 @@ public func setProviderProtocol(json: String, proto: String): String {
         case None => return json
     }
     let at = brace + 1
-    return json[0..at] + "\n  ${key}: \"${want}\"," + json[at..]
+    return insertObjectEntryAt(json, at, "\n  ${key}: \"${want}\"")
 }
 
 /**

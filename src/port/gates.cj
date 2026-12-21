@@ -21,12 +21,15 @@ public class PatchProposal {
     public var added: Int64          // 新增行数
     public var removed: Int64        // 删除行数
     public var fingerprintId: String // 触发本补丁的指纹 id（空 = 非指纹驱动）
+    public var estimated: Bool       // 预估提案（诊断阶段占位，无真实 diff 行数；空补丁闸不适用，#17）
 
-    public init(file: String, added: Int64, removed: Int64, fingerprintId: String) {
+    public init(file: String, added: Int64, removed: Int64, fingerprintId: String,
+        estimated!: Bool = false) {
         this.file = file
         this.added = added
         this.removed = removed
         this.fingerprintId = fingerprintId
+        this.estimated = estimated
     }
 }
 
@@ -77,7 +80,21 @@ func forbiddenMarkers(): ArrayList<String> {
 }
 
 func isWhitelisted(file: String): Bool {
-    let f = file.trimAscii()
+    // 先归一化 Windows 反斜杠，再拒目录穿越与绝对路径（#21）
+    let f = file.trimAscii().replace("\\", "/")
+    if (f.size == 0 || f.startsWith("/")) {
+        return false
+    }
+    // 盘符路径（`C:/...`）
+    if (f.size >= 2 && f[1] == 58u8 &&
+        ((f[0] >= 65u8 && f[0] <= 90u8) || (f[0] >= 97u8 && f[0] <= 122u8))) {
+        return false
+    }
+    for (seg in f.split("/", -1)) {
+        if (seg == "..") {
+            return false
+        }
+    }
     for (m in forbiddenMarkers()) {
         if (f.contains(m)) {
             return false
@@ -129,7 +146,8 @@ public func checkGates(proposals: ArrayList<PatchProposal>, rounds: Int64, sameF
         if (p.removed > 80) {
             rep.fail("结构闸：${p.file} 删除 ${p.removed} 行（阈值 80）——疑似整体重写，拒绝")
         }
-        if (p.added == 0 && p.removed == 0) {
+        // 预估提案（estimated）没有真实增删行数，不能用空补丁闸判它（#17）
+        if (p.added == 0 && p.removed == 0 && !p.estimated) {
             rep.fail("结构闸：${p.file} 是空补丁")
         }
     }

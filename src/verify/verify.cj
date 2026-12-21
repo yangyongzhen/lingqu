@@ -317,8 +317,17 @@ func unwrapToValue(code: String): String {
             continue
         }
         let wrapped = s.startsWith("Ok(") || s.startsWith("Some(") || s.startsWith("Err(")
-        if (wrapped && s.endsWith(")")) {
-            s = s[3..s.size - 1]
+        // 前缀长度各不相同：Ok( = 3、Err( = 4、Some( = 5，不能统一切 3 个字符（#16）
+        var prefixLen: Int64 = 0
+        if (s.startsWith("Ok(")) {
+            prefixLen = 3
+        } else if (s.startsWith("Err(")) {
+            prefixLen = 4
+        } else if (s.startsWith("Some(")) {
+            prefixLen = 5
+        }
+        if (wrapped && s.endsWith(")") && outerParenMatchesOf(s, prefixLen - 1)) {
+            s = s[prefixLen..s.size - 1]
             continue
         }
         if (s.startsWith("return")) {
@@ -328,6 +337,28 @@ func unwrapToValue(code: String): String {
         break
     }
     return s
+}
+
+/** 从 `open` 处的 `(` 起算，末尾的 `)` 是否恰好与它配对（避免 `Ok(a) + Ok(b)` 被误剥） */
+func outerParenMatchesOf(s: String, open: Int64): Bool {
+    let bytes = s.toArray()
+    if (open < 0 || open >= Int64(bytes.size) || bytes[open] != 40u8) {
+        return false
+    }
+    var depth: Int64 = 0
+    var i = open
+    while (i < Int64(bytes.size)) {
+        if (bytes[i] == 40u8) {
+            depth += 1
+        } else if (bytes[i] == 41u8) {
+            depth -= 1
+            if (depth == 0) {
+                return i == Int64(bytes.size) - 1
+            }
+        }
+        i += 1
+    }
+    return false
 }
 
 /** 去掉空白、分号与花括号、以及 `//` 行注释（判"空壳实现"前的归一化） */func compactCode(s: String): String {

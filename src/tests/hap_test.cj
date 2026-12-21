@@ -434,4 +434,24 @@ public func testOhpmFailureReasonPicksActionableLine(): Unit {
     }
     let why5 = ohpmFailureReasonOf(longLine, "", false)
     @Expect(why5.size <= 300, true)
+    // #28：超长中文错误行截断不能切在 UTF-8 字符中间抛异常
+    var longZh = "Error: "
+    for (_ in 0..120) {
+        longZh += "中"
+    }
+    let whyZh = ohpmFailureReasonOf(longZh, "", false)
+    @Expect(whyZh.size > 0, true)
+}
+
+@Test
+public func testUtf8PrefixAndTailKeepCharBoundaries(): Unit {
+    let zh = "中文截断测试中文"
+    @Assert(utf8PrefixOf(zh, 5), "中")
+    @Assert(utf8PrefixOf(zh, 6), "中文")
+    @Assert(utf8PrefixOf(zh, 0), "")
+    @Assert(utf8PrefixOf("abc", 10), "abc")
+    @Assert(utf8TailOf(zh, 5), "文")
+    @Assert(utf8TailOf(zh, 6), "中文")
+    @Assert(utf8TailOf(zh, 0), "")
+    @Assert(utf8TailOf("abc", 10), "abc")
 }

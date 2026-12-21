@@ -55,7 +55,44 @@ func cfgExcludesLinuxOf(t: String): Bool {
         t.contains("not(unix)")) {
         return true
     }
-    return t.contains("not(") && t.contains("linux")
+    // 第二类：整体取反 `not(...)` 内部含 linux / unix。必须按括号配对取 not(...) 的内容——
+    // 只看「行里同时有 not( 和 linux」会把 all(not(test), target_os = "linux") 误判成排除（#30）
+    let bytes = t.toArray()
+    var from: Int64 = 0
+    while (from < t.size) {
+        let rel = match (t[from..].indexOf("not(")) {
+            case Some(v) => v
+            case None => -1
+        }
+        if (rel < 0) {
+            return false
+        }
+        let start = from + rel + 4
+        var depth: Int64 = 1
+        var i = start
+        var close: Int64 = -1
+        while (i < Int64(bytes.size)) {
+            if (bytes[i] == 40u8) {
+                depth += 1
+            } else if (bytes[i] == 41u8) {
+                depth -= 1
+                if (depth == 0) {
+                    close = i
+                    break
+                }
+            }
+            i += 1
+        }
+        if (close < 0) {
+            return false
+        }
+        let inner = t[start..close]
+        if (inner.contains("linux") || inner.contains("unix")) {
+            return true
+        }
+        from = close + 1
+    }
+    return false
 }
 
 /**

@@ -201,7 +201,8 @@ public func urlDecode(s: String): String {
         }
         i += 1
     }
-    return String.fromUtf8(out.toArray())
+    // 非合法 UTF-8 字节序列（如 %FF）不能抛异常：注释承诺"非法转义原样保留"
+    return lenientUtf8(out.toArray())
 }
 
 /** percent-encode（只保留 unreserved 字符，其余转 `%XX`） */

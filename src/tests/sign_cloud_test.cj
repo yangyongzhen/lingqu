@@ -127,6 +127,32 @@ public func testDownloadUrlSsrfGuard(): Unit {
     @Assert(isSafeDownloadUrl("https://svc.internal/a"), false)
     @Assert(isSafeDownloadUrl("https://svc.local/a"), false)
     @Assert(isSafeDownloadUrl(""), false)
+    // #18：userinfo@ / query / 尾点 / 0.0.0.0 / 十进制整数 IP 等绕过一律拒
+    @Assert(isSafeDownloadUrl("https://evil.com@127.0.0.1/secret"), false)
+    @Assert(isSafeDownloadUrl("https://127.0.0.1?a=b"), false)
+    @Assert(isSafeDownloadUrl("https://localhost./"), false)
+    @Assert(isSafeDownloadUrl("https://0.0.0.0/"), false)
+    @Assert(isSafeDownloadUrl("https://2130706433/"), false)
+    @Assert(isSafeDownloadUrl("https://127.1/"), false)
+    @Assert(isSafeDownloadUrl("https://0177.0.0.1/"), false)
+    @Assert(isSafeDownloadUrl("https://127.0.0.1#frag"), false)
+    // 合法公网 IP 仍放行
+    @Assert(isSafeDownloadUrl("https://8.8.8.8/a"), true)
+}
+
+@Test
+public func testParseDigitsInt64OrHandlesTimestamps(): Unit {
+    // #26：证书 expireTime 是毫秒时间戳（13 位），旧 digitsOnlyValue 上限 1000000 会给出 -1
+    @Assert(parseDigitsInt64Or("1000000000", 0), 1000000000)
+    @Assert(parseDigitsInt64Or(" 1766000000000 ", -1), 1766000000000)
+    @Assert(parseDigitsInt64Or("1a", -1), -1)
+    @Assert(parseDigitsInt64Or("", -1), -1)
+    @Assert(parseDigitsInt64Or("999999999999999999999", -1), -1)   // 溢出给 fallback
+    // 解析层：字符串形式的 expireTime 不再被截成 -1（过期判定不会因此失明）
+    let json = "{\"ret\":{\"code\":0},\"certList\":[{\"id\":\"c1\",\"certName\":\"auto_debug_t.cer\",\"expireTime\":\"1000000000\"}]}"
+    let certs = parseCertList(JsonValue.fromStr(json))
+    @Assert(certs.size, 1)
+    @Assert(certs[0].expireMs, 1000000000)
 }
 
 @Test

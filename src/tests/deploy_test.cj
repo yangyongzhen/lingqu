@@ -237,6 +237,22 @@ public func offlineTargetIsNotCountedAsOnline(): Unit {
     @Assert(resolveDeviceKeyOf("", "3QC0124B20000048"), "3QC0124B20000048")
 }
 
+@Test
+public func spaceSeparatedHdcTargetsAreParsedByWhitespace(): Unit {
+    // #35：`hdc list targets -v` 也有空格分隔形态，Offline 不能因整行成 serial 变成"在线"
+    let spacedOffline = "192.168.3.13:46163  TCP  Offline  unknown  hdc\n"
+    let devs = parseHdcTargets(spacedOffline)
+    @Assert(devs.size, 1)
+    @Assert(devs[0].serial, "192.168.3.13:46163")
+    @Assert(devs[0].state, "Offline")
+    @Assert(devs[0].usable(), false)
+    @Assert(onlineHdcTargetsOf(spacedOffline).size, 0)
+    // 空格分隔的 Connected 仍能识别为在线
+    let ok = parseHdcTargets("127.0.0.1:5555  TCP  Connected  localhost  hdc\n")
+    @Assert(ok.size, 1)
+    @Assert(ok[0].usable(), true)
+}
+
 /*
  * pageLoadedOf（0.39.181）：**页面真的加载完成**的唯一硬判据是 OnPageEnd 200。
  *

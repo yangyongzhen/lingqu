@@ -565,6 +565,18 @@ public func testOhosStubOnlyDetectsReturnNone(): Unit {
     @Assert(ohosStubOnly("return Some(dir);"), false)
 }
 
+@Test
+public func testOhosStubOnlyUnwrapsSomeAndErrByPrefixLength(): Unit {
+    // #16：Some( / Err( 的前缀长度是 5 / 4，旧实现统一按 Ok( 的 3 切 → 截成 e(None / (None
+    @Assert(ohosStubOnly("Some(None)"), true)
+    @Assert(ohosStubOnly("Ok(Some(None))"), true)
+    @Assert(ohosStubOnly("Err(None)"), true)
+    // 外层括号必须配对：`Ok(None) + Ok(x)` 不能当成 Ok(...) 剥壳
+    @Assert(ohosStubOnly("Ok(None) + Ok(x)"), false)
+    // 真实现不受影响
+    @Assert(ohosStubOnly("Some(pick())"), false)
+}
+
 /**
  * 现场原文结构（与 m3u8dl-tauri 的 commands.rs 一致）：
  * 同名函数两套实现，桌面一套、鸿蒙一套，靠 `#[cfg(...)]` 区分。

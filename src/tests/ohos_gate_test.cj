@@ -50,6 +50,9 @@ public func testLinuxGateGapsReportsMissingOhosExclusion(): Unit {
     // ⑧ 但 `all(not(test), unix)` 是**产物要编**的分支 ⇒ 要报
     let nonTest = "use gtk::prelude::*;\n#[cfg(all(not(test), unix))]\nfn u() {}\n"
     @Assert(linuxGateGapsInFileOf("x.rs", nonTest).size, 1)
+    // ⑨ #30：`all(not(test), target_os = "linux")` 同样要编（linux 不在 not(...) 内）⇒ 要报
+    let nonTestLinux = "use gtk::prelude::*;\n#[cfg(all(not(test), target_os = \"linux\"))]\nfn q() {}\n"
+    @Assert(linuxGateGapsInFileOf("x.rs", nonTestLinux).size, 1)
 }
 
 @Test

@@ -324,6 +324,43 @@ public func lenientUtf8(bytes: Array<Byte>): String {
     return String.fromUtf8(out.toArray())
 }
 
+/**
+ * 纯函数：按字节取前缀，但**只在完整字符边界切**（#28）。
+ *
+ * 直接 `s[0..maxBytes]` 切在中文多字节字符中间会抛 `Invalid utf8 byte sequence`。
+ */
+public func utf8PrefixOf(s: String, maxBytes: Int64): String {
+    if (maxBytes <= 0) {
+        return ""
+    }
+    let bytes = s.toArray()
+    if (Int64(bytes.size) <= maxBytes) {
+        return s
+    }
+    var n = maxBytes
+    // bytes[n] 是切点之后的第一个字节：只要它还是续字节（10xxxxxx），切点就往前挪
+    while (n > 0 && ((Int64(bytes[n]) & 0xC0) == 0x80)) {
+        n -= 1
+    }
+    return String.fromUtf8(bytes[0..n])
+}
+
+/** 纯函数：按字节取尾部，起点落在续字节上就往后挪到下一个字符首字节（#28） */
+public func utf8TailOf(s: String, n: Int64): String {
+    if (n <= 0) {
+        return ""
+    }
+    let bytes = s.toArray()
+    if (Int64(bytes.size) <= n) {
+        return s
+    }
+    var start = Int64(bytes.size) - n
+    while (start < Int64(bytes.size) && ((Int64(bytes[start]) & 0xC0) == 0x80)) {
+        start += 1
+    }
+    return String.fromUtf8(bytes[start..])
+}
+
 /** 去掉 ANSI 颜色转义（hvigor 输出带色，不剥会让 startsWith 判断失效） */
 public func stripAnsi(s: String): String {
     let bytes = s.toArray()
@@ -644,7 +681,7 @@ public func ohpmFailureReasonOf(errText: String, outText: String, triedNoLink: B
         picked = firstLines(src, 2).trimAscii()
     }
     if (picked.size > 240) {
-        picked = picked[0..240] + "…"
+        picked = utf8PrefixOf(picked, 240) + "…"
     }
     if (picked == "") {
         picked = "ohpm 没有输出错误行（看 .lingqu/hap/<工程>.log 的 [ohpm install] 段）"
