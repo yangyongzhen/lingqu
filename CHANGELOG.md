@@ -43,6 +43,10 @@
   targets/desktop build、cli build 0 warning。
 - 20 条 issue 逐条核实与修复结论已回复到 AtomGit issue（#16–#35）。
 
+### 发版
+
+- **发版**：`v0.39.239`（tag 指向 `0c5a568`）——Windows 单文件 `lingqu-0.39.239-win-x64-full.zip` 20,370,549 B（sha256 `41a1820cc4b8531091e089ba8152be09a1ac031c70a02b33dc9aa1778e247677`，内含 `main.exe` 54,635,008 B，sha256 `bd519e5773a5b685695e1d01a667e214a2feaebc01062099d481776fd931eadf`），AtomGit / GitHub 双端 Release 与附件已建（附件 digest 与本地一致）；发布说明正文 `dist/release-0.39.239.md`。
+
 ---
 
 ## [0.39.238] - 2026-12-18
