@@ -93,6 +93,7 @@
 | 同名日志 | `.lingqu/<步骤>/<工程>.log` | agent 排查（"先读最后 40 行"） |
 | agent 轨迹 | `<工程>/.lingqu/agent/trace.jsonl` | 停滞判定（`autoportSnapshotWith` 把行数编进签名，避免"分钟级编译被误判为绕圈"） |
 | 迁移报告 | `.lingqu/report/<工程>.{md,html,json}` | 人看结论 + 风险等级（0.39.47） |
+| 文档↔补丁关联 | `.lingqu/refs/<工程>.json`（`lingqu-cli refs` append/list/review，0.39.240 #36） | 报告附录/复查：docId + 适用 API + 受影响文件 + 补丁位置 + 原文摘录 + 设备验证记录；检索未采用写 `adopted:false` 单独标明 |
 
 ### ③ 经验层：agent 自己写（`t2h:notes`）
 

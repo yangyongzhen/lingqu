@@ -26,7 +26,7 @@ import stdx.encoding.json.*
 public let CLI_COMMANDS: Array<String> = [
     "migrate", "scan", "deps", "port", "revert", "decisions", "diagnose", "capability", "build", "hap", "sign",
     "deploy", "verify", "report", "probe", "batch", "resume", "env", "skill", "agent_context",
-    "git_clone", "notes", "pr", "export", "autoport"
+    "git_clone", "notes", "pr", "export", "autoport", "refs"
 ]
 
 /** 允许的布尔开关（没有值就算 true；写成 `--x false` 也算 false） */
@@ -205,6 +205,13 @@ public func cliUsage(): String {
         "                                         # 下一次 diagnose / migrate 就会命中它（用户级排前，同 id 用你的版本）\n"
     text += "  lingqu-cli notes --action fp-list        # 合并库：内置 + 用户级，每条带 source\n"
     text += "  lingqu-cli notes --action digest         # 回显「任务书会带的已入库经验摘要」（--max 改条数，默认 8）\n"
+    text += "  lingqu-cli refs --action append --path E:/work/habit-tree --body-file .lingqu/ref-in.json\n" +
+        "                                         # 事实层：文档↔补丁关联（#36）——docId/api/files/patch/quote/adopted/verifyRef；\n" +
+        "                                         # 中文内容走文件（§4-119）；adopted:false = 检索后未采用（单独标明）\n"
+    text += "  lingqu-cli refs --action list --path E:/work/habit-tree\n" +
+        "                                         # 读 .lingqu/refs/<工程>.json（采用 / 检索未采用分开计数）\n"
+    text += "  lingqu-cli refs --action review --path E:/work/habit-tree --patch <规则号或文件名>\n" +
+        "                                         # 复查一条补丁：直接返回文档原文摘录 + 后续设备验证记录（不调模型）\n"
     text += "  lingqu-cli autoport --path E:/work/habit-tree\n" +
         "                                         # **无界面**准备现场 + 生成任务书（与界面同源），打印可直接跑的 cjh 命令\n"
     text += "  lingqu-cli autoport --path . --run      # 真起一轮（状态写 .lingqu/agent/cli-run.json，进度原文写 cli-run.log）\n"
@@ -309,6 +316,10 @@ public func cliRunAllowed(cmd: String, args: JsonObject): (Bool, String) {
             return (true, "会写 ${written}")
         }
         return (true, "")
+    }
+    if (cmd == "refs") {
+        // 只写工程的 `.lingqu/refs` 事实层落档（幂等，不改源码）→ 允许；但要说清会写哪里
+        return (true, "会写工程的 .lingqu/refs 文档↔补丁落档（只动落档，不改源码）")
     }
     if (cmd == "hap") {
         return (false, "装配 HAP 耗时以分钟计且有产物，请在 ⑤ 屏点「装配 HAP」")
@@ -594,6 +605,9 @@ func runCliHandler(cmd: String, fullName: String, args: JsonObject, ctx: IpcCont
     }
     if (cmd == "notes") {
         return NotesCommand().handle(fullName, args, ctx)
+    }
+    if (cmd == "refs") {
+        return RefsCommand().handle(fullName, args, ctx)
     }
     if (cmd == "git_clone") {
         return GitCloneCommand().handle(fullName, args, ctx)

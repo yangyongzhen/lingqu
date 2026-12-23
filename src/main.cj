@@ -511,7 +511,7 @@ public func autoportEnvMissingDetailOf(items: Array<EnvCheck>, scope: String): S
  * （`src/tests/version_test.cj`：漂了门禁就红，不靠"记得改"）。
  * 发版时 `cjpm.toml` / `cj-tauri.toml` / CHANGELOG / 这里共四处一起改（§6 从三处扩到四处）。
  */
-public let LINGQU_APP_VERSION: String = "0.39.239"
+public let LINGQU_APP_VERSION: String = "0.39.240"
 
 public class EnvCommand <: CommandHandler {
     public init() {}
@@ -6077,6 +6077,9 @@ public class ReportCommand <: CommandHandler {
         stats.put("verifyScope", JsonString(facts.verifyScope))
         stats.put("humanAccepted", JsonInt(facts.humanAccepted))
         stats.put("evidenceCount", JsonInt(facts.evidenceCount))
+        stats.put("docRefCount", JsonInt(facts.docRefCount))
+        stats.put("docRefAdopted", JsonInt(facts.docRefAdopted))
+        stats.put("docRefUnadopted", JsonInt(facts.docRefUnadopted))
 
         var artArr = JsonArray()
         for (entry in doc.artifacts) {
@@ -6191,6 +6194,9 @@ func reportJson(doc: ReportDoc, facts: MigrationFacts, outMd: String, outHtml: S
     stats.put("humanAccepted", JsonInt(facts.humanAccepted))
     stats.put("humanIgnored", JsonInt(facts.humanIgnored))
     stats.put("evidenceCount", JsonInt(facts.evidenceCount))
+    stats.put("docRefCount", JsonInt(facts.docRefCount))
+    stats.put("docRefAdopted", JsonInt(facts.docRefAdopted))
+    stats.put("docRefUnadopted", JsonInt(facts.docRefUnadopted))
     root.put("stats", stats)
     var files = JsonObject()
     files.put("md", JsonString(outMd))
@@ -9063,6 +9069,154 @@ func putLessonsInto(res: JsonObject, lessons: ArrayList<LessonNote>): Unit {
     }
     res.put("count", JsonInt(Int64(lessons.size)))
     res.put("lessons", arr)
+}
+
+/**
+ * t2h:refs / lingqu-cli refs（0.39.240，issue #36）：鸿蒙文档 ↔ 补丁关联（事实层落档）。
+ *
+ * 为什么是事实层命令而不是新 UI：agent 检索完文档、改了补丁后要能一条命令把关联落盘，
+ * 供报告引用与复查；不改源码、幂等（同 docId+api+patch 覆盖更新）。
+ *
+ * action：
+ *   · `list`（默认）：读 `.lingqu/refs/<工程>.json`
+ *   · `append` / `record`：`--body`/`--body-file <UTF-8 JSON>`（单条对象 / 数组 / {"items":[…]}），
+ *     字段 docId / docTitle / docUrl / api / files / patch / quote / adopted / verifyRef / note；
+ *     `adopted:false` = 检索后未采用（单独标明）
+ *   · `review`：`--patch <补丁位置/文件/规则号>`（也认 --file / --doc）→ 直接返回原文摘录
+ *     与后续设备验证记录（读 `.lingqu/verify/<工程>.json`，不需要再调模型）
+ */
+public class RefsCommand <: CommandHandler {
+    public init() {}
+
+    public func handle(_: String, args: JsonObject, _: IpcContext): JsonValue {
+        var path = argStr(args, "path", "")
+        if (path.size == 0) {
+            path = envOr("LINGQU_SCAN_PATH", "")
+        }
+        if (path.size == 0) {
+            path = "."
+        }
+        let projName = sanitizeFileName(projectNameOf(path))
+        var res = JsonObject()
+        let rawAction = argStr(args, "action", "")
+        let action = if (rawAction.size == 0) {
+            "list"
+        } else {
+            rawAction
+        }
+        if (action == "append" || action == "record") {
+            let bodyPath = firstNonEmptyArgOf(args, "body", "body-file")
+            if (bodyPath.size == 0) {
+                res.put("ok", JsonBool(false))
+                res.put("error", JsonString("refs append 需要 --body-file <UTF-8 JSON 文件>（中文内容走文件，§4-119）"))
+                return res
+            }
+            var bodyText = ""
+            var readErr = ""
+            try {
+                bodyText = lenientUtf8(File.readFrom(bodyPath))
+            } catch (e: Exception) {
+                readErr = "${e}"
+            }
+            if (readErr.size > 0) {
+                res.put("ok", JsonBool(false))
+                res.put("error", JsonString("读不了 --body-file：${readErr}"))
+                return res
+            }
+            let incoming = parseDocRefBody(bodyText)
+            if (incoming.size == 0) {
+                res.put("ok", JsonBool(false))
+                res.put("error", JsonString("body 解析不出条目（需要 JSON 对象 / 数组 / {\"items\":[…]}）"))
+                return res
+            }
+            var missing = ""
+            var idx: Int64 = 0
+            for (r in incoming) {
+                idx += 1
+                if (r.docId.size == 0) {
+                    missing += "第${idx}条缺 docId（文档标识必填）；"
+                }
+            }
+            if (missing.size > 0) {
+                res.put("ok", JsonBool(false))
+                res.put("error", JsonString(missing + "（文档标识取自 searchDocuments 结果的 parent；知识库未命中就注明并按经验推断）"))
+                return res
+            }
+            let saved = appendDocRefs(path, projName, incoming, nowText())
+            let all = loadDocRefs(path, projName)
+            res.put("ok", JsonBool(!saved.startsWith("error:")))
+            res.put("result", JsonString(saved))
+            res.put("project", JsonString(projName))
+            res.put("path", JsonString(refsPathOf(path, projName)))
+            res.put("incoming", JsonInt(Int64(incoming.size)))
+            res.put("count", JsonInt(Int64(all.size)))
+            res.put("adopted", JsonInt(docRefsAdoptedCount(all)))
+            res.put("unadopted", JsonInt(docRefsUnadoptedCount(all)))
+            res.put("summary", JsonString(docRefsSummaryLine(all)))
+            putDocRefsInto(res, all)
+            eprintln("[lingqu][refs] ${projName}: ${saved}")
+            return res
+        }
+        if (action == "review") {
+            var query = firstNonEmptyArgOf(args, "patch", "file")
+            if (query.size == 0) {
+                query = argStr(args, "doc", "").trimAscii()
+            }
+            if (query.size == 0) {
+                res.put("ok", JsonBool(false))
+                res.put("error", JsonString("refs review 需要 --patch <补丁位置/文件名/规则号>（也认 --file / --doc）"))
+                return res
+            }
+            let all = loadDocRefs(path, projName)
+            let matches = matchDocRefsOf(all, query)
+            let verifyPath = resolveLqPath(path, "verify/${projName}.json")
+            var hits = ArrayList<VerifyHit>()
+            match (readJsonOrNone(verifyPath)) {
+                case Some(root) => hits = verifyHitsForDocRefsOf(root, matches, query)
+                case None => ()
+            }
+            let text = renderDocRefReviewText(projName, query, matches, hits)
+            res.put("ok", JsonBool(true))
+            res.put("project", JsonString(projName))
+            res.put("query", JsonString(query))
+            res.put("refsPath", JsonString(refsPathOf(path, projName)))
+            res.put("matchCount", JsonInt(Int64(matches.size)))
+            res.put("verifyHitCount", JsonInt(Int64(hits.size)))
+            res.put("text", JsonString(text))
+            putDocRefsInto(res, matches)
+            var hitArr = JsonArray()
+            for (h in hits) {
+                var ho = JsonObject()
+                ho.put("id", JsonString(h.id))
+                ho.put("title", JsonString(h.title))
+                ho.put("verdict", JsonString(h.verdict))
+                ho.put("note", JsonString(h.note))
+                ho.put("evidence", JsonString(h.evidence))
+                hitArr.add(ho)
+            }
+            res.put("verifyHits", hitArr)
+            eprintln("[lingqu][refs] ${projName}: review '${query}' → ${matches.size} 条关联 / ${hits.size} 条设备验证记录")
+            return res
+        }
+        let all = loadDocRefs(path, projName)
+        res.put("ok", JsonBool(true))
+        res.put("project", JsonString(projName))
+        res.put("path", JsonString(refsPathOf(path, projName)))
+        res.put("count", JsonInt(Int64(all.size)))
+        res.put("adopted", JsonInt(docRefsAdoptedCount(all)))
+        res.put("unadopted", JsonInt(docRefsUnadoptedCount(all)))
+        res.put("summary", JsonString(docRefsSummaryLine(all)))
+        putDocRefsInto(res, all)
+        return res
+    }
+}
+
+func putDocRefsInto(res: JsonObject, items: ArrayList<DocRef>): Unit {
+    var arr = JsonArray()
+    for (r in items) {
+        arr.add(docRefToJson(r))
+    }
+    res.put("refs", arr)
 }
 
 /**

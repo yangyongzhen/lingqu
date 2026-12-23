@@ -5,6 +5,33 @@
 
 ---
 
+## [0.39.240] - 2026-12-23
+
+**社区 issue #36：在迁移记录中关联实际采用的鸿蒙文档与补丁（事实层：落档 / 观测 / 报告）。**
+
+### Added
+
+- **事实层落档 `.lingqu/refs/<工程>.json`（schema `lingqu/refs/v1`，`src/doc_refs.cj`）**：保存文档标识 `docId` / 标题 `docTitle` / 原文链接 `docUrl` / 适用 API `api` / 受影响文件 `files` / 补丁位置 `patch` / 原文摘录 `quote` / 后续设备验证定位 `verifyRef` / 是否采用 `adopted` / 备注 `note`，用于上游升级后判断一段鸿蒙补丁还要不要保留。
+- **`lingqu-cli refs`（`RefsCommand`，CLI-only 同 `probe`/`autoport`）**：
+  - `--action append --body-file <UTF-8 JSON>`：中文走文件（§4-119）；单对象 / 数组 / `{"items":[…]}` 都认；`docId` 必填；同 `docId+api+patch` 幂等覆盖；检索后未采用写 `adopted:false` 单独标明。
+  - `--action list`：按采用 / 检索未采用分开计数并给出摘要。
+  - `--action review --patch <文件或规则号>`（也认 `--file` / `--doc`）：匹配关联后直接返回文档原文摘录 + 从 `.lingqu/verify/<工程>.json` 匹配的后续设备验证记录（没命中如实说"没有"），不需要再发起一次模型调用。
+- 回填真实样例 `samples/evidence/refs-ecopaste-clipboard.json`（0.39.133 EcoPaste 剪贴板 KMS 检索：文档标识与原文取自 `searchDocuments` / `getDocumentsById`，采用 1 条 + 检索未采用 1 条，`doc_refs_test` 钉住）。
+
+### Changed
+
+- 报告：`report_feed` 读取 `.lingqu/refs/<工程>.json` 并登记产物；`buildReport` 在「做了什么」分两行写采用关联与「检索后未采用（单独标明）」；报告 JSON `stats` 增 `docRefCount` / `docRefAdopted` / `docRefUnadopted`。
+- 任务书层 `## 鸿蒙知识库（MCP 工具）` 补「用了就落关联（#36）」与复查命令（小节数仍 27）；同步 `docs/任务书规范.md`、技能 `harmonyos-knowledge-mcp.md`、`agent_context` 落档清单与 `docs/AI自进化飞轮.md` 事实层产物表。
+- 版本四处一致 **0.39.240**（`cjpm.toml` / `cj-tauri.toml` / `CHANGELOG.md` / `src/main.cj` 的 `LINGQU_APP_VERSION`），`cj-tauri sync desktop` + `sync ohos` 已重跑。
+- 单测 879 → **887**（新增 `src/tests/doc_refs_test.cj` 8 例）。
+
+### 验证
+
+- 本仓 `./scripts/test.sh -s` 全绿：sync PASS、build-biz 0 warning、test **TOTAL=887 / FAILED=0 / ERROR=0**、`cj-tauri check` PASS、页面脚本语法 PASS、targets/desktop build 0 warning、cli build 0 warning。
+- 未验：真实多轮迁移里 agent 自主写 refs 的行为验收（任务书条款行为验证需换工程重跑 autoport，`docs/任务书规范.md` §8）。
+
+---
+
 ## [0.39.239] - 2026-12-21
 
 **社区 issue 核实与修复：AtomGit 20 条新 issue（#16–#35）逐条对照源码核实，20 条全部属实并修复（各补回归单测）。**

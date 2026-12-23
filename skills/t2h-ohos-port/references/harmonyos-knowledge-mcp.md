@@ -60,3 +60,34 @@ curl -s -m 8 -X POST -H 'Content-Type: application/json' \
 - 技能里的 `references/*.md` 是**我们踩坑后沉淀的判据**（现象→根因→处置），知识库是**官方口径**；
   两者冲突时：先按官方口径找方向，再用技能里的判据落地，最后以真机结果为准。
 - 迁移时若知识库与实测冲突，按 `lingqu-cli notes` 把结论落档（供飞轮沉淀），别只在会话里说。
+
+## 6. 把「采用的文档 ↔ 补丁」落档（#36，事实层）
+
+上游升级后要判断一段鸿蒙补丁还要不要保留：只看到"检索过文档"没法确认当时是哪条 API 限制导致这处改动。
+所以**检索结果真的影响了改动**（某条 API 限制 → 某处补丁 / 决定不改）时，立刻用 `lingqu-cli refs` 记一条，
+落在 `.lingqu/refs/<工程>.json`（schema `lingqu/refs/v1`）：
+
+```bash
+cat > .lingqu/ref-in.json <<'EOF'
+{
+  "docId": "<searchDocuments 结果的 parent>",
+  "docTitle": "<文档标题>",
+  "docUrl": "<原文链接>",
+  "api": "<适用 API / 权限名>",
+  "files": ["<受影响的文件>"],
+  "patch": "<补丁位置：规则号或 文件:行>",
+  "quote": "<从 getDocumentsById 原文摘的句子>",
+  "adopted": true,
+  "verifyRef": ".lingqu/verify/<工程>.json#<项 id>",
+  "note": "<备注>"
+}
+EOF
+lingqu-cli refs --action append --path . --body-file .lingqu/ref-in.json
+```
+
+- **中文内容走文件**（§4-119）；`docId` 必填，`adopted` 缺省为 true。
+- **检索了但未采用**的结果也记一条并写 `"adopted": false`（单独标明，不混进采用）。
+- 这一步**不需要再发起一次模型调用**：现场顺手把已知字段落盘即可。
+- 复查一条补丁：`lingqu-cli refs --action review --path . --patch <规则号或文件>`
+  → 直接返回文档原文摘录（`quote`）与后续设备验证记录（从 `.lingqu/verify/<工程>.json` 匹配并标出判定/证据）；
+  没匹配就如实说没有（未验证 ≠ 通过）。

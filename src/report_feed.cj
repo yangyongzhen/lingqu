@@ -313,6 +313,14 @@ public func collectReportFacts(projName: String, projPath: String, now: String):
     if (lessons.size > 0) {
         facts.artifacts.add(("本地经验（agent 记录）", ".lingqu/notes/${projName}.md"))
     }
+    // ⑤c 鸿蒙文档↔补丁关联（0.39.240 #36）：事实层落档，未采用的结果单独一行
+    let docRefs = loadDocRefs(projPath, projName)
+    facts.docRefCount = Int64(docRefs.size)
+    facts.docRefAdopted = docRefsAdoptedCount(docRefs)
+    facts.docRefUnadopted = docRefsUnadoptedCount(docRefs)
+    facts.docRefsAdoptedLine = docRefsAdoptedLine(docRefs)
+    facts.docRefsUnadoptedLine = docRefsUnadoptedLine(docRefs)
+    addArtifactIfExists(facts.artifacts, "鸿蒙文档↔补丁关联（#36）", ".lingqu/refs/${projName}.json", projPath)
     addArtifactIfExists(facts.artifacts, "断点板（8 步状态）", ".lingqu/tasks.json", projPath)
     addArtifactIfExists(facts.artifacts, "扫描画像", ".lingqu/scan/${projName}.json", projPath)
     addArtifactIfExists(facts.artifacts, "依赖矩阵", ".lingqu/deps/${projName}.json", projPath)
