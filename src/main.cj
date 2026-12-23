@@ -2825,6 +2825,11 @@ public class UiReportCommand <: CommandHandler {
         // 这三条就是"非最大化窗口下顶部不折叠/不溢出"的自动判据（§4-60：两处一起加）。
         o.put("topbarH", JsonInt(argInt(args, "topbarH", 0)))
         o.put("titlebarOverflow", JsonBool(argBool(args, "titlebarOverflow", false)))
+        // 顶栏精简（0.39.240 后续）：顶栏胶囊/版本徽标计数与左下角状态行（§4-60 两处同源）
+        o.put("topbarChips", JsonInt(argInt(args, "topbarChips", 0)))
+        o.put("topbarVersion", JsonInt(argInt(args, "topbarVersion", 0)))
+        o.put("railStatusRows", JsonInt(argInt(args, "railStatusRows", 0)))
+        o.put("railEnvText", JsonString(argStr(args, "railEnvText", "")))
         o.put("projNoteLines", JsonInt(argInt(args, "projNoteLines", 0)))
         o.put("projNoteClipped", JsonBool(argBool(args, "projNoteClipped", false)))
         o.put("projNoteText", JsonString(argStr(args, "projNoteText", "")))

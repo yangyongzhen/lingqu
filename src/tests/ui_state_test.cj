@@ -158,6 +158,12 @@ public func testEnvScreenReProbesDeviceAndTopbarShowsIt(): Unit {
     @Assert(html.contains("id=\"chipDev\""), true)
     @Assert(html.contains("真机已连接"), true)
     @Assert(html.contains("真机未连接"), true)
+    // 顶栏精简（用户实测 2026-12-23）：版本/环境/真机/引擎状态统一收进左下角 .rail-f，
+    // 顶栏不再有状态胶囊与版本徽标（否则 48px 一行又挤又重复）
+    @Assert(html.contains("<div class=\"chip\""), false)
+    @Assert(html.contains("id=\"appVer\""), false)
+    @Assert(html.contains("class=\"rail-f\""), true)
+    @Assert(html.contains("id=\"txtEnv\""), true)
     // 进入 ① 项目/环境 必须重新体检（不能只刷最近项目）
     @Assert(html.contains("if (name === 'env') {"), true)
     @Assert(html.contains("try { loadEnv(); }"), true)
@@ -168,4 +174,12 @@ public func testEnvScreenReProbesDeviceAndTopbarShowsIt(): Unit {
     @Assert(mainSrc.contains("o.put(\"envDeviceChip\""), true)
     @Assert(html.contains("envLoads:"), true)
     @Assert(mainSrc.contains("o.put(\"envLoads\""), true)
+    @Assert(html.contains("topbarChips:"), true)
+    @Assert(mainSrc.contains("o.put(\"topbarChips\""), true)
+    @Assert(html.contains("topbarVersion:"), true)
+    @Assert(mainSrc.contains("o.put(\"topbarVersion\""), true)
+    @Assert(html.contains("railStatusRows:"), true)
+    @Assert(mainSrc.contains("o.put(\"railStatusRows\""), true)
+    @Assert(html.contains("railEnvText:"), true)
+    @Assert(mainSrc.contains("o.put(\"railEnvText\""), true)
 }

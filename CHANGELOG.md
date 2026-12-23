@@ -21,12 +21,13 @@
 
 ### Fixed
 
-- **真机连接状态不刷新（用户实测 2026-12-23）**：USB 真机在线（`hdc list targets` 有设备，CLI `t2h:env` 返回 `deviceCount=1 / deviceOk=true`），但界面「① 项目/环境」仍显示「没检测到鸿蒙真机」。根因：`loadEnv()` 只在启动与点「重新体检」时调用，切屏到 env 不重新体检，界面一直显示启动快照。修复：进入 ① 项目/环境 自动重跑 `loadEnv()`（在该屏重新聚焦窗口时也重探）；顶栏新增常显真机胶囊（`真机已连接 · <序列号>` / `真机未连接`，点击可进 ① 屏重探）；新增 `LINGQU_UI_PROBE=envdevice` 自检与 `ui_report` 字段 `envDeviceChip` / `envLoads`（前后端两处同源）。
+- **真机连接状态不刷新 + 顶栏拥挤去重（用户实测 2026-12-23）**：USB 真机在线（`hdc list targets` 有设备，CLI `t2h:env` 返回 `deviceCount=1 / deviceOk=true`），但界面「① 项目/环境」仍显示「没检测到鸿蒙真机」。根因：`loadEnv()` 只在启动与点「重新体检」时调用，切屏到 env 不重新体检，界面一直显示启动快照。修复：进入 ① 项目/环境 自动重跑 `loadEnv()`（在该屏重新聚焦窗口时也重探）；状态统一收进**左下角状态区**（环境 `#txtEnv` / 真机 `#chipDev`：`真机已连接` / `真机未连接`，点击进 ① 屏重探 / 引擎 `#txtAgent` / 版本 `#txtAppVer`+`#txtFwVer`）；**顶栏精简**：移除重复的版本徽标 `#appVer`、品牌副标题与环境/真机/引擎三枚状态胶囊，48px 一行不再拥挤；新增 `LINGQU_UI_PROBE=envdevice` 自检与 `ui_report` 字段 `envDeviceChip` / `envLoads` / `topbarChips` / `topbarVersion` / `railStatusRows` / `railEnvText`（前后端两处同源）。
 
 ### Changed
 
 - 报告：`report_feed` 读取 `.lingqu/refs/<工程>.json` 并登记产物；`buildReport` 在「做了什么」分两行写采用关联与「检索后未采用（单独标明）」；报告 JSON `stats` 增 `docRefCount` / `docRefAdopted` / `docRefUnadopted`。
 - 任务书层 `## 鸿蒙知识库（MCP 工具）` 补「用了就落关联（#36）」与复查命令（小节数仍 27）；同步 `docs/任务书规范.md`、技能 `harmonyos-knowledge-mcp.md`、`agent_context` 落档清单与 `docs/AI自进化飞轮.md` 事实层产物表。
+- 顶栏精简（用户实测 2026-12-23）：顶栏不再放版本徽标/品牌副标题/状态胶囊，统一由左下角状态区承载环境、真机、引擎、版本四项；`version_test` 改为钉住「左下角唯一版本展示（`txtAppVer`/`txtFwVer`）、顶栏无 `appVer`」。
 - 版本四处一致 **0.39.240**（`cjpm.toml` / `cj-tauri.toml` / `CHANGELOG.md` / `src/main.cj` 的 `LINGQU_APP_VERSION`），`cj-tauri sync desktop` + `sync ohos` 已重跑。
 - 单测 879 → **889**（新增 `src/tests/doc_refs_test.cj` 9 例 + `src/tests/ui_state_test.cj` 真机状态刷新 1 例，含 UI 三处联动与 `ui_report` 白名单同源断言）。
 

@@ -52,7 +52,6 @@ body{background:var(--bg);color:var(--fg);
 /* 窄窗口按优先级依次让位：先撤"当前项目"胶囊（占位信息），再撤 logo 副标题，
    最后把三个按钮收成图标（文字进 title，鼠标悬停仍有说明）——48px 一行里挤不下就换形态，不换行。 */
 @media (max-width:1560px){ .tb-proj{display:none} }
-@media (max-width:1360px){ .logo small{display:none} }
 @media (max-width:1300px){
   #projPath{min-width:80px}
   #projNote{max-width:none}   /* 短文案不该被省略号截：交给 flex 压，真挤了才截 */
@@ -69,9 +68,6 @@ body{background:var(--bg);color:var(--fg);
 .logo{display:flex;align-items:center;gap:9px;font-weight:650;letter-spacing:.2px;white-space:nowrap}
 .logo .mark{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:12px;color:#fff;font-weight:700;
   background:linear-gradient(135deg,var(--acc),var(--acc2))}
-.logo small{color:var(--dim);font-weight:400;font-size:11px;border-left:1px solid var(--line);padding-left:9px;margin-left:2px}
-.logo .ver{color:var(--dim);font-weight:500;font-size:11px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-left:4px}
-@media (max-width:1080px){ .logo .ver{display:none} }
 .tb-proj{display:flex;align-items:center;gap:8px;padding:4px 11px;border-radius:999px;
   background:var(--panel2);border:1px solid var(--line);font-size:12px;color:var(--dim)}
 .tb-proj b{color:var(--fg);font-weight:600}
@@ -128,6 +124,7 @@ body.ai-hidden #aiResizer{display:none}
 .step .badge.err{color:var(--err);border-color:rgba(255,122,122,.45);background:var(--errsoft)}
 .rail-f{padding:11px 13px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim);display:flex;flex-direction:column;gap:7px}
 .rail-f .row{display:flex;align-items:center;gap:8px}
+.rail-f #chipDev:hover{color:var(--fg)}
 
 /* ============ 中栏 ============ */
 .work{overflow:auto;padding:20px 22px 30px;min-width:0}
@@ -588,7 +585,7 @@ body.ai-hidden .ai-show{display:block}
       <button class="btn" id="btnProjRecent" title="最近用过的工程">最近 ▾</button>
       <span id="projNote" class="sethint"></span>
     </div>
-    <div class="logo"><span class="mark">灵</span>灵渠迁移台<small>Lingqu · Tauri → 鸿蒙 PC</small><span class="ver" id="appVer" title="应用版本（来自 t2h:env.version）">v—</span></div>
+    <div class="logo"><span class="mark">灵</span>灵渠迁移台</div>
     <!-- 当前项目胶囊（0.39.28 起跟着当前工程走）。之前这里是**写死的示意数据**
          （`habit-tree · v1.2.0 · 原生 TS + Rust`）：换了工程它一个字都不变，
          用户看到的"我选了别的工程，它为什么还显示 habit-tree"就是这么来的。
@@ -596,9 +593,6 @@ body.ai-hidden .ai-show{display:block}
          版本/技术栈这类要读工程元数据的字段，没有真实来源就不写（宁缺勿假）。 -->
     <div class="tb-proj" id="tbProj"><span class="dot info"></span>当前项目 <b id="tbProjName">（未选）</b><span class="muted" id="tbProjMeta">· 未选工程</span></div>
     <div class="spacer"></div>
-    <div class="chip"><span class="dot" id="dotEnv"></span><span id="txtEnv">环境检查中…</span></div>
-    <div class="chip" id="chipDev" title="鸿蒙真机连接状态（点此进入 ① 项目/环境重新体检）" style="cursor:pointer"><span class="dot" id="dotDev"></span><span id="txtDev">真机检测中…</span></div>
-    <div class="chip"><span class="dot" id="dotCjh"></span><span id="txtCjh">引擎状态未知</span></div>
     <button class="btn sm" id="btnTheme" title="切换深浅色">◐</button>
     <button class="btn sm primary" id="btnMigrateTop" title="一键迁移：跑完整个 8 步链路（有真机就一起跑）">⚡ 一键迁移</button>
     <button class="btn sm ghost" id="btnAiToggle" title="展开/收起 AI 助手（Ctrl+B）">AI 助手</button>
@@ -637,6 +631,8 @@ body.ai-hidden .ai-show{display:block}
         <button class="step" data-s="report"><span class="n">⑦</span>迁移报告<span class="badge" data-badge="report"></span></button>
       </div>
       <div class="rail-f">
+        <div class="row"><span class="dot" id="dotEnv"></span><span id="txtEnv">环境检查中…</span></div>
+        <div class="row" id="chipDev" title="鸿蒙真机连接状态（点此进入 ① 项目/环境重新体检）" style="cursor:pointer"><span class="dot" id="dotDev"></span><span id="txtDev">真机检测中…</span></div>
         <div class="row"><span class="dot" id="dotAgent"></span><span id="txtAgent">引擎未就绪</span></div>
         <div class="row"><span class="dot"></span>v<b id="txtAppVer">—</b> · cj-tauri <b id="txtFwVer">—</b></div>
       </div>
@@ -2854,7 +2850,8 @@ withBridge(function(tauri){
     var devOK = (d.deviceOk === true);
     var devSerial = String(d.deviceSerial || '');
     if ($('txtDev')) {
-      $('txtDev').textContent = devOK ? ('真机已连接' + (devSerial ? (' · ' + devSerial) : '')) : '真机未连接';
+      // 左下角状态区宽度有限：文本只写状态，完整序列号放 title（① 屏内仍显示完整序列号）
+      $('txtDev').textContent = devOK ? '真机已连接' : '真机未连接';
     }
     if ($('dotDev')) { setDot('dotDev', devOK ? 'ok' : 'warn'); }
     if ($('chipDev')) {
@@ -2880,11 +2877,10 @@ withBridge(function(tauri){
     }
   }
   // 应用版本（0.39.222）：`t2h:env.version` 是唯一来源；拿到之前显示「v—」，绝不写死（§4-94）。
+  // 只在左下角状态区显示一处（用户反馈顶栏重复且拥挤，顶栏不再放版本徽标）。
   function showAppVersion(v){
     var s = String(v || '');
     if (s) { window.__appVersion = s; }
-    var t = s ? ('v' + s) : 'v—';
-    if ($('appVer')) { $('appVer').textContent = t; }
     if ($('txtAppVer')) { $('txtAppVer').textContent = s || '—'; }
   }
   // 框架版本走内置 `system:version`（它只报框架自己，不含应用版本）；拿不到就显示「—」
@@ -3050,9 +3046,6 @@ withBridge(function(tauri){
     var suspect = (s.state === 'missing') || unknown;
     var running = (s.state === 'running') || (wsUp && suspect);
     var degraded = (s.state === 'running' && s.unstable === true) || (wsUp && suspect);
-    setDot('dotCjh', running ? 'ok' : (s.state === 'ready' || unknown ? 'warn' : 'err'));
-    $('txtCjh').textContent = '引擎 ' + (unknown ? '状态未知' : (stateNames[s.state] || '未知')) + (s.port ? (' :' + s.port) : '')
-      + (degraded ? '（健康检查变慢）' : '');
     setDot('dotFoot', running ? 'ok' : (s.state === 'ready' || unknown ? 'warn' : 'err'));
     $('txtFoot').textContent = running ? ('已连接 ' + (s.apiUrl || ''))
       : (s.state === 'ready' ? '引擎待拉起' : (unknown ? '引擎状态未知（状态查询未返回）' : '引擎缺失'));
@@ -8910,6 +8903,11 @@ withBridge(function(tauri){
       // 判据：titlebarOverflow 必须 false（没有内容溢出把标题挤花）、
       //       projNoteLines 必须是 1（红字不许折行）、topbarH 必须等于 48。
       topbarH: (function(){ var t = document.querySelector('.titlebar'); return t ? t.clientHeight : 0; })(),
+      // 顶栏精简（用户反馈拥挤/重复）：顶栏不该再有状态胶囊与版本徽标，状态统一在左下角 .rail-f
+      topbarChips: (function(){ return document.querySelectorAll('.titlebar .chip').length; })(),
+      topbarVersion: (function(){ return document.querySelectorAll('.titlebar .ver, .titlebar #appVer').length; })(),
+      railStatusRows: (function(){ return document.querySelectorAll('.rail-f .row').length; })(),
+      railEnvText: (function(){ var n = document.getElementById('txtEnv'); return n ? String(n.textContent || '') : ''; })(),
       titlebarOverflow: (function(){
         var t = document.querySelector('.titlebar');
         if (!t) { return false; }
