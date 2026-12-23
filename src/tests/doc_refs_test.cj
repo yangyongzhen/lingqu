@@ -195,6 +195,30 @@ public func testAppendDocRefsRoundTrip(): Unit {
 }
 
 @Test
+public func testRefsUiThreePlaceLinkageAndWhitelist(): Unit {
+    // §2.2 三处联动：main.cj 注册 × capabilities 放行 × 页面 invoke；**界面卡片字段白名单**两处同源（§4-60）
+    let mainSrc = String.fromUtf8(File.readFrom("src/main.cj"))
+    let htmlSrc = String.fromUtf8(File.readFrom("assets/ui/index.html"))
+    let capsSrc = String.fromUtf8(File.readFrom("assets/capabilities/default.json"))
+    @Assert(mainSrc.contains("app.register(\"t2h:refs\", RefsCommand())"), true)
+    @Assert(capsSrc.contains("\"t2h:refs\""), true)
+    @Assert(htmlSrc.contains("invoke('t2h:refs'"), true)
+    // ④ / ⑦ 两张卡片与探针的锚点必须在页面里
+    @Assert(htmlSrc.contains("id=\"refsPortCard\""), true)
+    @Assert(htmlSrc.contains("id=\"rpRefsCard\""), true)
+    @Assert(htmlSrc.contains("mode === 'refs'"), true)
+    // 前后端字段必须两处一起有（漏一处会被静默丢弃，§4-60）
+    let fields = ["refsPortLoaded", "refsPortCount", "refsPortAdopted", "refsPortUnadopted",
+        "refsPortCards", "refsPortOpen", "refsPortNote", "refsReportLoaded", "refsReportCount",
+        "refsReportAdopted", "refsReportUnadopted", "refsReportCards", "refsReportOpen",
+        "refsReportFold", "refsReportSum", "refsReviewed", "refsProbe", "refsProbeFail"]
+    for (f in fields) {
+        @Assert(htmlSrc.contains(f + ":"), true)
+        @Assert(mainSrc.contains("o.put(\"" + f + "\""), true)
+    }
+}
+
+@Test
 public func testBackfillSampleIsRealAndSeparatesUnadopted(): Unit {
     // 仓库里的真实回填样例（#36：0.39.133 EcoPaste 剪贴板 KMS 检索）必须能被解析且未采用单独标明
     let text = readTextOrEmpty("samples/evidence/refs-ecopaste-clipboard.json")

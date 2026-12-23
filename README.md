@@ -11,7 +11,7 @@
 而且**踩过的坑会自己长成下一轮的规则、指纹与技能**。
 
 [![Release](https://img.shields.io/badge/release-v0.39.240-00868B)](./CHANGELOG.md)
-[![Tests](https://img.shields.io/badge/tests-887%20passed-2ea44f)](./scripts/test.sh)
+[![Tests](https://img.shields.io/badge/tests-888%20passed-2ea44f)](./scripts/test.sh)
 [![Gates](https://img.shields.io/badge/gates-6%2F6%20green-2ea44f)](#-测试与质量)
 [![Language](https://img.shields.io/badge/language-Cangjie%20%2F%20Rust%20%2F%20ArkTS-00868B)](https://cangjie-lang.cn)
 [![Platform](https://img.shields.io/badge/platform-Windows%20→%20HarmonyOS%20PC-lightgrey)](#-平台与验证范围)
@@ -34,7 +34,7 @@
 > Its distinguishing feature is a **self-evolution flywheel**: the agent writes its own lessons to
 > `<project>/.lingqu/notes/`, unknown errors accumulate as normalized signatures in
 > `.lingqu/diagnose/misses.jsonl`, and only after human review do they become fingerprints / rules / skills
-> that the next run consumes. 887 unit tests, six local gates, MIT.
+> that the next run consumes. 888 unit tests, six local gates, MIT.
 
 ---
 
@@ -70,7 +70,7 @@
 | **迁移质量** | 「跑完了」≈「能用了」：退出码 0 就算成功，白屏、旧 `.so`、假安装都发现不了 | **落档说了算 + 六项门禁 + 真机证据链**：判定字段写进 JSON 才算通过；真机截图 / hilog / dumpLayout 四段判据，报告里「100%」和「尚未验证」不会打架 |
 | **知识底座** | agent 靠模型记忆答鸿蒙 API 语义：训练数据旧了就猜错，猜错就白烧一轮交叉编译 | **内置华为开发者知识库 MCP**：任务书写死"何时该查、结论带出处"——agent 先检索鸿蒙官方 RAG 再动手 |
 | **经验沉淀** | 技能包靠人写人维护：写完就旧，AI 撞到新坑也无法自行记账 | **AI 自动进化飞轮**：agent 自己写经验（四段式）、机器攒未命中证据、人只做裁决——指纹 / 规则 / 技能**从真实迁移里长出来**，下一个应用自动吃上 |
-| **上手成本** | 用户自己装环境、找技能、配 prompt、拼 CLI | **开箱即一台完整工作台**：内置 AI 引擎随包分发（SHA256 校验、自动拉起），46 个 `t2h:*` 命令 + 26 条 CLI 子命令；一条 `migrate` 从源码到真机 |
+| **上手成本** | 用户自己装环境、找技能、配 prompt、拼 CLI | **开箱即一台完整工作台**：内置 AI 引擎随包分发（SHA256 校验、自动拉起），47 个 `t2h:*` 命令 + 26 条 CLI 子命令；一条 `migrate` 从源码到真机 |
 | **谁来干活** | 人写 prompt 驱动 AI，AI 每一步都要人盯着 | **agent 是执行者，工具是它的手**（ADR D-015）：任务书交出去，AI 自己跑流水线；停滞/超预算才叫人，人工介入逐次记录 |
 
 一句话：**技能包给 AI 一本攻略书，灵渠给 AI 一条带闸门的流水线和一个会自己写攻略的大脑。**
@@ -278,7 +278,7 @@ bash packaging/package-win.sh            # 常规目录包（DLL 按导入闭包
 ```
 [0] cj-tauri sync         清单 → 派生 targets/（改了 cj-tauri.toml 才需要 -s）
 [1] 业务包 cjpm build      零警告（unused / deprecated 一律清零，禁止"先交付后清理"）
-[2] 业务包 cjpm test       887 例 / 79 个 *_test.cj，FAILED=0 且 ERROR=0
+[2] 业务包 cjpm test       888 例 / 79 个 *_test.cj，FAILED=0 且 ERROR=0
 [3] cj-tauri check        清单校验 + 骨架漂移 + 能力三方比对（声明 × 插件自述 × 实际装配）
 [3b] 页面脚本语法          抽出 index.html 的 <script> 块逐个 node --check
 [4] targets/desktop build  骨架侧也要编得过且零警告
@@ -287,7 +287,7 @@ bash packaging/package-win.sh            # 常规目录包（DLL 按导入闭包
 
 | 质量手段 | 具体做法 |
 |---|---|
-| **测试只测纯函数** | 进程 / 网络 / WebView2 / 真机部署**不在单测里给出与实机不符的结论**，这类以实机为准；887 例覆盖扫描器、依赖解析、规则改造、HAP 闸、签名判定、风险分级、真机探针等 |
+| **测试只测纯函数** | 进程 / 网络 / WebView2 / 真机部署**不在单测里给出与实机不符的结论**，这类以实机为准；888 例覆盖扫描器、依赖解析、规则改造、HAP 闸、签名判定、风险分级、真机探针等 |
 | **bug 先红后绿** | 修 bug 必须先写复现用例（红）再修（绿） |
 | **零警告是硬判据** | 门禁统计 `warning:` 行数并**打印明细**（只报条数等于没检查） |
 | **界面可自动断言** | `t2h:ui_report` 回投版面指标（grid 列宽 / 当前屏 / JS 错误数 / 面板状态 / 200+ 字段）落 `.lingqu/ui-report.{json,log}` |
@@ -316,7 +316,7 @@ lingqu/
 ├── cj-tauri.toml            # 应用清单——单一真相（id / 窗口 / 资产 / 能力目录）；sync 派生 targets/
 ├── cjpm.toml                # 业务包（static 库；骨架以 path 依赖引用）
 ├── src/                     # 业务代码（仓颉）
-│   ├── main.cj              # build(): AppSpec —— 命令注册 / 生命周期接线（46 条 t2h:*）
+│   ├── main.cj              # build(): AppSpec —— 命令注册 / 生命周期接线（47 条 t2h:*）
 │   ├── notes.cj             # ★ 本地经验（AI 飞轮的经验层）
 │   ├── diagnose_miss.cj     # ★ 未命中指纹台账（AI 飞轮的证据层）
 │   ├── autoport.cj          # 把任务书交给 cjh；agent 轨迹观测 / 停滞判定 / 轮次预算
@@ -325,7 +325,7 @@ lingqu/
 │   ├── compiler/            # 交叉编译 / HAP / 部署 / 签名（含纯仓颉 AES-128-GCM）
 │   ├── report/ report_feed.cj                  # 三段式报告 + 风险分级
 │   ├── skill_install.cj     # 把技能装进 cjh（飞轮回流通道）
-│   └── tests/               # 79 个 *_test.cj（887 例，纯函数口径）
+│   └── tests/               # 79 个 *_test.cj（888 例，纯函数口径）
 ├── cli/                     # lingqu-cli：给 AI agent 用的命令行入口（26 条子命令，--json 输出）
 ├── assets/ui/index.html     # 工作台前端（原生 HTML/CSS/JS，8 屏 + 右栏 AI 面板，无构建步骤）
 ├── assets/capabilities/     # 能力白名单（命令 / 事件 / 权限集）
@@ -361,7 +361,7 @@ cjh 以 web 模式被驱动：`cjh web --port 8765 --bind 127.0.0.1`，对外 RE
 
 ## 🧰 命令表
 
-**`t2h:*` 命令（46 条，UI 与 CLI 共用同一套实现）**
+**`t2h:*` 命令（47 条，UI 与 CLI 共用同一套实现）**
 
 | 组 | 命令 |
 |---|---|
@@ -372,7 +372,7 @@ cjh 以 web 模式被驱动：`cjh web --port 8765 --bind 127.0.0.1`，对外 RE
 | 交付物 | `resume` · `report` · `batch` · `export` |
 | AI | `skill` · `agent_context` · `cli_run` · `ai_brief` · `ai_decide` · `migrate` · `migrate_status` · `migrate_cancel` · `autoport_start` · `autoport_status` · `autoport_stop` · `agent_trace` |
 | 引擎托管 | `cjh_status` · `cjh_deploy` · `cjh_start` · `cjh_models` · `cjh_settings` · `cjh_settings_save` |
-| 经验（飞轮） | `notes`（`list` / `append` / `export` / `suggest` / `archive`） |
+| 经验（飞轮） | `notes`（`list` / `append` / `export` / `suggest` / `archive`） · `refs`（文档↔补丁关联 `list` / `review` / `append`；④/⑦ 屏可展开卡片按它回读） |
 
 **`lingqu-cli` 子命令（26 条，`--json` 输出）**：
 `migrate` `scan` `deps` `port` `revert` `decisions` `diagnose` `capability` `build` `hap` `sign` `deploy` `verify`

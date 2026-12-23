@@ -15,6 +15,7 @@
     "t2h:capability",
     "t2h:pr_prepare",
     "t2h:notes",
+    "t2h:refs",
     "t2h:build",
     "t2h:hap",
     "t2h:sign",

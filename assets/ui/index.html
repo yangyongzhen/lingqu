@@ -558,6 +558,16 @@ body.ai-hidden .ai-show{display:block}
 #backendBar.on{display:flex}
 #backendBar .bbTitle{font-weight:600;white-space:nowrap}
 #backendBar .bbText{opacity:.93}
+/* #36 文档↔补丁关联卡片（④ 改造执行 / ⑦ 报告屏共用；可展开看原文摘录与复查 verify） */
+.refcard{border:1px solid var(--line);border-radius:8px;margin:6px 0;padding:6px 10px;background:var(--panel2)}
+.refcard > summary{cursor:pointer;font-size:12.5px;line-height:1.7;list-style:none}
+.refcard > summary::-webkit-details-marker{display:none}
+.refcard > summary:before{content:'▸ ';color:var(--acc)}
+.refcard[open] > summary:before{content:'▾ '}
+.refcard .refbody{font-size:12px;line-height:1.8;margin-top:6px;border-top:1px dashed var(--line);padding-top:6px;white-space:pre-wrap;word-break:break-word}
+.refcard .refbody .k{color:var(--dim)}
+.refcard .refreview{margin-top:6px;font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-word;color:var(--dim)}
+.refgroup{margin:6px 0 2px;font-size:12px;color:var(--dim)}
 </style>
 </head>
 <body>
@@ -873,6 +883,20 @@ body.ai-hidden .ai-show{display:block}
             </tbody>
           </table>
         </div>
+        <div class="card" style="margin-top:0;margin-bottom:12px" id="refsPortCard">
+          <div class="card-h">
+            <h3>文档 ↔ 补丁关联（#36）</h3>
+            <span class="right"><button class="btn" id="btnRefsReload" title="读本工程的 .lingqu/refs/<工程>.json（纯读盘，不跑迁移；展开卡片看原文摘录，点按钮复查 verify 记录）">刷新文档关联</button></span>
+          </div>
+          <div class="legend" style="margin:0 0 6px">
+            <span>关联：<b id="refsPortCount">—</b> 条</span>
+            <span>采用：<b id="refsPortAdopted">—</b></span>
+            <span>检索未采用：<b id="refsPortUnadopted">—</b></span>
+            <span>落档：<b id="refsPortPath" class="mono" style="font-weight:400">—</b></span>
+          </div>
+          <div class="sethint" id="refsPortNote">还没读文档↔补丁关联落档——选好工程后点「刷新文档关联」，或由 agent 用 <code>lingqu-cli refs --action append --body-file …</code> 写入 .lingqu/refs/&lt;工程&gt;.json。</div>
+          <div id="refsPortList"></div>
+        </div>
         <div class="grid4">
           <div class="stat"><div class="k">自动完成</div><div class="v" style="color:var(--ok)" id="portStatAuto">—</div></div>
           <div class="stat"><div class="k">待你确认</div><div class="v" style="color:var(--warn)" id="portStatPending">—</div></div>
@@ -1102,6 +1126,14 @@ body.ai-hidden .ai-show{display:block}
             </table>
           </div>
           <div class="mono small" style="margin-top:8px" id="batchPaths"></div>
+        </div>
+        <div class="card" id="rpRefsCard">
+          <div class="card-h"><h3>文档 ↔ 补丁关联（#36）</h3><span class="right" id="rpRefsSum">—</span></div>
+          <details id="rpRefsFold">
+            <summary class="sethint" style="cursor:pointer" id="rpRefsSummary">还没有读取文档↔补丁关联落档</summary>
+            <div id="rpRefsList" style="margin-top:6px"></div>
+          </details>
+          <div class="sethint" id="rpRefsNote" style="margin-top:4px">展开查看采用 / 检索未采用的文档与补丁位置、原文摘录；每张卡可点「复查设备验证记录」（纯读 .lingqu/verify，不调模型）。</div>
         </div>
         <div class="card">
           <div class="card-h"><h3>导出与证据索引</h3><span class="right" id="rpTime">—</span></div>
@@ -7356,6 +7388,221 @@ withBridge(function(tauri){
     });
   });
 
+  /* ===== #36 文档 ↔ 补丁关联（事实层 .lingqu/refs/<工程>.json）=====
+   * 两条路复用同一份只读命令 `t2h:refs`：
+   *   · ④ 改造执行屏：排查「哪篇文档、哪条 API 限制导致这处改动」；
+   *   · ⑦ 报告屏：随报告展开复查（原文摘录 + verify 设备验证记录）。
+   * 纪律：没有落档就如实说「没有」，不编示例；只读盘、不重跑迁移；采用 / 检索未采用分开列。
+   */
+  function refsEmptyState(){
+    return { loaded: false, error: '', count: 0, adopted: 0, unadopted: 0, path: '', items: [], reviewed: 0 };
+  }
+  var REFS_UI = { port: refsEmptyState(), report: refsEmptyState() };
+
+  function refsPathForPort(){
+    var p = ($('portPath') && $('portPath').value ? $('portPath').value : '').trim();
+    if (p) { return p; }
+    try { return String(projectPathValue() || window.__probePath || '').trim(); } catch (e) { return String(window.__probePath || '').trim(); }
+  }
+  function refsPathForReport(){
+    try { return String(reportPathValue() || '').trim(); } catch (e) { return ''; }
+  }
+  function refsReviewQueryOf(it){
+    var patch = String((it && it.patch) || '').trim();
+    if (patch) { return patch; }
+    var api = String((it && it.api) || '').trim();
+    if (api) { return api; }
+    return String((it && it.docId) || '').trim();
+  }
+  /** 纯 DOM 构造：一条关联 → 可展开卡片（不拼 innerHTML，落档里的字符不当标签解析） */
+  function refsCardEl(it, which){
+    var d = document.createElement('details');
+    d.className = 'refcard';
+    d.setAttribute('data-adopted', (it && it.adopted === false) ? 'false' : 'true');
+    var sm = document.createElement('summary');
+    var tag = (it && it.adopted === false) ? '检索未采用（单独标明）' : '采用';
+    var title = String((it && (it.docTitle || it.docId)) || '（未命名文档）');
+    var api = String((it && it.api) || '—');
+    var patch = String((it && it.patch) || '—');
+    sm.textContent = '[' + tag + '] ' + title + ' ｜ API：' + api + ' ｜ 补丁：' + patch;
+    d.appendChild(sm);
+    var body = document.createElement('div');
+    body.className = 'refbody';
+    function addLine(label, val){
+      if (val === undefined || val === null) { return; }
+      var v = String(val).trim();
+      if (!v) { return; }
+      var row = document.createElement('div');
+      var k = document.createElement('span');
+      k.className = 'k';
+      k.textContent = label + '：';
+      row.appendChild(k);
+      row.appendChild(document.createTextNode(v));
+      body.appendChild(row);
+    }
+    addLine('文档标识', it && it.docId);
+    addLine('文档标题', it && it.docTitle);
+    addLine('原文链接', it && it.docUrl);
+    addLine('适用 API', it && it.api);
+    addLine('受影响文件', (it && it.files && it.files.length) ? it.files.join('、') : '');
+    addLine('补丁位置', it && it.patch);
+    addLine('原文摘录', it && it.quote);
+    addLine('设备验证定位', it && it.verifyRef);
+    addLine('备注', it && it.note);
+    addLine('记录时间', it && it.at);
+    var q = refsReviewQueryOf(it);
+    if (q) {
+      var btn = document.createElement('button');
+      btn.className = 'btn refreview-btn';
+      btn.type = 'button';
+      btn.textContent = '复查设备验证记录';
+      btn.setAttribute('data-ref-query', q);
+      var out = document.createElement('div');
+      out.className = 'refreview';
+      out.textContent = '';
+      btn.addEventListener('click', function(ev){
+        if (ev && ev.preventDefault) { ev.preventDefault(); ev.stopPropagation(); }
+        out.textContent = '读取 verify 落档…';
+        var p = (which === 'report') ? refsPathForReport() : refsPathForPort();
+        invoke('t2h:refs', { path: p, action: 'review', patch: q }).then(function(r){
+          r = r || {};
+          if (r.ok === false) { out.textContent = '复查失败：' + String(r.error || '未知原因'); return; }
+          out.textContent = String(r.text || '') || ('没有匹配到设备验证记录（verifyHitCount=' + String(r.verifyHitCount === undefined ? '?' : r.verifyHitCount) + '）');
+          REFS_UI[which].reviewed = (REFS_UI[which].reviewed || 0) + 1;
+          reportUi('refs-review-' + which);
+        }).catch(function(e){
+          out.textContent = '复查失败：' + String((e && e.message) ? e.message : e);
+        });
+      });
+      body.appendChild(btn);
+      body.appendChild(out);
+    }
+    d.appendChild(body);
+    d.addEventListener('toggle', function(){ reportUi('refs-toggle-' + which); });
+    return d;
+  }
+  /** 纯 DOM 构造：按采用 / 检索未采用分组（未采用单独标明，不混） */
+  function refsListEl(items, which){
+    var frag = document.createElement('div');
+    var adopted = [], unadopted = [];
+    (items || []).forEach(function(it){
+      if (!it) { return; }
+      if (it.adopted === false) { unadopted.push(it); } else { adopted.push(it); }
+    });
+    if (adopted.length) {
+      var h = document.createElement('div');
+      h.className = 'refgroup';
+      h.textContent = '实际采用（' + adopted.length + ' 条）';
+      frag.appendChild(h);
+      adopted.forEach(function(it){ frag.appendChild(refsCardEl(it, which)); });
+    }
+    if (unadopted.length) {
+      var h2 = document.createElement('div');
+      h2.className = 'refgroup';
+      h2.textContent = '检索后未采用（单独标明，' + unadopted.length + ' 条）';
+      frag.appendChild(h2);
+      unadopted.forEach(function(it){ frag.appendChild(refsCardEl(it, which)); });
+    }
+    if (!adopted.length && !unadopted.length) {
+      var e = document.createElement('div');
+      e.className = 'muted small';
+      e.textContent = '（这个工程还没有文档↔补丁关联落档）';
+      frag.appendChild(e);
+    }
+    return frag;
+  }
+  function renderRefsState(which){
+    var st = REFS_UI[which] || refsEmptyState();
+    if (which === 'port') {
+      if ($('refsPortCount')) { $('refsPortCount').textContent = st.loaded ? String(st.count) : '—'; }
+      if ($('refsPortAdopted')) { $('refsPortAdopted').textContent = st.loaded ? String(st.adopted) : '—'; }
+      if ($('refsPortUnadopted')) { $('refsPortUnadopted').textContent = st.loaded ? String(st.unadopted) : '—'; }
+      if ($('refsPortPath')) { $('refsPortPath').textContent = st.path || '—'; }
+      var note = $('refsPortNote');
+      if (note) {
+        note.style.color = st.error ? 'var(--err)' : '';
+        note.textContent = st.error
+          ? ('读文档↔补丁关联落档失败：' + st.error)
+          : (st.loaded
+              ? ('落档：' + (st.path || '—') + '　共 ' + st.count + ' 条（采用 ' + st.adopted + ' / 检索未采用 ' + st.unadopted + '）——展开卡片看原文摘录，点「复查设备验证记录」查 verify 落档。')
+              : '还没读文档↔补丁关联落档——选好工程后点「刷新文档关联」。');
+      }
+      var list = $('refsPortList');
+      if (list) {
+        list.innerHTML = '';
+        if (st.loaded) { list.appendChild(refsListEl(st.items, 'port')); }
+      }
+    } else {
+      if ($('rpRefsSum')) {
+        $('rpRefsSum').textContent = st.loaded
+          ? (st.count > 0 ? ('采用 ' + st.adopted + ' / 检索未采用 ' + st.unadopted + '（共 ' + st.count + ' 条）') : '没有关联记录')
+          : '—';
+      }
+      if ($('rpRefsSummary')) {
+        $('rpRefsSummary').textContent = st.loaded
+          ? (st.count > 0 ? ('展开查看 ' + st.count + ' 条文档↔补丁关联（采用 ' + st.adopted + ' / 检索未采用 ' + st.unadopted + '）') : '这个工程还没有文档↔补丁关联落档')
+          : '还没有读取文档↔补丁关联落档';
+      }
+      var note2 = $('rpRefsNote');
+      if (note2) {
+        note2.style.color = st.error ? 'var(--err)' : '';
+        note2.textContent = st.error ? ('读文档↔补丁关联落档失败：' + st.error)
+          : ('展开查看采用 / 检索未采用的文档与补丁位置、原文摘录；每张卡可点「复查设备验证记录」（纯读 .lingqu/verify，不调模型）。' + (st.path ? ('落档：' + st.path) : ''));
+      }
+      var list2 = $('rpRefsList');
+      if (list2) {
+        list2.innerHTML = '';
+        if (st.loaded) { list2.appendChild(refsListEl(st.items, 'report')); }
+      }
+    }
+  }
+  function loadRefsCard(which){
+    var p = (which === 'report') ? refsPathForReport() : refsPathForPort();
+    if (!p) {
+      REFS_UI[which] = refsEmptyState();
+      REFS_UI[which].error = '没有工程路径，不知道该读谁的落档';
+      renderRefsState(which);
+      return Promise.resolve(false);
+    }
+    return invoke('t2h:refs', { path: p, action: 'list' }).then(function(r){
+      r = r || {};
+      if (r.ok === false) {
+        REFS_UI[which] = refsEmptyState();
+        REFS_UI[which].error = String(r.error || '读落档失败');
+        REFS_UI[which].path = String(r.path || '');
+        renderRefsState(which);
+        return false;
+      }
+      var items = (r.refs && r.refs.length) ? r.refs : [];
+      REFS_UI[which] = {
+        loaded: true, error: '', count: Number(r.count || items.length || 0),
+        adopted: Number(r.adopted || 0), unadopted: Number(r.unadopted || 0),
+        path: String(r.path || ''), items: items, reviewed: 0
+      };
+      renderRefsState(which);
+      reportUi('refs-load-' + which);
+      return true;
+    }).catch(function(e){
+      REFS_UI[which] = refsEmptyState();
+      REFS_UI[which].error = String((e && e.message) ? e.message : e);
+      renderRefsState(which);
+      return false;
+    });
+  }
+  function resetRefsPanels(){
+    REFS_UI = { port: refsEmptyState(), report: refsEmptyState() };
+    try { renderRefsState('port'); } catch (e) { /* 面板重绘失败不影响主流程 */ }
+    try { renderRefsState('report'); } catch (e) { }
+    var fold = $('rpRefsFold');
+    if (fold) { fold.open = false; }
+  }
+  var btnRefsReloadEl = $('btnRefsReload');
+  if (btnRefsReloadEl) {
+    btnRefsReloadEl.addEventListener('click', function(){
+      loadRefsCard('port').then(function(){ reportUi('refs-port-reload'); });
+    });
+  }
+
   /* ===== T6-4 迁移报告（⑦ 屏）=====
    * 三段式全部来自落档；出报告不采证、不改工程，可反复出。
    * 「导出 Markdown / JSON / HTML」三个按钮走同一条命令：三份文件一起写，
@@ -7496,6 +7743,7 @@ withBridge(function(tauri){
     logLine(REPORT.ok ? 'ok' : 'err', '迁移报告：' + (REPORT.conclusion || REPORT.error || '')
       + (REPORT.risk.items.length ? (' ｜ 风险=' + (REPORT.risk.label || REPORT.risk.level) + '（' + REPORT.risk.items.length + ' 条，高 ' + (REPORT.risk.hi || 0) + '）') : '')
       + (REPORT.paths.md ? (' ｜ ' + REPORT.paths.md) : ''));
+    try { loadRefsCard('report'); } catch (e) { /* 关联卡片读失败不影响报告渲染 */ }
     reportUi('report-done');
   }
 
@@ -7989,6 +8237,7 @@ withBridge(function(tauri){
     //    快照里，所以下面 ⑤ 那段清不到它们。清成「尚未扫描 / 还没跑过」，不是「失败」。
     try { clearScanPanel(); clearDepsPanel(); clearPortPanel(); renderTopProj(); }
     catch (e) { /* 清屏失败不影响主流程，但别让异常挡住后面的重置 */ }
+    try { resetRefsPanels(); } catch (e) { /* 换工程时关联卡片先清空，等新工程回读 */ }
 
     // ⑤ ⑤⑥⑦ 三屏的数据面板与流水线/产物卡：同属"上一次在这个工程上跑出来的"。
     //    状态对象清成**空对象**（不是初始形状）：`renderPipeline` 判 `dp.ok === false` 会报
@@ -8031,6 +8280,7 @@ withBridge(function(tauri){
     var w = why || 'proj';
     try { fillStepFromRecord('scan', w); } catch (e) { /* 单个步骤读失败不影响其它步 */ }
     try { fillStepFromRecord('deps', w); } catch (e) { }
+    try { loadRefsCard('port'); } catch (e) { }
   };
 
   /* ===== 按落档回填面板（0.39.87）=====
@@ -8155,8 +8405,10 @@ withBridge(function(tauri){
     }
     // ③ 规则改造：原先只在人点「预览改造 / 应用改造」时才渲染（0.39.114）
     if (name === 'port') { try { fillStepFromRecord('port', 'enter'); } catch (e) {} }
+    if (name === 'port') { try { loadRefsCard('port'); } catch (e) {} }
     if (name === 'verify') { try { fillStepFromRecord('verify', 'enter'); } catch (e) {} }
     if (name !== 'report') { return; }
+    try { loadRefsCard('report'); } catch (e) { /* 关联卡片读失败不影响报告自动加载 */ }
     // 0.39.98：**先按落档回读**（纯读盘、秒级），屏幕立刻与盘上一致；
     // 读完再交给 0.39.85 的「这一代还算不算数」判定决定要不要重出（重出会写盘、改数字）。
     // 顺序不能反：重出可能失败/耗时，而"看得见的就是落档里的"这件事不能等任何人点按钮。
@@ -8959,6 +9211,26 @@ withBridge(function(tauri){
       reportRiskRows: (function(){ return document.querySelectorAll("#rpRiskRows tr").length; })(),
       reportRiskHi: (typeof REPORT.risk.hi === 'number') ? REPORT.risk.hi : 0,
       reportRiskSum: REPORT.risk.summary || '',
+      // #36 文档↔补丁关联卡片（④ 改造执行 / ⑦ 报告屏）：加载态 / 条数 / 卡片数 / 展开数 / 探针。
+      // 白名单必须与 src/main.cj 的 o.put 两处一起加，否则静默丢弃（§4-60）
+      refsPortLoaded: REFS_UI.port.loaded === true,
+      refsPortCount: (typeof REFS_UI.port.count === 'number') ? REFS_UI.port.count : 0,
+      refsPortAdopted: (typeof REFS_UI.port.adopted === 'number') ? REFS_UI.port.adopted : 0,
+      refsPortUnadopted: (typeof REFS_UI.port.unadopted === 'number') ? REFS_UI.port.unadopted : 0,
+      refsPortCards: (function(){ return document.querySelectorAll('#refsPortList details.refcard').length; })(),
+      refsPortOpen: (function(){ return document.querySelectorAll('#refsPortList details.refcard[open]').length; })(),
+      refsPortNote: (function(){ var n = document.getElementById('refsPortNote'); return n ? String(n.textContent || '').slice(0, 200) : ''; })(),
+      refsReportLoaded: REFS_UI.report.loaded === true,
+      refsReportCount: (typeof REFS_UI.report.count === 'number') ? REFS_UI.report.count : 0,
+      refsReportAdopted: (typeof REFS_UI.report.adopted === 'number') ? REFS_UI.report.adopted : 0,
+      refsReportUnadopted: (typeof REFS_UI.report.unadopted === 'number') ? REFS_UI.report.unadopted : 0,
+      refsReportCards: (function(){ return document.querySelectorAll('#rpRefsList details.refcard').length; })(),
+      refsReportOpen: (function(){ return document.querySelectorAll('#rpRefsList details.refcard[open]').length; })(),
+      refsReportFold: (function(){ var f = document.getElementById('rpRefsFold'); return f ? (f.open === true ? 1 : 0) : -1; })(),
+      refsReportSum: (function(){ var n = document.getElementById('rpRefsSum'); return n ? String(n.textContent || '') : ''; })(),
+      refsReviewed: (REFS_UI.port.reviewed || 0) + (REFS_UI.report.reviewed || 0),
+      refsProbe: (typeof window.__refsProbe === 'object' && window.__refsProbe) ? (window.__refsProbe.ok ? 1 : 0) : 0,
+      refsProbeFail: (typeof window.__refsProbe === 'object' && window.__refsProbe) ? String(window.__refsProbe.fail || '') : '',
       // 卡片顺序与标题（0.39.47）：用户要求"迁移矩阵显示在风险等级下面"，标题就叫「迁移矩阵」——
       // 这两条都要能被断言，否则下次谁把卡片挪上去、把名字改回去，没人发现
       reportOrder: (function(){
@@ -9163,6 +9435,45 @@ withBridge(function(tauri){
         setTimeout(shotTick, SHOT_STAY);
       };
       setTimeout(shotTick, 3000);   // 先让首屏（最近项目表）读一次盘
+      return;
+    }
+    // #36 文档↔补丁关联卡片自检（LINGQU_UI_PROBE=refs）：只验渲染构造与分组口径，
+    // 用内存夹具在**游离节点**上渲染，不改屏上真实数据、不读盘。
+    // 判据：refsProbe=1、refsProbeFail 空串、errorCount=0。
+    if (mode === 'refs') {
+      setTimeout(function(){
+        var items = [
+          { docId: 'probe-doc-1', docTitle: '探针文档（采用）', api: 'ohos.test.api',
+            files: ['a.rs'], patch: 'R2-PORT-009', quote: '原文摘录夹具', adopted: true,
+            verifyRef: '.lingqu/verify/probe.json#platform-api', note: 'n1', at: 't' },
+          { docId: 'probe-doc-2', docTitle: '探针文档（未采用）', api: 'ohos.test.unused',
+            files: [], patch: '', quote: '未采用夹具', adopted: false, note: 'n2', at: 't' }
+        ];
+        var box = document.createElement('div');
+        box.appendChild(refsListEl(items, 'port'));
+        var cards = box.querySelectorAll('details.refcard');
+        var groups = box.querySelectorAll('.refgroup');
+        var adoptedCards = box.querySelectorAll('details.refcard[data-adopted="true"]');
+        var unadoptedCards = box.querySelectorAll('details.refcard[data-adopted="false"]');
+        var first = cards[0] || null;
+        var firstOpen = false, hasQuote = false, hasReviewBtn = false;
+        if (first) {
+          first.open = true;
+          firstOpen = (first.open === true);
+          var body = first.querySelector('.refbody');
+          hasQuote = !!(body && body.textContent.indexOf('原文摘录') >= 0 && body.textContent.indexOf('原文摘录夹具') >= 0);
+          hasReviewBtn = !!(first.querySelector('button.refreview-btn'));
+        }
+        var ok = (cards.length === 2) && (groups.length === 2) && (adoptedCards.length === 1)
+          && (unadoptedCards.length === 1) && firstOpen && hasQuote && hasReviewBtn;
+        window.__refsProbe = {
+          ok: ok,
+          fail: ok ? '' : ('cards=' + cards.length + ' groups=' + groups.length
+            + ' adopted=' + adoptedCards.length + ' unadopted=' + unadoptedCards.length
+            + ' open=' + firstOpen + ' quote=' + hasQuote + ' btn=' + hasReviewBtn)
+        };
+        reportUi('refs-probe');
+      }, 900);
       return;
     }
     if (mode === 'probe') {
