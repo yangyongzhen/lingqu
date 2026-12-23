@@ -19,16 +19,20 @@
 - **④ 改造执行屏 / ⑦ 报告屏可展开「文档 ↔ 补丁关联」卡片（#36）**：采用 / 检索未采用分组列卡片（`<details>` 可展开），卡片内显示文档标识/标题/原文链接/适用 API/受影响文件/补丁位置/原文摘录/设备验证定位/备注；每张卡可点「复查设备验证记录」调 `t2h:refs action=review` 显示 verify 命中（纯读 `.lingqu/verify`，不调模型）；切屏/换工程/生成报告自动按落档回读，另有「刷新文档关联」按钮；采用 / 未采用分组计数同时回投 `ui_report`（`refsPort*` / `refsReport*` / `refsProbe*`），新增 `LINGQU_UI_PROBE=refs` 渲染构造探针。
 - 回填真实样例 `samples/evidence/refs-ecopaste-clipboard.json`（0.39.133 EcoPaste 剪贴板 KMS 检索：文档标识与原文取自 `searchDocuments` / `getDocumentsById`，采用 1 条 + 检索未采用 1 条，`doc_refs_test` 钉住）。
 
+### Fixed
+
+- **真机连接状态不刷新（用户实测 2026-12-23）**：USB 真机在线（`hdc list targets` 有设备，CLI `t2h:env` 返回 `deviceCount=1 / deviceOk=true`），但界面「① 项目/环境」仍显示「没检测到鸿蒙真机」。根因：`loadEnv()` 只在启动与点「重新体检」时调用，切屏到 env 不重新体检，界面一直显示启动快照。修复：进入 ① 项目/环境 自动重跑 `loadEnv()`（在该屏重新聚焦窗口时也重探）；顶栏新增常显真机胶囊（`真机已连接 · <序列号>` / `真机未连接`，点击可进 ① 屏重探）；新增 `LINGQU_UI_PROBE=envdevice` 自检与 `ui_report` 字段 `envDeviceChip` / `envLoads`（前后端两处同源）。
+
 ### Changed
 
 - 报告：`report_feed` 读取 `.lingqu/refs/<工程>.json` 并登记产物；`buildReport` 在「做了什么」分两行写采用关联与「检索后未采用（单独标明）」；报告 JSON `stats` 增 `docRefCount` / `docRefAdopted` / `docRefUnadopted`。
 - 任务书层 `## 鸿蒙知识库（MCP 工具）` 补「用了就落关联（#36）」与复查命令（小节数仍 27）；同步 `docs/任务书规范.md`、技能 `harmonyos-knowledge-mcp.md`、`agent_context` 落档清单与 `docs/AI自进化飞轮.md` 事实层产物表。
 - 版本四处一致 **0.39.240**（`cjpm.toml` / `cj-tauri.toml` / `CHANGELOG.md` / `src/main.cj` 的 `LINGQU_APP_VERSION`），`cj-tauri sync desktop` + `sync ohos` 已重跑。
-- 单测 879 → **888**（新增 `src/tests/doc_refs_test.cj` 9 例，含 UI 三处联动与 `ui_report` 白名单同源断言）。
+- 单测 879 → **889**（新增 `src/tests/doc_refs_test.cj` 9 例 + `src/tests/ui_state_test.cj` 真机状态刷新 1 例，含 UI 三处联动与 `ui_report` 白名单同源断言）。
 
 ### 验证
 
-- 本仓 `./scripts/test.sh -s` 全绿：sync PASS、build-biz 0 warning、test **TOTAL=888 / FAILED=0 / ERROR=0**、`cj-tauri check` PASS、页面脚本语法 PASS、targets/desktop build 0 warning、cli build 0 warning。
+- 本仓 `./scripts/test.sh -s` 全绿：sync PASS、build-biz 0 warning、test **TOTAL=889 / FAILED=0 / ERROR=0**、`cj-tauri check` PASS、页面脚本语法 PASS、targets/desktop build 0 warning、cli build 0 warning。
 - 未验：真实多轮迁移里 agent 自主写 refs 的行为验收（任务书条款行为验证需换工程重跑 autoport，`docs/任务书规范.md` §8）；`LINGQU_UI_PROBE=refs` 卡片渲染探针只做 JS 语法闸与单测钉住三处联动/白名单，未在 WebView 窗口实跑。
 
 ---

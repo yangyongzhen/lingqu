@@ -597,6 +597,7 @@ body.ai-hidden .ai-show{display:block}
     <div class="tb-proj" id="tbProj"><span class="dot info"></span>当前项目 <b id="tbProjName">（未选）</b><span class="muted" id="tbProjMeta">· 未选工程</span></div>
     <div class="spacer"></div>
     <div class="chip"><span class="dot" id="dotEnv"></span><span id="txtEnv">环境检查中…</span></div>
+    <div class="chip" id="chipDev" title="鸿蒙真机连接状态（点此进入 ① 项目/环境重新体检）" style="cursor:pointer"><span class="dot" id="dotDev"></span><span id="txtDev">真机检测中…</span></div>
     <div class="chip"><span class="dot" id="dotCjh"></span><span id="txtCjh">引擎状态未知</span></div>
     <button class="btn sm" id="btnTheme" title="切换深浅色">◐</button>
     <button class="btn sm primary" id="btnMigrateTop" title="一键迁移：跑完整个 8 步链路（有真机就一起跑）">⚡ 一键迁移</button>
@@ -2846,6 +2847,21 @@ withBridge(function(tauri){
     // 一直跑到 deploy 才发现被跳过。
     window.__envDeviceCount = (typeof d.deviceCount === 'number') ? d.deviceCount : -1;
     window.__envDeviceSerial = String(d.deviceSerial || '');
+    window.__envDeviceOk = (d.deviceOk === true);
+    window.__envLoads = (typeof window.__envLoads === 'number' ? window.__envLoads : 0) + 1;
+    // 顶栏真机胶囊（用户实测 2026-12-23）：以前只有 ① 项目/环境 屏里的动态行显示设备，
+    // 且进屏不会重探，插着 USB 也一直显示「未检测到鸿蒙真机」。顶栏常显 + 进屏重探两处一起修。
+    var devOK = (d.deviceOk === true);
+    var devSerial = String(d.deviceSerial || '');
+    if ($('txtDev')) {
+      $('txtDev').textContent = devOK ? ('真机已连接' + (devSerial ? (' · ' + devSerial) : '')) : '真机未连接';
+    }
+    if ($('dotDev')) { setDot('dotDev', devOK ? 'ok' : 'warn'); }
+    if ($('chipDev')) {
+      $('chipDev').title = devOK
+        ? ('鸿蒙真机已连接 · ' + devSerial + '（点此进入项目/环境重新体检）')
+        : ('未检测到鸿蒙真机：' + String(d.deviceHint || '') + '（点此重新体检）');
+    }
     var devRow = $('envDevice');
     if (!devRow && list && list.parentNode) {
       devRow = document.createElement('div');
@@ -2984,6 +3000,17 @@ withBridge(function(tauri){
     });
   }
   $('btnEnv').onclick = function(){ loadEnv(); loadRecentProjects(); };
+  if ($('chipDev')) {
+    $('chipDev').addEventListener('click', function(){ switchScreen('env'); });
+  }
+  // 停留在 ① 项目/环境 屏时重新聚焦窗口（插拔 USB 后切回来）也重新体检一次，
+  // 不只依赖启动时那一次快照（用户实测：插着真机却显示未连接）。
+  window.addEventListener('focus', function(){
+    var on = document.querySelector('.screen.on');
+    if (on && on.getAttribute('data-screen') === 'env') {
+      try { loadEnv(); } catch (e) { /* 重探失败不打断界面 */ }
+    }
+  });
   loadEnv();
   loadFrameworkVersion();
   // ① 屏「最近项目」：等当前工程定下来之后再按落档发现（否则会先列一份"没工程"的清单）
@@ -8387,8 +8414,12 @@ withBridge(function(tauri){
   }
 
   window.__onScreen = function(name){
-    // ① 项目/环境：进屏就按落档刷新「最近项目」（0.39.49，原来那张表是写死的）
-    if (name === 'env' && typeof window.__loadRecentProjects === 'function') { window.__loadRecentProjects(); }
+    // ① 项目/环境：进屏就按落档刷新「最近项目」，并重新体检真机/工具链状态
+    // （用户实测 2026-12-23：USB 真机已连，应用启动时若快照为 0，切到本屏不会刷新 → 一直显示未连接）
+    if (name === 'env') {
+      try { loadEnv(); } catch (e) { /* 重探失败不影响最近项目刷新 */ }
+      if (typeof window.__loadRecentProjects === 'function') { window.__loadRecentProjects(); }
+    }
     // 0.39.87：① 迁移画像 / ② 依赖扫描 **进屏就按落档回填**——AI 自己跑过的那一步
     // 不该在屏上空着（用户报障：「可迁移度等仍是空的」）。纯读盘，不重跑扫描。
     if (name === 'profile') { try { fillStepFromRecord('scan', 'enter'); } catch (e) {} }
@@ -8961,6 +8992,9 @@ withBridge(function(tauri){
       // 0.39.179：真机是否连接（-1 = 还没体检；0 = 没连；>0 = 在线设备数）
       envDeviceCount: (typeof window.__envDeviceCount === 'number') ? window.__envDeviceCount : -1,
       envDeviceSerial: String(window.__envDeviceSerial || ''),
+      // 真机状态在界面上的体现（用户实测 2026-12-23）：顶栏胶囊文本 + 环境重探次数（§4-60 两处同源）
+      envDeviceChip: (function(){ var n = document.getElementById('txtDev'); return n ? String(n.textContent || '') : ''; })(),
+      envLoads: (typeof window.__envLoads === 'number') ? window.__envLoads : 0,
       // 环境闸（0.39.174）：1 = 一键迁移被环境闸拦下（这时 AI 一步都没跑）；配合 envMissingIds 看缺什么。
       // 用户实测：工具链缺 6 项却照样放 agent 出去，白烧整轮 —— 这条读数就是"有没有真的拦住"的判据。
       envBlocked: (typeof window !== 'undefined' && window.__envGate) ? Number(window.__envGate.blocked || 0) : 0,
@@ -9474,6 +9508,14 @@ withBridge(function(tauri){
         };
         reportUi('refs-probe');
       }, 900);
+      return;
+    }
+    // 真机状态刷新自检（LINGQU_UI_PROBE=envdevice）：启动后切到 ① 项目/环境，验证进屏会重新调 t2h:env。
+    // 判据（读 .lingqu/ui-report.json）：activeScreen=env、envLoads ≥ 2（启动一次 + 进屏一次）、
+    // envDeviceChip 非空；连真机时 envDeviceCount ≥ 1 且胶囊含「真机已连接」。
+    if (mode === 'envdevice') {
+      setTimeout(function(){ try { switchScreen('env'); } catch (e) { /* 切屏失败不中断 */ } }, 1500);
+      setTimeout(function(){ reportUi('envdevice-probe'); }, 3500);
       return;
     }
     if (mode === 'probe') {

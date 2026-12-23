@@ -2873,6 +2873,9 @@ public class UiReportCommand <: CommandHandler {
         // 0.39.179：真机是否连接（-1 未体检 / 0 没连 / >0 在线数）——「工具在 ≠ 设备在」
         o.put("envDeviceCount", JsonInt(argInt(args, "envDeviceCount", -1)))
         o.put("envDeviceSerial", JsonString(argStr(args, "envDeviceSerial", "")))
+        // 真机状态界面体现（0.39.240 后续）：顶栏胶囊文本 + 进屏重探次数（§4-60 两处一起加）
+        o.put("envDeviceChip", JsonString(argStr(args, "envDeviceChip", "")))
+        o.put("envLoads", JsonInt(argInt(args, "envLoads", 0)))
         // 归档留痕（0.39.175）：落档被「从头重跑」搬走过时，界面必须说出来（不是悄悄变空）
         o.put("resumeArchived", JsonInt(argInt(args, "resumeArchived", 0)))
         o.put("resumeArchiveNote", JsonString(argStr(args, "resumeArchiveNote", "")))
