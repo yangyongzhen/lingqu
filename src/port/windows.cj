@@ -1,6 +1,7 @@
 package lingqu.port
 
 import std.collection.*
+import std.fs.*
 import stdx.encoding.json.*
 
 /**
@@ -75,9 +76,12 @@ public func reapplyWindowsOf(confPath: String): String {
  * 现场：`R2-PORT-029` 补上窗口后，黑屏没了、页面也加载了（`OnPageEnd=1`），屏幕却**纯白**——
  * 窗口没有 `url` ⇒ 页面进了 WebView 但不进任何路由，业务 JS 一行没跑。
  *
- * **为什么只报不写**：四个成功移植仓的对比证明 url 属**应用专属**——
- * `hula-ohos` 有 `url: "/login"`（首窗是登录路由），而 `m3u8dl-tauri-ohos` / `note-gen-ohos`
- * 不设 url 也正常。擅自塞一个 url 会把"能跑的工程"改坏（§4-94 同族：没有真实来源就不许写）。
+ * **为什么只报不写**：url 属**应用专属**（首窗要登录态得用 `"/login"` 这类根路由），
+ * 擅自塞一个 url 会把"能跑的工程"改坏（§4-94 同族：没有真实来源就不许写）。
+ * 0.39.242（2026-12-24 note-gen 实测）：旧文案拿 note-gen 当「不设 url 也正常」的例子已作废——
+ * 它缺 url 时 verify 判 `launch/frontend = unknown`（渲染未证实），真机停在应用自己的错误页；
+ * 现在按工程实际给可执行建议：有 `out/index.html` 就建议填 `"url": "index.html"`，
+ * 并提醒「错误页 + ARKWEB-CONSOLE 的 getItem/localStorage TypeError」是 DOM storage 未开，不是 url。
  *
  * 判据一律走 JSON 解析（不做字符串扫描，url 里的括号/转义不会骗过它）：
  *   `app.windows` 是数组，其中任一窗口对象**没有 `url` 键** ⇒ 用 label 点名返回缺口；
@@ -180,9 +184,38 @@ public func windowUrlGapOutcome(confPath: String): RuleOutcome {
         o.note = "窗口都带 url（或没有 windows 数组）——不适用"
         return o
     }
-    o.note = "${gap}：页面会加载、但不进任何路由 ⇒ 真机表现为**白页**" +
-        "（2026-12-11 干净 HuLa 实测：`OnPageEnd=1`、截图纯白、console 零输出）。" +
-        "url 属**应用专属**，不擅自塞——照同一框架的成功移植仓决定：首窗要登录态用 \"/login\" 这类根路由，" +
-        "m3u8dl-tauri-ohos / note-gen-ohos 不设 url 也正常。改完必须 build 重编 .so（tauri.conf.json 是编译期嵌入）"
+    // 0.39.242（2026-12-24 note-gen 实测）：旧文案拿 note-gen 当「不设 url 也正常」的例子已作废；
+    // 有 `out/index.html` 时直接给可执行的建议，并把「错误页 ⇒ 先看 DOM storage」说清。
+    let projRoot = parentPathOf(parentPathOf(confPath))
+    var hasOutIndex = false
+    if (projRoot.size > 0 && exists(Path("${projRoot}/out/index.html"))) {
+        hasOutIndex = true
+    }
+    o.note = "${gap}：页面会加载、但不进任何路由 ⇒ 真机表现为**白页**或停在应用自己的错误页" +
+        "（2026-12-11 干净 HuLa 实测：`OnPageEnd=1`、截图纯白、console 零输出；" +
+        "2026-12-24 note-gen 实测：缺 url 时 verify 判 `launch/frontend = unknown`（渲染未证实））。" +
+        "url 属**应用专属**，不擅自塞——照同一框架的成功移植仓决定：首窗要登录态用 \"/login\" 这类根路由"
+    if (hasOutIndex) {
+        o.note += "；本工程 `out/index.html` 存在 ⇒ 填 `\"url\": \"index.html\"`"
+    }
+    o.note += "。**若是应用自己的错误页**（hilog 的 `ARKWEB-CONSOLE` 有 `getItem`/`localStorage` TypeError）" +
+        "⇒ 那不是 url 问题，是 DOM storage 未开（`@ohos-rs/ability` 的 `DefaultWebview.ets` 补 `.domStorageAccess(true)`）。" +
+        "改完必须 build 重编 .so（tauri.conf.json 是编译期嵌入）"
     return o
+}
+
+/** 取父目录（`/` 与 `\` 都认；到根/无分隔符返回空串）——本包内路径推导用，与 main.cj 的 parentDirOf 同口径 */
+func parentPathOf(p: String): String {
+    let bs = p.toArray()
+    var i = Int64(bs.size) - 1
+    while (i >= 0) {
+        if (bs[i] == 47 || bs[i] == 92) {
+            if (i == 0) {
+                return ""
+            }
+            return p[0..i]
+        }
+        i -= 1
+    }
+    return ""
 }

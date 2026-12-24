@@ -5,6 +5,30 @@
 
 ---
 
+## [0.39.242] - 2026-12-24
+
+**note-gen 一键迁移「知识有、信号不在」的四处补齐：任务书导航 + 环境前置（cargo/hdc 绝对路径）+ 轮次预算对齐 240 + R2-PORT-034 DOM storage 缺位规则 / R2-PORT-030 文案更新；文档口径如实改为 note-gen 75%（均值 84.6%）。**
+
+### Added
+
+- **R2-PORT-034（只报不写，guide）DOM storage 缺位**：`src/port/arkts.cj` 新增 `domStorageGapNoteOf(ohPkgText, domInSource, domInOhModules)` 与 `domStorageGapOutcome(ohosDir)`——`entry/oh-package.json5` 版本依赖 `@ohos-rs/ability` 且 `gen/ohos` 源码树没有 `.domStorageAccess(true)` ⇒ 点名「ArkWeb 默认不开 DOM storage（`localStorage` 为 null ⇒ 前端 `getItem` TypeError ⇒ 真机是应用自己的错误页）」并给 vendored `file:` 处置；只在 `oh_modules` 临时改过也会提示 `ohpm install` 会覆盖。`src/port/rules.cj` 登记、`src/main.cj` port 产出调用。
+- **任务书「工具箱」环境前置**：`AutoPortInput` 增 `cargoPath`/`hdcPath`；`autoport_start` 填 `resolveCargoAbsPath()`（`where`/`which` 解析绝对路径）与 `hdcPathOr()`，任务书写 `export LINGQU_CARGO="<绝对路径>"` 与 `"<hdc 绝对路径>" list targets`（agent 的 bash PATH 里可能没有它们——本轮 `lingqu-cli build` 报「找不到 cargo」、deploy 找不到 hdc，agent 花多轮 find）；返回体回投 `cargoPath`/`hdcPath`。
+- **任务书「读法」指引**：开头加一条——本文件 48 KB / 328 行，而 cjh 单条工具结果会被截到 6000 字（`tool_result_max_chars`）⇒ 不要整份 `read_file`/`cat`（要 8 次以上，上下文一压缩还得重读；本轮任务书被读 56 次 / trace 97 行）；先 `grep -n '^## ' .lingqu/autoport-directive.md` 拿目录，再 `sed -n '起,止p'` 只读需要的节，读过的节不要重读。
+- **任务书导航**：`## 前端起来了但界面报错` 增一条——`verify` 的 `launch`/`frontend = unknown`（渲染未证实 / `windowUrlGap` 非空）时**先查** `hdc shell hilog -x | grep ARKWEB-CONSOLE | grep -E 'TypeError|ReferenceError|Uncaught|Cannot read propert'`；有 `getItem`/`localStorage` 的 TypeError 就是 DOM storage，不是 url 问题。`## 纪律` 增一条——verify fail/unknown 的 note 里已写修法，**直接照它改，别去读灵渠源码**（`verify.cj`/`deploy.cj`/`main.cj`）。
+
+### Changed
+
+- **轮次预算对齐（D-022）**：`AUTOPORT_MAX_ITERATIONS` 40 → **240**、`AUTOPORT_MIN_ITERATIONS` 120 → **240**——任务书写的轮次 = 实际允许的轮次（本轮 agent 跑到第 201 轮被 `maxIterations=200` 截断，DOM storage 与首窗 url 还没修到）。
+- **R2-PORT-030 文案**：去掉过时的「note-gen-ohos 不设 url 也正常」例子；有 `out/index.html` 时建议填 `"url": "index.html"`；提醒「应用自己的错误页 + ARKWEB-CONSOLE 的 getItem/localStorage TypeError」是 DOM storage 未开，不是 url。
+- **文档口径如实修正**：`docs/需求追踪.md` / `docs/A4复核-5样本.md`——note-gen 100% → **75%**（2026-12-24 重跑落档：3/7 通过、1 失败 `platform-api`、3 未测；真机是应用自己的错误页），五样本均值 89.6% → **84.6%**（note-gen <80% 待修），最后对齐 0.39.242；规则面 33 → **34 条**（`R2-PORT-001…034`）同步 README / AI自进化飞轮 / 实施路线图 / 评测报告 / 迁移指南 / P5 方案 / 任务书规范。
+
+### Tests
+
+- 新增回归单测：`src/tests/windows_rule_test.cj`（`domStorageGapNoteOf` 四态 + `windowUrlGapOutcome` 新文案与 `out/index.html` 建议）、`src/tests/directive_spec_test.cj`（任务书含 `LINGQU_CARGO` / hdc 路径 / ARKWEB-CONSOLE 导航 / 「别去读灵渠源码」；没解析到路径时不留假值）。
+- 单测 892 → **894**。
+
+---
+
 ## [0.39.241] - 2026-12-24
 
 **把「进度 100%」与「移植成功」两个口径分开（B1）；verify 把真机错误页 / ArkWeb 控制台 JS 报错判成 fail（B2）；deploy 不再只说「可能纯白」（B3）；R-1 闸把 verify fail 也算未收口（B4）。**

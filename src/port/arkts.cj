@@ -141,3 +141,147 @@ public func arktsUiContextOutcome(abilityPath: String): RuleOutcome {
     o.after = if (fix.changed) { fix.text } else { "" }
     return o
 }
+
+/**
+ * R2-PORT-034（0.39.242，只报不写）：`@ohos-rs/ability` 没开 `.domStorageAccess(true)` ⇒
+ * ArkWeb 默认不开 DOM storage ⇒ `window.localStorage` 是 `null` ⇒ 前端第一处 `getItem` 就 TypeError
+ * ⇒ 真机是**应用自己的错误页**（而 deploy 仍报 `pageLoaded=true`）。
+ *
+ * 现场（2026-12-24 note-gen 真机）：`entry/oh-package.json5` 版本依赖 `@ohos-rs/ability`、
+ * `gen/ohos` 源码树里没有 `domStorageAccess`。任务书有这一节（`## 前端起来了但界面报错`），
+ * 但没有任何规则替 agent 把缺位点出来——agent 拿到 verify 的 unknown 去查了 url 而非 DOM storage。
+ */
+public let DOM_STORAGE_RULE_ID: String = "R2-PORT-034"
+
+/**
+ * 纯函数：DOM storage 缺位判定（空串 = 不适用/已补）。
+ *
+ * 参数：`ohPkgText` = `entry/oh-package.json5` 文本；`domInSource` = 源码树（vendor/自建包）里有没有
+ * `domStorageAccess`；`domInOhModules` = 只在 `oh_modules` 里临时改过（`ohpm install` 会覆盖）。
+ */
+public func domStorageGapNoteOf(ohPkgText: String, domInSource: Bool, domInOhModules: Bool): String {
+    if (!ohPkgText.contains("@ohos-rs/ability")) {
+        return ""
+    }
+    if (domInSource) {
+        return ""
+    }
+    var usesFileDep = false
+    match (ohPkgText.indexOf("\"@ohos-rs/ability\"")) {
+        case Some(at) =>
+            let rest = ohPkgText[(at + 19)..]
+            var line = rest
+            match (rest.indexOf("\n")) {
+                case Some(nl) => line = rest[0..nl]
+                case None => ()
+            }
+            if (line.contains("file:")) {
+                usesFileDep = true
+            }
+        case None => ()
+    }
+    let fix = "把 `@ohos-rs/ability` 的 `DefaultWebview.ets` 的 `Web({...})` 链补 `.domStorageAccess(true)`" +
+        "（临时验证可改 `oh_modules` 里那份；要可复现就 vendored 成 `file:` 依赖：放 " +
+        "`entry/src/main/ets/vendor/ohos-rs-ability`、改 `entry/oh-package.json5`），再 `hap` + `deploy` 复验"
+    if (domInOhModules) {
+        return "只在 `oh_modules` 里临时补了 `.domStorageAccess(true)`（`ohpm install` 会覆盖）——${fix}"
+    }
+    if (usesFileDep) {
+        return "`entry/oh-package.json5` 用了 `file:` 依赖 `@ohos-rs/ability`，但 vendored 包里没有 `.domStorageAccess(true)`——${fix}"
+    }
+    return "`entry/oh-package.json5` 版本依赖 `@ohos-rs/ability`，`gen/ohos` 源码树里没有 `.domStorageAccess(true)` ⇒ " +
+        "ArkWeb 默认不开 DOM storage（`window.localStorage` 是 null ⇒ 前端第一处 `getItem` 就 TypeError ⇒ " +
+        "真机是**应用自己的错误页**，而 deploy 仍报 pageLoaded=true）——${fix}"
+}
+
+/** 目录树下 .ets 文件里是否出现 marker（跳过 oh_modules / build 等大目录；限深度） */
+func etsHasMarkerUnder(dir: String, marker: String, depth: Int64): Bool {
+    if (depth <= 0) {
+        return false
+    }
+    var entries: Array<FileInfo>
+    try {
+        entries = Directory.readFrom(Path(dir))
+    } catch (e: Exception) {
+        return false
+    }
+    for (info in entries) {
+        let name = info.name
+        let child = "${dir}/${name}"
+        if (info.isDirectory()) {
+            if (name == "oh_modules" || name == "node_modules" || name == "build" || name == ".hvigor" || name == "target") {
+                continue
+            }
+            if (etsHasMarkerUnder(child, marker, depth - 1)) {
+                return true
+            }
+            continue
+        }
+        if (name.endsWith(".ets")) {
+            try {
+                if (String.fromUtf8(File.readFrom(child)).contains(marker)) {
+                    return true
+                }
+            } catch (e: Exception) {
+                let _ = e
+            }
+        }
+    }
+    return false
+}
+
+/** `oh_modules` 下 `@ohos-rs/ability` 的 DefaultWebview.ets 是否含 domStorageAccess（临时验证的痕迹） */
+func ohModulesDomStorageOf(ohosDir: String): Bool {
+    let base = "${ohosDir}/oh_modules/.ohpm"
+    var entries: Array<FileInfo>
+    try {
+        entries = Directory.readFrom(Path(base))
+    } catch (e: Exception) {
+        return false
+    }
+    for (info in entries) {
+        if (!info.isDirectory() || !info.name.startsWith("@ohos-rs+ability")) {
+            continue
+        }
+        let f = "${base}/${info.name}/oh_modules/@ohos-rs/ability/src/main/ets/webview/DefaultWebview.ets"
+        if (!exists(Path(f))) {
+            continue
+        }
+        try {
+            if (String.fromUtf8(File.readFrom(f)).contains("domStorageAccess")) {
+                return true
+            }
+        } catch (e: Exception) {
+            let _ = e
+        }
+    }
+    return false
+}
+
+/** R2-PORT-034 的产出（只报不写，guide 档） */
+public func domStorageGapOutcome(ohosDir: String): RuleOutcome {
+    let o = RuleOutcome(DOM_STORAGE_RULE_ID, false, "", "", "")
+    o.tier = T_GUIDE
+    if (!exists(Path(ohosDir))) {
+        o.note = "没有 ${ohosDir}（工程还没生成 ohos 脚手架）——跳过"
+        return o
+    }
+    var pkgPath = "${ohosDir}/entry/oh-package.json5"
+    if (!exists(Path(pkgPath))) {
+        pkgPath = "${ohosDir}/oh-package.json5"
+    }
+    let pkgText = readFixTextOf(pkgPath)
+    if (pkgText.size == 0) {
+        o.note = "读不到 entry/oh-package.json5——跳过"
+        return o
+    }
+    let domInSource = etsHasMarkerUnder("${ohosDir}/entry/src/main/ets", "domStorageAccess", 6)
+    let domInOhModules = ohModulesDomStorageOf(ohosDir)
+    let note = domStorageGapNoteOf(pkgText, domInSource, domInOhModules)
+    if (note.size == 0) {
+        o.note = "DOM storage 已开（或没有 @ohos-rs/ability 依赖）——不适用"
+        return o
+    }
+    o.note = note
+    return o
+}

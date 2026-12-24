@@ -511,7 +511,7 @@ public func autoportEnvMissingDetailOf(items: Array<EnvCheck>, scope: String): S
  * （`src/tests/version_test.cj`：漂了门禁就红，不靠"记得改"）。
  * 发版时 `cjpm.toml` / `cj-tauri.toml` / CHANGELOG / 这里共四处一起改（§6 从三处扩到四处）。
  */
-public let LINGQU_APP_VERSION: String = "0.39.241"
+public let LINGQU_APP_VERSION: String = "0.39.242"
 
 public class EnvCommand <: CommandHandler {
     public init() {}
@@ -1810,8 +1810,11 @@ public class PortCommand <: CommandHandler {
         // 表现为纯黑 + `OnPageBegin/OnPageEnd` 全 0 + wry 的 `load_url` 一次都没被调用。
         result.outcomes.add(windowsOutcome("${srcTauriDir}/tauri.conf.json"))
         // R2-PORT-030（2026-12-11 干净 HuLa 白页）：窗口在、但**没有 url** ⇒ 页面加载了却不进路由。
-        // 只报不写：url 属应用专属（hula-ohos 用 /login，m3u8dl / note-gen 不设也正常）。
+        // 只报不写：url 属应用专属（hula-ohos 用 /login；0.39.242 起按工程给 out/index.html 建议）。
         result.outcomes.add(windowUrlGapOutcome("${srcTauriDir}/tauri.conf.json"))
+        // R2-PORT-034（0.39.242，2026-12-24 note-gen 真机）：`@ohos-rs/ability` 未开 `.domStorageAccess(true)`
+        // ⇒ ArkWeb 不开 DOM storage ⇒ 前端 getItem TypeError ⇒ 真机是应用自己的错误页（只报不写）。
+        result.outcomes.add(domStorageGapOutcome("${srcTauriDir}/gen/ohos"))
         // R2-PORT-031（0.39.227）：应用**源码**里的 Linux 专属门控没排除鸿蒙。020 只管 Cargo 依赖段，
         // 源码跟不上就变成"依赖被摘、引用还在"的连锁报错（cc-switch 实测 77 个错误里 23 个 gtk）。
         result.outcomes.add(linuxGateGapOutcome(ohosRustSrcDir))
@@ -3533,6 +3536,36 @@ func resolveCargoBin(): String {
         let (code, out, _) = executeWithOutput("cargo", ["--version"])
         if (code == 0 && lenientUtf8(out).contains("cargo")) {
             return "cargo"
+        }
+    } catch (e: Exception) {
+        let _ = e
+    }
+    return ""
+}
+
+/**
+ * cargo 的**绝对路径**（0.39.242，任务书环境前置用）：PATH 解析出来只有 `cargo` 这个名字时，
+ * 用 `where cargo` / `which cargo` 换成绝对路径——agent 的 bash 会话 PATH 可能没有它
+ * （2026-12-24 note-gen 实测：`lingqu-cli build` 报「找不到 cargo」）。找不到返回 ""（不编假值）。
+ */
+func resolveCargoAbsPath(): String {
+    let b = resolveCargoBin()
+    if (b == "") {
+        return ""
+    }
+    if (b.contains("/") || b.contains("\\")) {
+        return b
+    }
+    let probe = if (hostIsWindows()) { "where" } else { "which" }
+    try {
+        let (code, out, _) = executeWithOutput(probe, ["cargo"])
+        if (code == 0) {
+            for (line in lenientUtf8(out).replace("\r\n", "\n").split("\n", -1)) {
+                let t = line.trimAscii()
+                if (t.size > 0 && exists(Path(t))) {
+                    return t
+                }
+            }
         }
     } catch (e: Exception) {
         let _ = e
@@ -7549,6 +7582,9 @@ public class AutoPortStartCommand <: CommandHandler {
         inp.stateLines = stateLines
         inp.scope = scope
         inp.knownLessons = lessonsDigest
+        // 0.39.242：cargo / hdc 的绝对路径前置进任务书（agent 的 bash PATH 里可能没有它们）
+        inp.cargoPath = resolveCargoAbsPath()
+        inp.hdcPath = hdcPathOr()
         let directive = buildAutoPortDirective(inp)
 
         // 任务书**落进目标工程**（agent 的 cwd 就是那里），消息里只发短 kickoff。
@@ -7595,6 +7631,9 @@ public class AutoPortStartCommand <: CommandHandler {
         res2.put("iterationBudget", JsonString(iterBudget))
         res2.put("directivePath", JsonString(directivePath))
         res2.put("directiveError", JsonString(directiveErr))
+        // 0.39.242：环境前置的证据位（任务书里真的给了绝对路径没有）
+        res2.put("cargoPath", JsonString(inp.cargoPath))
+        res2.put("hdcPath", JsonString(inp.hdcPath))
         // 真正要发出去的是这条短消息（任务书靠 agent 自己 read）
         res2.put("kickoff", JsonString(kickoff))
         res2.put("kickoffChars", JsonInt(Int64(kickoff.size)))

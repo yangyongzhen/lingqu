@@ -1,7 +1,7 @@
 package lingqu.tests
 
 import lingqu.port.*
-import std.collection.*
+import std.fs.*
 
 /**
  * R2-PORT-029 的单测：`app.windows` 为空 ⇒ 补一条窗口。
@@ -19,8 +19,8 @@ public func testWindowsFixOnlyFillsEmptyAppWindows(): Unit {
     @Assert(fix.size > 0, true)
     @Assert(fix.contains("\"label\": \"main\""), true)
     @Assert(fix.contains("\"width\": 480"), true)
-    // **不**擅自塞 `url`：对照三个成功移植仓 —— m3u8dl / note-gen 的窗口都没有 url 也正常，
-    // 只有 HuLa（托盘优先、首窗是登录路由）必须 `url: "/login"`。url 属应用专属，留给人工/参照仓。
+    // **不**擅自塞 `url`：url 属应用专属——0.39.242 起旧例子（note-gen 不设 url 也正常）已作废，
+    // 现在按工程实际在 R2-PORT-030 的 note 里给建议（有 out/index.html 就填 index.html）。
     @Assert(fix.contains("\"url\""), false)
     @Assert(fix.contains("\"windows\": []"), false)
     // 带空格的写法同样认
@@ -82,4 +82,55 @@ public func testWindowUrlGapRuleIsDetectOnly(): Unit {
         }
     }
     @Assert(registered, true)
+}
+
+/**
+ * R2-PORT-034（0.39.242）：`@ohos-rs/ability` 未开 `.domStorageAccess(true)` ⇒ ArkWeb 默认不开 DOM storage。
+ *
+ * 现场（2026-12-24 note-gen 真机）：`entry/oh-package.json5` 版本依赖 `@ohos-rs/ability`、
+ * `gen/ohos` 源码树里没有 `domStorageAccess` ⇒ `localStorage` 为 null ⇒ 前端 `getItem` TypeError
+ * ⇒ 真机是应用自己的错误页（deploy 仍报 pageLoaded=true）。
+ */
+@Test
+public func testDomStorageGapNote(): Unit {
+    let pkgVer = "{\n  \"dependencies\": {\n    \"@ohos-rs/ability\": \"0.4.0-beta.0\"\n  }\n}\n"
+    let pkgFile = "{\n  \"dependencies\": {\n    \"@ohos-rs/ability\": \"file:./src/main/ets/vendor/ohos-rs-ability\"\n  }\n}\n"
+    let noAbility = "{\"dependencies\": {\"@ohos/hypium\": \"1.0.0\"}}"
+    // 版本依赖 + 源码树没补 ⇒ 点名 DOM storage 并给处置
+    let n1 = domStorageGapNoteOf(pkgVer, false, false)
+    @Assert(n1.contains("domStorageAccess"), true)
+    @Assert(n1.contains("错误页"), true)
+    // 源码树已补 / 没有 @ohos-rs/ability 依赖 ⇒ 不说话
+    @Assert(domStorageGapNoteOf(pkgVer, true, false), "")
+    @Assert(domStorageGapNoteOf(noAbility, false, false), "")
+    // 只在 oh_modules 临时改 ⇒ 提示 ohpm install 会覆盖
+    @Assert(domStorageGapNoteOf(pkgVer, false, true).contains("ohpm install"), true)
+    // file: 依赖但 vendored 包里没补 ⇒ 提示补上
+    @Assert(domStorageGapNoteOf(pkgFile, false, false).contains("file:"), true)
+    // 030 的新文案：不再拿 note-gen 当「不设 url 也正常」，并提醒错误页是 DOM storage
+    let dir = "target/lingqu-test-winurl-0242"
+    try {
+        // 幂等：上次跑留下的 out/index.html 会让「没有 index.html 建议」那条断言假红
+        if (exists(Path("${dir}/out/index.html"))) {
+            remove(Path("${dir}/out/index.html"))
+        }
+        if (!exists(Path("${dir}/src-tauri"))) {
+            Directory.create(Path("${dir}/src-tauri"), recursive: true)
+        }
+        let conf = "${dir}/src-tauri/tauri.conf.json"
+        File.writeTo(conf, ("{\"app\": {\"windows\": [{\"label\": \"main\", \"width\": 480, \"height\": 840}]}}").toArray())
+        let o = windowUrlGapOutcome(conf)
+        @Assert(o.note.contains("note-gen-ohos"), false)
+        @Assert(o.note.contains("domStorageAccess"), true)
+        // 没有 out/index.html 就不给 index.html 建议（不编）
+        @Assert(o.note.contains("\"url\": \"index.html\""), false)
+        if (!exists(Path("${dir}/out"))) {
+            Directory.create(Path("${dir}/out"), recursive: true)
+        }
+        File.writeTo("${dir}/out/index.html", ("<html></html>").toArray())
+        let o2 = windowUrlGapOutcome(conf)
+        @Assert(o2.note.contains("\"url\": \"index.html\""), true)
+    } catch (e: Exception) {
+        let _ = e
+    }
 }

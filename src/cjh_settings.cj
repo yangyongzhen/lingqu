@@ -137,8 +137,14 @@ public func ensureCjhKeepRunning(home: String): String {
 //   ② 先走 **live**（`POST /api/settings`，cjh 自己的界面也走这条）——引擎在跑也能立刻生效；
 //   ③ live 不通才落 `settings.json`（**先备份**，文本定点修补，不重排 JSON），并如实回投"需重启 cjh"。
 
-/** 自动迁移需要的最小轮次预算（整应用迁移实测 41 轮才跑完一半） */
-public let AUTOPORT_MIN_ITERATIONS: Int64 = 120
+/**
+ * 自动迁移需要的最小轮次预算（整应用迁移实测 41 轮才跑完一半）。
+ *
+ * 0.39.242（2026-12-24 note-gen 实测）：120 → 240 —— agent 跑到 **201 轮**时被
+ * `maxIterations=200` 截断，DOM storage 与首窗 url 还没修到（8/8 done 但真机是错误页）。
+ * 240 与 `AUTOPORT_MAX_ITERATIONS` 对齐（任务书写的轮次 = 实际允许的轮次）。
+ */
+public let AUTOPORT_MIN_ITERATIONS: Int64 = 240
 
 /**
  * 纯函数：这段 JSON 用的是哪种写法——**文件里是 `max_iterations`（snake），

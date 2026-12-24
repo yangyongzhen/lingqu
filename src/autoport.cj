@@ -22,8 +22,15 @@ import std.time.*
  * 判定依旧只认落档（`observeTaskStep`）：AI 说"迁好了"不算，`.lingqu/` 里写着才算。
  */
 
-/** 默认轮次预算：够"读落档 → 改码 → 重跑"迭代十几次，又不至于失控烧钱 */
-public let AUTOPORT_MAX_ITERATIONS: Int64 = 40
+/**
+ * 默认轮次预算（0.39.242：40 → 240）。
+ *
+ * 为什么改：任务书一直写「最多 40 轮工具调用」，而 cjh 实际被 `AUTOPORT_MIN_ITERATIONS` 抬到 120/200
+ * ——**说的和实际的不一致**。2026-12-24 note-gen 实测：agent 跑到 201 轮时被 `maxIterations=200`
+ * 截断，DOM storage 与首窗 url 两处还没修到，8/8 done 但真机是错误页。240 给长迁移留出余量，
+ * 同时与 `AUTOPORT_MIN_ITERATIONS` 对齐（抬升下限用同一数字，不再一个说 40 一个说 120）。
+ */
+public let AUTOPORT_MAX_ITERATIONS: Int64 = 240
 
 /** 默认时间预算（分钟）：到点就让 AI 收尾总结，别无限挂着 */
 public let AUTOPORT_MAX_MINUTES: Int64 = 40
@@ -76,6 +83,13 @@ public class AutoPortInput {
     public var projectDir: String = ""
     /** `lingqu-cli` 的绝对路径（找不到给空串——任务书会退化到"用 lingqu-cli 命令名试"） */
     public var cliPath: String = ""
+    /**
+     * 环境前置（0.39.242）：cargo / hdc 的绝对路径。agent 的 bash 会话 PATH 可能没有它们
+     * （2026-12-24 note-gen 实测：`lingqu-cli build` 报「找不到 cargo」、deploy 报找不到 hdc，
+     * agent 花多轮 find 找路径）。空串 = 没解析到 ⇒ 任务书不留假值（§4-94）。
+     */
+    public var cargoPath: String = ""
+    public var hdcPath: String = ""
     /** 真机在不在线：决定它要不要跑 deploy/verify */
     public var device: Bool = false
     public var budget: Int64 = AUTOPORT_MAX_ITERATIONS
@@ -393,7 +407,14 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
         "任务书里的路径都是 `C:/…` 正斜杠形式，照抄即可）\n\n"
     d += "**你是这次迁移的执行者，不是顾问。** 自己读落档、自己改代码、自己重跑工具，"
     d += "直到落档证明迁完；不要输出\"建议你执行…\"然后停下等人。\n"
-    d += "人只在你明确要求时才介入——每次介入都算一次人工干预，验收指标是 **≤5 次/应用**。\n\n"
+    d += "人只在你明确要求时才介入——每次介入都算一次人工干预，验收指标是 **≤5 次/应用**。\n"
+    // 0.39.242（2026-12-24 note-gen 实测）：任务书 48 KB / 328 行，而 cjh 每条工具结果会被截到
+    // 6000 字（tool_result_max_chars）⇒ 整份 read_file 要读 8 次以上，上下文一压缩还得重读
+    // （本轮任务书被读 56 次 / trace 里 97 行）。给「怎么读」的指引：按节读、读过的别重读。
+    d += "**读法（先看这条）**：本文件约 300+ 行、~48 KB，而 cjh 的单条工具结果会被截到 6000 字 ⇒ " +
+        "**不要整份 read_file / cat**（要 8 次以上，上下文一压缩还得重读）。" +
+        "先 `grep -n '^## ' .lingqu/autoport-directive.md` 拿目录，再 " +
+        "`sed -n '起,止p' .lingqu/autoport-directive.md` 只读当前需要的那一节；读过的节不要重读。\n\n"
 
     d += "## 工具箱（在 bash 里直接调用；每条命令都会打印 JSON 并把结果落到 `.lingqu/`）\n"
     if (inp.cliPath.size > 0) {
@@ -431,6 +452,18 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
         "别自己写解析脚本。确实要自己解析落档时，字段**可能缺省或为 null**（某步没跑过时尤其如此）：" +
         "一律先 `(x or [])` / `(x or '')` 再 `len()`——`len(None)` 会让整条命令 exit 1，" +
         "而这一炸往往就是本轮停下来的原因。\n"
+    // 0.39.242（2026-12-24 note-gen 实测）：agent 的 bash 会话 PATH 里没有 cargo / hdc
+    // ⇒ `lingqu-cli build` 报「找不到 cargo（不在 PATH？可用环境变量 LINGQU_CARGO 指定）」、
+    // deploy 找不到 hdc，agent 花好几轮 find /d -name hdc.exe 找路径。把绝对路径直接递到手上。
+    if (inp.cargoPath.size > 0 || inp.hdcPath.size > 0) {
+        d += "**环境前置（bash 里 PATH 可能没有这些；先 export 再跑 CLI，别 find 找路径）**：\n"
+        if (inp.cargoPath.size > 0) {
+            d += "- cargo：`export LINGQU_CARGO=\"${inp.cargoPath}\"`（`build` 报「找不到 cargo」时先 export 这一行）；\n"
+        }
+        if (inp.hdcPath.size > 0) {
+            d += "- hdc：`\"${inp.hdcPath}\" list targets`（deploy/probe 自己会找它，不用传；只有手工 `hdc shell` 时用这条绝对路径）；\n"
+        }
+    }
     // 0.39.108（AGENTS §4-130 的教训）：**能力已经有、说明书没给 = agent 只能瞎摸**。
     // 「原生 UI 能力」这一类缺口重复率极高（选文件/选目录/分享/相册/打开外部应用），而它撞出来的
     // 第一反应往往是"自己开个浏览器/自己猜路径"，白烧一轮人工介入。顺序、铁律、验证三步写死在这里；
@@ -678,6 +711,11 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "  `.lingqu/agent/cli-run.json` 的 `preStep`，再决定要不要重跑。）\n"
     d += "- **不许用总结代替动手**：本项目只认落档证明，不认「迁移现状总结」。失败那步还没跑出结论，\n"
     d += "  就不要写状态报告式收尾——那是顾问的行为，八步会一直停在原地（2026-12-06 实测）。\n"
+    // 0.39.242（2026-12-24 note-gen 实测）：最后几十轮在读 lingqu 自己的源码（main.cj/deploy.cj/verify.cj）
+    // 去研究判定怎么算的，DOM storage 与 url 两处一直没修 ⇒ 轮次打满、8/8 done 但真机是错误页。
+    d += "- **verify 的 fail/unknown 项 note 里已经写了修法——直接照它改，别去读灵渠源码**" +
+        "（`lingqu` 的 `verify.cj`/`deploy.cj`/`main.cj` 等）：读判定实现不会让失败项通过，只会烧光轮次；" +
+        "note 说「补 url」就去补 url，note 说「DOM storage」就去补 `.domStorageAccess(true)`。\n"
     d += "- 单条命令要能自己结束：别写会长时间挂住的扫描/交互式命令；"
     d += "估算超过 2 分钟的命令先说明理由再跑。\n\n"
 
@@ -786,6 +824,8 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     // 了事。这不是加新能力，是把已经有结论的东西写进 agent 唯一必读的入口（与 §4-130 同族：
     // 能力已经有、说明书没给 = 它只能瞎摸）。
     d += "## 平台 API 降级落地（`platform-api` 判 fail 时按这张表做）\n"
+    d += "逐条改法与代码模板（8 类 API：沙箱根 / `HOME` / `temp_dir` / `Command` / opener / clipboard / dialog / tray）见 "
+    d += skillRefPointerFor("platform-api-degrade") + "（先读它再动手）。\n"
     d += "`verify` 报 `platform-api` fail 时，它列的就是**命中了、但鸿蒙分支是空壳**的那几类。"
     d += "**空壳 = `Ok(None)` / `Some(None)` / `return None` / `todo!()` / `unimplemented!()` / "
     d += "返回桌面风格路径**，一律算没落地（判空要认这些包装形态，别只看裸 `None`）。\n"
@@ -932,6 +972,11 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "  · 临时验证：给 `gen/ohos/oh_modules/.ohpm/@ohos-rs+ability@<ver>/…/DefaultWebview.ets` 的 "
     d += "`Web(...)` 链补一行 `.domStorageAccess(true)`，再 `hap` + `deploy`（hvigor 会重编 ArkTS）；\n"
     d += "  · 要可复现：把该包 vendored 成本地 `file:` 依赖（或换带该属性的版本）——`ohpm install` 会把手改覆盖掉；\n"
+    d += "- **怎么知道是这一类（0.39.242）**：`verify` 的 `launch`/`frontend` 是 `unknown`"
+    d += "（note 写「渲染**未证实**」/`windowUrlGap` 非空）时，**先查 ArkWeb 控制台报错**："
+    d += "`\"<hdc 绝对路径>\" shell hilog -x | grep ARKWEB-CONSOLE | grep -E 'TypeError|ReferenceError|Uncaught|Cannot read propert'`"
+    d += "（hdc 路径见「工具箱」的环境前置）。有 `getItem`/`localStorage` 的 TypeError ⇒ **就是本节（DOM storage）**，"
+    d += "不是 url 问题；一条 JS 报错都没有，才去按「补 url / 白页」查；\n"
     d += "- 判据：hilog 的 `ARKWEB-CONSOLE` 不再有 `getItem` 报错，且**截图**是正常业务界面。\n"
     d += "- **别被 `pageLoaded=false` 骗**：deploy 只抓 40 行 hilog，页面稍慢一点 `OnPageEnd` 还没出来就判 false。"
     d += "先 `hdc shell pidof <bundle>` + 截图；进程活着、界面正常就复跑一次 deploy 拿读数，别急着重编。\n\n"

@@ -76,6 +76,7 @@ lingqu-cli probe  --path . --auto --max 8   # 真机点一下再判定
 | [pitfalls.md](references/pitfalls.md) | **起来即退 / `.so` 一加载就 abort / 白屏**先读；另按报错原文索引（`Name mismatch` 是告警、段作用域、EPERM…） |
 | [startup-and-first-screen.md](references/startup-and-first-screen.md) | **界面不对先读**：取证、早期 hook、EPERM、`defaultPage`×label；**进程起来就退**先按隔离法（换旧 `.so`）判是谁的问题 |
 | [native-ui-bridge.md](references/native-ui-bridge.md) | **命令是空壳**：桥骨架、主线程铁律、uri≠路径 |
+| [platform-api-degrade.md](references/platform-api-degrade.md) | **`platform-api` 判 fail**：8 类 API 降级改法（沙箱根 / temp_dir / Command / opener / clipboard / dialog）与复验判据 |
 | [plugin-adaptation.md](references/plugin-adaptation.md) | 插件无对应物：cfg 门控 → 三层适配 → limit |
 | [device-probe.md](references/device-probe.md) | 真机证明功能可用：闭环六步 |
 | [cli-and-selfcheck.md](references/cli-and-selfcheck.md) | 全量命令 / 查文档 / 拉 skills |

@@ -174,3 +174,32 @@ public func testSpecDocListsEveryClause(): Unit {
     }
     @Assert(sectionsTextOf(directiveGapsOf(doc, all.toArray())), "")
 }
+
+/**
+ * 0.39.242（2026-12-24 note-gen 实测）：
+ * ① 任务书把 cargo/hdc 绝对路径前置进「工具箱」（agent 的 bash PATH 里没有它们）；
+ * ② 「前端起来了但界面报错」给导航：verify unknown/渲染未证实时先 grep ARKWEB-CONSOLE；
+ * ③ 「纪律」加一条：verify fail/unknown 的 note 已写修法，直接照它改，别读灵渠源码。
+ */
+@Test
+public func testDirectiveCarriesEnvPathsAndNavigation(): Unit {
+    let inp = AutoPortInput()
+    inp.project = "note-gen"
+    inp.projectDir = "C:/Users/yang/lingqu-workspaces/note-gen"
+    inp.cargoPath = "C:/cargo/bin/cargo.exe"
+    inp.hdcPath = "C:/ohos/toolchains/hdc.exe"
+    let d = buildAutoPortDirective(inp)
+    @Assert(d.contains("LINGQU_CARGO=\"C:/cargo/bin/cargo.exe\""), true)
+    @Assert(d.contains("C:/ohos/toolchains/hdc.exe"), true)
+    @Assert(d.contains("ARKWEB-CONSOLE"), true)
+    @Assert(d.contains("别去读灵渠源码"), true)
+    @Assert(d.contains("platform-api-degrade"), true)
+    // 0.39.242：任务书 48KB × cjh 工具结果截 6000 字 ⇒ 必须给「按节读」的指引
+    @Assert(d.contains("读法（先看这条）"), true)
+    @Assert(d.contains("grep -n '^## ' .lingqu/autoport-directive.md"), true)
+    // 没解析到路径时不留假值（§4-94）
+    let inp2 = AutoPortInput()
+    inp2.project = "note-gen"
+    inp2.projectDir = "C:/Users/yang/lingqu-workspaces/note-gen"
+    @Assert(buildAutoPortDirective(inp2).contains("LINGQU_CARGO=\""), false)
+}
