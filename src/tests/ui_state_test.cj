@@ -1,6 +1,7 @@
 package lingqu.tests
 
 import lingqu.*
+import std.fs.*
 
 /*
  * 启动带回上次工程：**落档即真值**（0.39.44）。
@@ -140,4 +141,45 @@ public func testUiReportLogRotateDue(): Unit {
     // limit <= 0 = 关掉滚动（测试与"想保留全量"的场景）
     @Assert(!uiReportLogRotateDueOf(limit * 10, 0))
     @Assert(!uiReportLogRotateDueOf(limit * 10, -1))
+}
+
+/*
+ * 真机连接状态刷新回归（用户实测 2026-12-23）：
+ * 现场：USB 真机在线（`hdc list targets` 有设备，CLI `t2h:env` 回 deviceCount=1），
+ * 但界面「① 项目/环境」显示「没检测到鸿蒙真机」。根因：`loadEnv()` 只在启动与点「重新体检」时调用，
+ * 切屏到 env 不重新体检，界面一直显示启动时的旧快照（`envDeviceCount=0`）。
+ * 判据：进屏必须重新 loadEnv；顶栏要有真机胶囊（已连接/未连接）；ui_report 字段两处同源。
+ */
+@Test
+public func testEnvScreenReProbesDeviceAndTopbarShowsIt(): Unit {
+    let html = String.fromUtf8(File.readFrom("assets/ui/index.html"))
+    let mainSrc = String.fromUtf8(File.readFrom("src/main.cj"))
+    // 顶栏真机胶囊存在，且有两态文案
+    @Assert(html.contains("id=\"chipDev\""), true)
+    @Assert(html.contains("真机已连接"), true)
+    @Assert(html.contains("真机未连接"), true)
+    // 顶栏精简（用户实测 2026-12-23）：版本/环境/真机/引擎状态统一收进左下角 .rail-f，
+    // 顶栏不再有状态胶囊与版本徽标（否则 48px 一行又挤又重复）
+    @Assert(html.contains("<div class=\"chip\""), false)
+    @Assert(html.contains("id=\"appVer\""), false)
+    @Assert(html.contains("class=\"rail-f\""), true)
+    @Assert(html.contains("id=\"txtEnv\""), true)
+    // 进入 ① 项目/环境 必须重新体检（不能只刷最近项目）
+    @Assert(html.contains("if (name === 'env') {"), true)
+    @Assert(html.contains("try { loadEnv(); }"), true)
+    // LINGQU_UI_PROBE=envdevice 自检入口
+    @Assert(html.contains("mode === 'envdevice'"), true)
+    // 白名单两处同源（§4-60）
+    @Assert(html.contains("envDeviceChip:"), true)
+    @Assert(mainSrc.contains("o.put(\"envDeviceChip\""), true)
+    @Assert(html.contains("envLoads:"), true)
+    @Assert(mainSrc.contains("o.put(\"envLoads\""), true)
+    @Assert(html.contains("topbarChips:"), true)
+    @Assert(mainSrc.contains("o.put(\"topbarChips\""), true)
+    @Assert(html.contains("topbarVersion:"), true)
+    @Assert(mainSrc.contains("o.put(\"topbarVersion\""), true)
+    @Assert(html.contains("railStatusRows:"), true)
+    @Assert(mainSrc.contains("o.put(\"railStatusRows\""), true)
+    @Assert(html.contains("railEnvText:"), true)
+    @Assert(mainSrc.contains("o.put(\"railEnvText\""), true)
 }

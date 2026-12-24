@@ -511,7 +511,7 @@ public func autoportEnvMissingDetailOf(items: Array<EnvCheck>, scope: String): S
  * （`src/tests/version_test.cj`：漂了门禁就红，不靠"记得改"）。
  * 发版时 `cjpm.toml` / `cj-tauri.toml` / CHANGELOG / 这里共四处一起改（§6 从三处扩到四处）。
  */
-public let LINGQU_APP_VERSION: String = "0.39.239"
+public let LINGQU_APP_VERSION: String = "0.39.240"
 
 public class EnvCommand <: CommandHandler {
     public init() {}
@@ -2825,6 +2825,11 @@ public class UiReportCommand <: CommandHandler {
         // 这三条就是"非最大化窗口下顶部不折叠/不溢出"的自动判据（§4-60：两处一起加）。
         o.put("topbarH", JsonInt(argInt(args, "topbarH", 0)))
         o.put("titlebarOverflow", JsonBool(argBool(args, "titlebarOverflow", false)))
+        // 顶栏精简（0.39.240 后续）：顶栏胶囊/版本徽标计数与左下角状态行（§4-60 两处同源）
+        o.put("topbarChips", JsonInt(argInt(args, "topbarChips", 0)))
+        o.put("topbarVersion", JsonInt(argInt(args, "topbarVersion", 0)))
+        o.put("railStatusRows", JsonInt(argInt(args, "railStatusRows", 0)))
+        o.put("railEnvText", JsonString(argStr(args, "railEnvText", "")))
         o.put("projNoteLines", JsonInt(argInt(args, "projNoteLines", 0)))
         o.put("projNoteClipped", JsonBool(argBool(args, "projNoteClipped", false)))
         o.put("projNoteText", JsonString(argStr(args, "projNoteText", "")))
@@ -2873,6 +2878,9 @@ public class UiReportCommand <: CommandHandler {
         // 0.39.179：真机是否连接（-1 未体检 / 0 没连 / >0 在线数）——「工具在 ≠ 设备在」
         o.put("envDeviceCount", JsonInt(argInt(args, "envDeviceCount", -1)))
         o.put("envDeviceSerial", JsonString(argStr(args, "envDeviceSerial", "")))
+        // 真机状态界面体现（0.39.240 后续）：顶栏胶囊文本 + 进屏重探次数（§4-60 两处一起加）
+        o.put("envDeviceChip", JsonString(argStr(args, "envDeviceChip", "")))
+        o.put("envLoads", JsonInt(argInt(args, "envLoads", 0)))
         // 归档留痕（0.39.175）：落档被「从头重跑」搬走过时，界面必须说出来（不是悄悄变空）
         o.put("resumeArchived", JsonInt(argInt(args, "resumeArchived", 0)))
         o.put("resumeArchiveNote", JsonString(argStr(args, "resumeArchiveNote", "")))
@@ -3032,6 +3040,25 @@ public class UiReportCommand <: CommandHandler {
         o.put("reportRiskRows", JsonInt(argInt(args, "reportRiskRows", 0)))
         o.put("reportRiskHi", JsonInt(argInt(args, "reportRiskHi", 0)))
         o.put("reportRiskSum", JsonString(argStr(args, "reportRiskSum", "")))
+        // #36 文档↔补丁关联卡片（0.39.240）：④/⑦ 卡片加载态/计数/展开读数与 refs 探针（§4-60 两处一起加）
+        o.put("refsPortLoaded", JsonBool(argBool(args, "refsPortLoaded", false)))
+        o.put("refsPortCount", JsonInt(argInt(args, "refsPortCount", 0)))
+        o.put("refsPortAdopted", JsonInt(argInt(args, "refsPortAdopted", 0)))
+        o.put("refsPortUnadopted", JsonInt(argInt(args, "refsPortUnadopted", 0)))
+        o.put("refsPortCards", JsonInt(argInt(args, "refsPortCards", 0)))
+        o.put("refsPortOpen", JsonInt(argInt(args, "refsPortOpen", 0)))
+        o.put("refsPortNote", JsonString(argStr(args, "refsPortNote", "")))
+        o.put("refsReportLoaded", JsonBool(argBool(args, "refsReportLoaded", false)))
+        o.put("refsReportCount", JsonInt(argInt(args, "refsReportCount", 0)))
+        o.put("refsReportAdopted", JsonInt(argInt(args, "refsReportAdopted", 0)))
+        o.put("refsReportUnadopted", JsonInt(argInt(args, "refsReportUnadopted", 0)))
+        o.put("refsReportCards", JsonInt(argInt(args, "refsReportCards", 0)))
+        o.put("refsReportOpen", JsonInt(argInt(args, "refsReportOpen", 0)))
+        o.put("refsReportFold", JsonInt(argInt(args, "refsReportFold", -1)))
+        o.put("refsReportSum", JsonString(argStr(args, "refsReportSum", "")))
+        o.put("refsReviewed", JsonInt(argInt(args, "refsReviewed", 0)))
+        o.put("refsProbe", JsonInt(argInt(args, "refsProbe", 0)))
+        o.put("refsProbeFail", JsonString(argStr(args, "refsProbeFail", "")))
         // 卡片顺序与矩阵标题（0.39.47）：断言"迁移矩阵在风险等级下面"且标题不含「5 样本」「T7-3」
         o.put("reportOrder", JsonString(argStr(args, "reportOrder", "")))
         o.put("reportMatrixTitle", JsonString(argStr(args, "reportMatrixTitle", "")))
@@ -6077,6 +6104,9 @@ public class ReportCommand <: CommandHandler {
         stats.put("verifyScope", JsonString(facts.verifyScope))
         stats.put("humanAccepted", JsonInt(facts.humanAccepted))
         stats.put("evidenceCount", JsonInt(facts.evidenceCount))
+        stats.put("docRefCount", JsonInt(facts.docRefCount))
+        stats.put("docRefAdopted", JsonInt(facts.docRefAdopted))
+        stats.put("docRefUnadopted", JsonInt(facts.docRefUnadopted))
 
         var artArr = JsonArray()
         for (entry in doc.artifacts) {
@@ -6191,6 +6221,9 @@ func reportJson(doc: ReportDoc, facts: MigrationFacts, outMd: String, outHtml: S
     stats.put("humanAccepted", JsonInt(facts.humanAccepted))
     stats.put("humanIgnored", JsonInt(facts.humanIgnored))
     stats.put("evidenceCount", JsonInt(facts.evidenceCount))
+    stats.put("docRefCount", JsonInt(facts.docRefCount))
+    stats.put("docRefAdopted", JsonInt(facts.docRefAdopted))
+    stats.put("docRefUnadopted", JsonInt(facts.docRefUnadopted))
     root.put("stats", stats)
     var files = JsonObject()
     files.put("md", JsonString(outMd))
@@ -8675,6 +8708,8 @@ public func build(): AppSpec {
             app.register("t2h:capability", CapabilityCommand())
             app.register("t2h:pr_prepare", PrPrepareCommand())
     app.register("t2h:notes", NotesCommand())
+    // 0.39.240（#36）：文档↔补丁关联（④ 改造执行屏 / ⑦ 报告屏可展开卡片只读回读；写入仍走 CLI）
+    app.register("t2h:refs", RefsCommand())
         app.register("t2h:build", BuildCommand())
         app.register("t2h:hap", HapCommand())
         app.register("t2h:sign", SignCommand())
@@ -9063,6 +9098,154 @@ func putLessonsInto(res: JsonObject, lessons: ArrayList<LessonNote>): Unit {
     }
     res.put("count", JsonInt(Int64(lessons.size)))
     res.put("lessons", arr)
+}
+
+/**
+ * t2h:refs / lingqu-cli refs（0.39.240，issue #36）：鸿蒙文档 ↔ 补丁关联（事实层落档）。
+ *
+ * 为什么是事实层命令而不是新 UI：agent 检索完文档、改了补丁后要能一条命令把关联落盘，
+ * 供报告引用与复查；不改源码、幂等（同 docId+api+patch 覆盖更新）。
+ *
+ * action：
+ *   · `list`（默认）：读 `.lingqu/refs/<工程>.json`
+ *   · `append` / `record`：`--body`/`--body-file <UTF-8 JSON>`（单条对象 / 数组 / {"items":[…]}），
+ *     字段 docId / docTitle / docUrl / api / files / patch / quote / adopted / verifyRef / note；
+ *     `adopted:false` = 检索后未采用（单独标明）
+ *   · `review`：`--patch <补丁位置/文件/规则号>`（也认 --file / --doc）→ 直接返回原文摘录
+ *     与后续设备验证记录（读 `.lingqu/verify/<工程>.json`，不需要再调模型）
+ */
+public class RefsCommand <: CommandHandler {
+    public init() {}
+
+    public func handle(_: String, args: JsonObject, _: IpcContext): JsonValue {
+        var path = argStr(args, "path", "")
+        if (path.size == 0) {
+            path = envOr("LINGQU_SCAN_PATH", "")
+        }
+        if (path.size == 0) {
+            path = "."
+        }
+        let projName = sanitizeFileName(projectNameOf(path))
+        var res = JsonObject()
+        let rawAction = argStr(args, "action", "")
+        let action = if (rawAction.size == 0) {
+            "list"
+        } else {
+            rawAction
+        }
+        if (action == "append" || action == "record") {
+            let bodyPath = firstNonEmptyArgOf(args, "body", "body-file")
+            if (bodyPath.size == 0) {
+                res.put("ok", JsonBool(false))
+                res.put("error", JsonString("refs append 需要 --body-file <UTF-8 JSON 文件>（中文内容走文件，§4-119）"))
+                return res
+            }
+            var bodyText = ""
+            var readErr = ""
+            try {
+                bodyText = lenientUtf8(File.readFrom(bodyPath))
+            } catch (e: Exception) {
+                readErr = "${e}"
+            }
+            if (readErr.size > 0) {
+                res.put("ok", JsonBool(false))
+                res.put("error", JsonString("读不了 --body-file：${readErr}"))
+                return res
+            }
+            let incoming = parseDocRefBody(bodyText)
+            if (incoming.size == 0) {
+                res.put("ok", JsonBool(false))
+                res.put("error", JsonString("body 解析不出条目（需要 JSON 对象 / 数组 / {\"items\":[…]}）"))
+                return res
+            }
+            var missing = ""
+            var idx: Int64 = 0
+            for (r in incoming) {
+                idx += 1
+                if (r.docId.size == 0) {
+                    missing += "第${idx}条缺 docId（文档标识必填）；"
+                }
+            }
+            if (missing.size > 0) {
+                res.put("ok", JsonBool(false))
+                res.put("error", JsonString(missing + "（文档标识取自 searchDocuments 结果的 parent；知识库未命中就注明并按经验推断）"))
+                return res
+            }
+            let saved = appendDocRefs(path, projName, incoming, nowText())
+            let all = loadDocRefs(path, projName)
+            res.put("ok", JsonBool(!saved.startsWith("error:")))
+            res.put("result", JsonString(saved))
+            res.put("project", JsonString(projName))
+            res.put("path", JsonString(refsPathOf(path, projName)))
+            res.put("incoming", JsonInt(Int64(incoming.size)))
+            res.put("count", JsonInt(Int64(all.size)))
+            res.put("adopted", JsonInt(docRefsAdoptedCount(all)))
+            res.put("unadopted", JsonInt(docRefsUnadoptedCount(all)))
+            res.put("summary", JsonString(docRefsSummaryLine(all)))
+            putDocRefsInto(res, all)
+            eprintln("[lingqu][refs] ${projName}: ${saved}")
+            return res
+        }
+        if (action == "review") {
+            var query = firstNonEmptyArgOf(args, "patch", "file")
+            if (query.size == 0) {
+                query = argStr(args, "doc", "").trimAscii()
+            }
+            if (query.size == 0) {
+                res.put("ok", JsonBool(false))
+                res.put("error", JsonString("refs review 需要 --patch <补丁位置/文件名/规则号>（也认 --file / --doc）"))
+                return res
+            }
+            let all = loadDocRefs(path, projName)
+            let matches = matchDocRefsOf(all, query)
+            let verifyPath = resolveLqPath(path, "verify/${projName}.json")
+            var hits = ArrayList<VerifyHit>()
+            match (readJsonOrNone(verifyPath)) {
+                case Some(root) => hits = verifyHitsForDocRefsOf(root, matches, query)
+                case None => ()
+            }
+            let text = renderDocRefReviewText(projName, query, matches, hits)
+            res.put("ok", JsonBool(true))
+            res.put("project", JsonString(projName))
+            res.put("query", JsonString(query))
+            res.put("refsPath", JsonString(refsPathOf(path, projName)))
+            res.put("matchCount", JsonInt(Int64(matches.size)))
+            res.put("verifyHitCount", JsonInt(Int64(hits.size)))
+            res.put("text", JsonString(text))
+            putDocRefsInto(res, matches)
+            var hitArr = JsonArray()
+            for (h in hits) {
+                var ho = JsonObject()
+                ho.put("id", JsonString(h.id))
+                ho.put("title", JsonString(h.title))
+                ho.put("verdict", JsonString(h.verdict))
+                ho.put("note", JsonString(h.note))
+                ho.put("evidence", JsonString(h.evidence))
+                hitArr.add(ho)
+            }
+            res.put("verifyHits", hitArr)
+            eprintln("[lingqu][refs] ${projName}: review '${query}' → ${matches.size} 条关联 / ${hits.size} 条设备验证记录")
+            return res
+        }
+        let all = loadDocRefs(path, projName)
+        res.put("ok", JsonBool(true))
+        res.put("project", JsonString(projName))
+        res.put("path", JsonString(refsPathOf(path, projName)))
+        res.put("count", JsonInt(Int64(all.size)))
+        res.put("adopted", JsonInt(docRefsAdoptedCount(all)))
+        res.put("unadopted", JsonInt(docRefsUnadoptedCount(all)))
+        res.put("summary", JsonString(docRefsSummaryLine(all)))
+        putDocRefsInto(res, all)
+        return res
+    }
+}
+
+func putDocRefsInto(res: JsonObject, items: ArrayList<DocRef>): Unit {
+    var arr = JsonArray()
+    for (r in items) {
+        arr.add(docRefToJson(r))
+    }
+    res.put("refs", arr)
 }
 
 /**

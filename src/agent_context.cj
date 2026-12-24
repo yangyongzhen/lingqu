@@ -69,6 +69,7 @@ public func agentContextBodyWith(projName: String, projDir: String, cliPath: Str
     text += "| `.lingqu/verify/${projName}.json` | 功能清单 + 可用率 + 证据 |\n"
     text += "| `.lingqu/port/${projName}/decisions.json` | 人工决策留痕（采纳/忽略） |\n"
     text += "| `.lingqu/report/${projName}.md` | 三段式迁移报告 |\n"
+    text += "| `.lingqu/refs/${projName}.json` | 鸿蒙文档↔补丁关联（docId/api/files/patch/是否采用；`lingqu-cli refs`） |\n"
     text += "| `.lingqu/migrate/${projName}.md` | 上一次一键迁移的结果卡 |\n"
     text += "| `.lingqu/<步骤>/${projName}.log` | 该步骤的原始日志（build/hap/sign/deploy/verify 有） |\n\n"
     text += "（8 步断点板 `.lingqu/tasks.json` 也**在本工程根**，跟着工程走；用 `resume` 命令读它即可。）\n\n"

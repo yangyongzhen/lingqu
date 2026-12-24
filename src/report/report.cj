@@ -477,6 +477,12 @@ public class MigrationFacts {
     // 本地经验（0.39.55）：agent 自己记下来的踩坑条数 + 一句话摘要（空 = 一条都没有，不编）
     public var lessonCount: Int64 = 0
     public var lessonsLine: String = ""
+    // 鸿蒙文档↔补丁关联（0.39.240 #36）：事实层落档 `.lingqu/refs/<工程>.json` 汇总
+    public var docRefCount: Int64 = 0
+    public var docRefAdopted: Int64 = 0
+    public var docRefUnadopted: Int64 = 0
+    public var docRefsAdoptedLine: String = ""
+    public var docRefsUnadoptedLine: String = ""
 }
 
 /** 人工介入计数结果（A3 口径：accepted 才算一次介入） */
@@ -574,6 +580,13 @@ public func buildReport(facts: MigrationFacts): ReportDoc {
     // 0.39.55：agent 自己记的踩坑经验（`.lingqu/notes/`）——"这次学到了什么"也要进报告
     if (facts.lessonCount > 0 && facts.lessonsLine != "") {
         did.lines.add(facts.lessonsLine)
+    }
+    // 0.39.240（#36）：文档↔补丁关联。采用与「检索未采用」分两行写——未采用的结果单独标明
+    if (facts.docRefAdopted > 0 && facts.docRefsAdoptedLine != "") {
+        did.lines.add(facts.docRefsAdoptedLine)
+    }
+    if (facts.docRefUnadopted > 0 && facts.docRefsUnadoptedLine != "") {
+        did.lines.add(facts.docRefsUnadoptedLine)
     }
     if (facts.verifyCovered > 0) {
         did.lines.add("移植验收项通过 ${facts.verifyFeaturePass}/${facts.verifyCovered} 项（分母只算有结论的移植项）")

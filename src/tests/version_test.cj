@@ -50,10 +50,10 @@ public func testAppVersionMatchesCjpmToml(): Unit {
 @Test
 public func testUiExposesVersionPlaceholders(): Unit {
     let html = String.fromUtf8(File.readFrom("assets/ui/index.html"))
-    // 占位符必须在：删掉它们等于把版本号又藏起来
-    @Assert(html.contains("id=\"appVer\""), true)
+    // 版本只在左下角状态区显示一处（用户实测：顶栏重复且拥挤，不再放 appVer 徽标）
     @Assert(html.contains("id=\"txtAppVer\""), true)
     @Assert(html.contains("id=\"txtFwVer\""), true)
+    @Assert(html.contains("id=\"appVer\""), false)
     // 旧假值必须消失（§4-94：没有真实来源就不写，宁缺勿假）
     @Assert(html.contains("骨架 0.2.0"), false)
     // 回投字段的前端侧（§4-60 两处联动之一）

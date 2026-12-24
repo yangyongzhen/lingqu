@@ -1,0 +1,36 @@
+{
+  "schema": "lingqu/refs/v1",
+  "project": "EcoPaste",
+  "items": [
+    {
+      "docId": "alliance/document/cn/harmonyos-guides/get-pastedata-permission-guidelines",
+      "docTitle": "申请访问剪贴板权限",
+      "docUrl": "https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/get-pastedata-permission-guidelines",
+      "api": "ohos.permission.READ_PASTEBOARD / pasteboard.getSystemPasteboard().getDataSync()",
+      "files": [
+        "src-tauri/src/ohos_bridge.rs",
+        "src-tauri/gen/ohos/entry/src/main/ets/entryability/EntryAbility.ets",
+        "src-tauri/gen/ohos/entry/src/main/module.json5"
+      ],
+      "patch": "read_clipboard 桥（R3-015 扫到 clipboard-rs 后改走 @ohos.pasteboard）+ READ_PASTEBOARD 声明（真机 9568289 拒装后撤掉、能力登记 limit）",
+      "quote": "ohos.permission.READ_PASTEBOARD是受限的user_grant（用户授权）权限，使用自定义控件的应用申请此权限后，在用户授权场景下可访问剪贴板内容。",
+      "adopted": true,
+      "verifyRef": ".lingqu/verify/EcoPaste.json#platform-api（实测笔记 docs/踩坑清单.md §4-190 / §4-191）",
+      "note": "检索到文档后才按 user_grant 写声明；真机声明即拒装（9568289）与文档不符 ⇒ 结论以真机为准，能力登记 limit（未授权 getDataSync 静默返回空、不报错）。",
+      "at": "2026-12-23"
+    },
+    {
+      "docId": "alliance/document/cn/harmonyos-guides/use-pasteboard-to-copy-and-paste",
+      "docTitle": "使用剪贴板进行复制粘贴",
+      "docUrl": "https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/use-pasteboard-to-copy-and-paste",
+      "api": "安全控件 PasteButton（免 READ_PASTEBOARD 权限）",
+      "files": [],
+      "patch": "",
+      "quote": "剪贴板提供了安全控件和用户授权ohos.permission.READ_PASTEBOARD权限两种授权方式。",
+      "adopted": false,
+      "verifyRef": "docs/进度记录.md 0.39.133 §八",
+      "note": "检索到但未采用：安全控件要求用户真实点击，救不了后台自动采集（且需在 ArkWeb 上叠一层原生 UI）。",
+      "at": "2026-12-23"
+    }
+  ]
+}

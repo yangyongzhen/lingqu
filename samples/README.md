@@ -38,5 +38,6 @@ cat .lingqu/scan/<工程名>.json | jq '.confidence'      # C2 / missed / extra 
 | 文件 | 是什么 | 为什么留 |
 |---|---|---|
 | `habit-tree-scan-before-c2.json` | 0.7.0（补 C2 规则前）的 habit-tree 扫描结果，R=20 | 证明第一轮 C2=83.3% 的**漏识别是从真实 diff 里发现的**，不是编的 |
+| `refs-ecopaste-clipboard.json` | 0.39.133 EcoPaste 剪贴板 KMS 检索的真实回填（`lingqu/refs/v1`：采用 1 / 检索未采用 1；docId 与原文摘录取自 `harmonyos_developer_knowledge`） | #36 要求「先挑一条检索确实改变了修改方案的记录补齐关联」的样例，`doc_refs_test` 会钉住可解析与未采用单独标明 |
 
 > 新的快照命名约定：`<工程名>-scan-<里程碑>.json`，并在 `docs/进度记录.md` 里写清它对应哪一轮。
