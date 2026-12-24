@@ -5,6 +5,30 @@
 
 ---
 
+## [0.39.241] - 2026-12-24
+
+**把「进度 100%」与「移植成功」两个口径分开（B1）；verify 把真机错误页 / ArkWeb 控制台 JS 报错判成 fail（B2）；deploy 不再只说「可能纯白」（B3）；R-1 闸把 verify fail 也算未收口（B4）。**
+
+### Changed
+
+- **B1 口径分离（结论与进度）**：
+  - `src/autoport.cj`：新增 `verifyBriefOf(pass, fail, unknown, total)` / `verifyAllPassedOf(...)` / `autoportVerdictWithVerify(...)`；`autoportVerdict` 改为委托。**「全部通过」只在移植验收也全过（fail=0、unknown=0）时才用**；有 fail/未测写「N 步均有结论；移植验收 3/7 通过（失败 1、未测 3）」；没跑过 verify 写「N 步均有结论（移植验收未跑）」。
+  - `src/main.cj`：新增 `verifyStatsOfProject`（读 `.lingqu/verify/<工程>.json` 的 `stats`，读不到给全 0 不编数字）；`t2h:autoport_status` 与 `t2h:migrate_status` 都并列回投 `verifyPass/verifyFail/verifyUnknown/verifyTotal/verifyText`；`ui_report` 白名单新增 `migrateVerifyText`（前后端两处同源，§4-60）。
+  - `assets/ui/index.html`：进度卡头部新增 `#migrateVerify` 显示 verify 口径（`renderMigrate` 回填、换工程清空、`reportUi` 回投 `migrateVerifyText`）；「继续」按钮只在 verdict 含「全部通过」时隐藏（有 fail/未测时仍可续跑）。
+- **B3 deploy 文案与落档**：`src/compiler/deploy.cj` 的 `renderUnprovenNoteOf` 改为「屏幕可能纯白（白页）或停在应用自己的错误页（看 hilog 的 ARKWEB-CONSOLE / 真机截图）」；新增 `consoleErrorLinesOf` / `consoleErrorHintOf` / `consoleErrorNoteOf`；`deploy` 命令落档增 `consoleErrorCount` / `consoleErrorFirst` / `consoleErrorHint`，日志增 `[console-errors]` 段，有 JS 报错时结论判失败并给出根因提示（`getItem`/`localStorage` ⇒ `domStorageAccess(true)`）。
+
+### Fixed
+
+- **B2 verify 的 launch/frontend 误判 unknown**：`src/verify_feed.cj` 读 deploy 落档的 `consoleErrorCount` / `consoleErrorFirst`；`src/verify/verify.cj` 新增 `ChecklistInput.consoleErrorCount/consoleErrorFirst` 与 `launchConsoleErrorNoteOf(count, first)`——真机屏幕是应用自己的错误页（ArkWeb 控制台有 JS 报错）时 `launch` 与 `frontend` 判 **fail**（不再是「渲染未证实」的 unknown），并给根因提示（`getItem`/`localStorage` ⇒ `.domStorageAccess(true)`）。
+- **B4 R-1 闸（notes 空）在 8 步 done 后不触发**：`flywheelClosureGateOf(rows, notesPresent, verifyFail)` 增第三参——步骤全 done 但 verify 有 fail、`.lingqu/notes/` 仍空时，结论仍追加「⚠ 未收口：…移植验收 N 项失败…（R-1）」。
+
+### Tests
+
+- 新增回归单测：`src/tests/autoport_test.cj`（`verifyBriefOf` / `verifyAllPassedOf` / `autoportVerdictWithVerify` / `flywheelClosureGateOf` 的 verifyFail 分支）、`src/tests/deploy_test.cj`（`consoleErrorLinesOf` / `consoleErrorHintOf` / `consoleErrorNoteOf` / 未证实文案含「错误页」）、`src/tests/verify_test.cj`（`launch`/`frontend` 在 consoleErrorCount>0 时判 fail 并带 domStorageAccess 提示）。
+- 单测 889 → **892**。
+
+---
+
 ## [0.39.240] - 2026-12-23
 
 **社区 issue #36：在迁移记录中关联实际采用的鸿蒙文档与补丁（事实层：落档 / 观测 / 报告）。**

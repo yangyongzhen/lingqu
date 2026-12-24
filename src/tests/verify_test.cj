@@ -1574,3 +1574,31 @@ public func testFirstApiHitUsesMarkerSemantics(): Unit {
         "}\n"
     @Expect(touchesAnyApi(real, "other", apis), true)
 }
+
+/**
+ * B2（0.39.241）：真机屏幕是应用自己的错误页（ArkWeb 控制台有 JS 报错）⇒ launch/frontend 判 fail，
+ * 不再是「渲染未证实」的 unknown；根因提示指到 domStorageAccess。
+ */
+@Test
+public func testLaunchAndFrontendFailOnConsoleErrors(): Unit {
+    let bad = greenInput()
+    bad.pageLoadedKnown = true
+    bad.pageLoaded = true
+    bad.consoleErrorCount = 1
+    bad.consoleErrorFirst = "12-24 21:39:01.2 E ARKWEB-CONSOLE: TypeError: Cannot read properties of null (reading 'getItem')"
+    let items = buildChecklist(bad)
+    let launch = itemOf(items, "launch")
+    @Assert(launch.verdict, "fail")
+    @Assert(launch.note.contains("错误页"), true)
+    @Assert(launch.note.contains("domStorageAccess"), true)
+    let fe = itemOf(items, "frontend")
+    @Assert(fe.verdict, "fail")
+    @Assert(fe.note.contains("JS 报错"), true)
+    // 旧输入（无 console 报错）不受影响
+    let ok = greenInput()
+    ok.pageLoadedKnown = true
+    ok.pageLoaded = true
+    @Assert(itemOf(buildChecklist(ok), "launch").verdict, "pass")
+    // 纯函数边界
+    @Assert(launchConsoleErrorNoteOf(2, "x").contains("2 条"), true)
+}

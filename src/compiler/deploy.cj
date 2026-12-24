@@ -445,6 +445,53 @@ public func hilogLooksHealthy(text: String): Bool {
     return true
 }
 
+/**
+ * hilog 里 ArkWeb 控制台的 JS 报错行（B2，0.39.241）。
+ *
+ * 为什么要有它：2026-12-24 note-gen 实测——`pageLoaded=true`、`hilogHealthy=true`、8 步 8/8 done，
+ * 真机屏幕却是应用自己的错误恢复页（`Cannot read properties of null (reading 'getItem')`）。
+ * `hilogHealthy` 只看崩溃/panic，看不见这类 JS 报错；旧口径只能靠「窗口没有 url」猜白页，
+ * 而真正的证据就在 hilog 的 `ARKWEB-CONSOLE` 行里。
+ */
+public func consoleErrorLinesOf(hilogText: String): ArrayList<String> {
+    let out = ArrayList<String>()
+    for (raw in hilogText.replace("\r\n", "\n").split("\n", -1)) {
+        let line = raw.trimAscii()
+        if (!line.contains("ARKWEB-CONSOLE")) {
+            continue
+        }
+        if (line.contains("TypeError") || line.contains("ReferenceError") || line.contains("SyntaxError") ||
+            line.contains("Uncaught") || line.contains("is not a function") || line.contains("Cannot read propert")) {
+            out.add(line)
+        }
+    }
+    return out
+}
+
+/** 一条 ArkWeb 控制台报错的根因提示（纯函数；空串 = 不认识） */
+public func consoleErrorHintOf(line: String): String {
+    if (line.contains("getItem") || line.contains("localStorage")) {
+        return "ArkWeb 默认不开 DOM storage ⇒ window.localStorage 是 null —— 在 @ohos-rs/ability 的 " +
+            "DefaultWebview.ets 的 Web({...}) 链补 .domStorageAccess(true)（vendored file: 依赖）后重编 HAP 再复验"
+    }
+    return ""
+}
+
+/** 部署结论里挂的「页面有 JS 报错（应用错误页）」一句（B3，纯函数；count<=0 返回空串） */
+public func consoleErrorNoteOf(count: Int64, first: String, hint: String): String {
+    if (count <= 0) {
+        return ""
+    }
+    var s = "，但页面有 JS 报错（应用自己的错误页，ArkWeb 控制台 ${count} 条）"
+    if (first.size > 0) {
+        s += "：${first}"
+    }
+    if (hint.size > 0) {
+        s += " —— ${hint}"
+    }
+    return s
+}
+
 /** 部署体检结论（`t2h:deploy` 的判定层，纯函数） */
 public class DeployVerdict {
     public var ok: Bool = false
@@ -544,6 +591,6 @@ public func renderUnprovenNoteOf(pageLoaded: Bool, windowUrlGap: String): String
         return ""
     }
     return "，但**渲染未证实**：${windowUrlGap}" +
-        "——页面已加载却不进任何路由，屏幕可能纯白（白页）"
+        "——页面已加载却不进任何路由，屏幕可能纯白（白页）或停在应用自己的错误页（看 hilog 的 ARKWEB-CONSOLE / 真机截图）"
 }
 

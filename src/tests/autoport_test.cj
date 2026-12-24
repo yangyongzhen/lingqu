@@ -507,23 +507,34 @@ public func testFlywheelClosureGateRewritesConclusion(): Unit {
     // notes 已落 → 不说话（agent 在用飞轮）
     let withNotes = ArrayList<MigrateRow>()
     withNotes.add(mkAutoRow("build", true, false, "compile error"))
-    @Assert(flywheelClosureGateOf(withNotes, true), "")
+    @Assert(flywheelClosureGateOf(withNotes, true, 0), "")
     // 没有失败步 → 不说话（空跑/全绿都不算未收口）
     let allOk = ArrayList<MigrateRow>()
     allOk.add(mkAutoRow("scan", true, true, ""))
     allOk.add(mkAutoRow("build", true, true, ""))
-    @Assert(flywheelClosureGateOf(allOk, false), "")
+    @Assert(flywheelClosureGateOf(allOk, false, 0), "")
     // 一跳就够（与 hint 的 ≥2 不同）：1 步失败 + notes 空 → 必须点名"未收口"
     let one = ArrayList<MigrateRow>()
     one.add(mkAutoRow("build", true, false, "expected identifier"))
-    let gate = flywheelClosureGateOf(one, false)
+    let gate = flywheelClosureGateOf(one, false, 0)
     @Assert(gate.contains("未收口"), true)
     @Assert(gate.contains("notes"), true)
     @Assert(gate.contains("R-1"), true)
     // 跳过是环境事实（没设备/用户停了），不算撞坑
     let skippedOnly = ArrayList<MigrateRow>()
     skippedOnly.add(mkSkippedRow("deploy", "未连接真机"))
-    @Assert(flywheelClosureGateOf(skippedOnly, false), "")
+    @Assert(flywheelClosureGateOf(skippedOnly, false, 0), "")
+    // B4（0.39.241）：步骤全 done 但 verify 有 fail、notes 仍空 ⇒ 也必须算未收口
+    let allDone = ArrayList<MigrateRow>()
+    allDone.add(mkAutoRow("scan", true, true, ""))
+    allDone.add(mkAutoRow("verify", true, true, "可用率 75%"))
+    let vgate = flywheelClosureGateOf(allDone, false, 1)
+    @Assert(vgate.contains("未收口"), true)
+    @Assert(vgate.contains("移植验收 1 项失败"), true)
+    @Assert(vgate.contains("R-1"), true)
+    // notes 已落 / verify 没 fail ⇒ 不说话
+    @Assert(flywheelClosureGateOf(allDone, true, 1), "")
+    @Assert(flywheelClosureGateOf(allDone, false, 0), "")
 }
 
 @Test
@@ -819,4 +830,34 @@ public func testDirectivePinsSigningToAutoOnly(): Unit {
     @Assert(d.contains("签名只走"), true)
     // ③ 反例写死：别去 DevEco 手工签名
     @Assert(d.contains("不许去 DevEco 手工点签名"), true)
+}
+
+/**
+ * B1（0.39.241）：断点板 100% 只是「8 步均有结论」，不等于移植成功——
+ * verdict 只在移植验收全过时才写「全部通过」，否则带通过率与 fail/未测。
+ */
+@Test
+public func testVerifyBriefAndVerdictNotAllPass(): Unit {
+    // 没跑过 verify（total<=0）⇒ 空串，不编数字
+    @Assert(verifyBriefOf(0, 0, 0, 0), "")
+    let b = verifyBriefOf(3, 1, 3, 7)
+    @Assert(b.contains("3/7"), true)
+    @Assert(b.contains("失败 1"), true)
+    @Assert(b.contains("未测 3"), true)
+    let rows = ArrayList<MigrateRow>()
+    rows.add(mkAutoRow("scan", true, true, ""))
+    rows.add(mkAutoRow("verify", true, true, ""))
+    let bad = autoportVerdictWithVerify(rows, true, false, 3, 1, 3, 7)
+    @Assert(bad.contains("全部通过"), false)
+    @Assert(bad.contains("均有结论"), true)
+    @Assert(bad.contains("3/7"), true)
+    let good = autoportVerdictWithVerify(rows, true, false, 7, 0, 0, 7)
+    @Assert(good.contains("全部通过"), true)
+    // 没跑 verify 时不叫「全部通过」
+    let noVerify = autoportVerdictWithVerify(rows, true, false, 0, 0, 0, 0)
+    @Assert(noVerify.contains("全部通过"), false)
+    @Assert(noVerify.contains("均有结论"), true)
+    @Assert(verifyAllPassedOf(7, 0, 0, 7), true)
+    @Assert(verifyAllPassedOf(3, 1, 3, 7), false)
+    @Assert(verifyAllPassedOf(0, 0, 0, 0), false)
 }

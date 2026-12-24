@@ -1142,7 +1142,7 @@ public func flywheelHintOf(rows: ArrayList<MigrateRow>, notesPresent: Bool): Str
  *
  * 纯函数：notesPresent=true（agent 在写经验）⇒ 不说话；没有失败步 ⇒ 不说话（空跑不算）。
  */
-public func flywheelClosureGateOf(rows: ArrayList<MigrateRow>, notesPresent: Bool): String {
+public func flywheelClosureGateOf(rows: ArrayList<MigrateRow>, notesPresent: Bool, verifyFail: Int64): String {
     if (notesPresent) {
         return ""
     }
@@ -1152,10 +1152,20 @@ public func flywheelClosureGateOf(rows: ArrayList<MigrateRow>, notesPresent: Boo
             failed += 1
         }
     }
-    if (failed == 0) {
+    if (failed == 0 && verifyFail <= 0) {
         return ""
     }
-    return "；⚠ 未收口：${failed} 步失败而 `.lingqu/notes/` 是空的——按纪律先落经验（`lingqu-cli notes append --path . --rule <规则号或指纹号> --body-file <UTF-8 文件>`）再报完成（R-1）"
+    var why = ""
+    if (failed > 0) {
+        why = "${failed} 步失败"
+    }
+    if (verifyFail > 0) {
+        if (why.size > 0) {
+            why += "、"
+        }
+        why += "移植验收 ${verifyFail} 项失败"
+    }
+    return "；⚠ 未收口：${why}而 `.lingqu/notes/` 是空的——按纪律先落经验（`lingqu-cli notes append --path . --rule <规则号或指纹号> --body-file <UTF-8 文件>`）再报完成（R-1）"
 }
 
 /**
@@ -1175,11 +1185,51 @@ public func autoportAllConcluded(rows: ArrayList<MigrateRow>): Bool {
 }
 
 /**
+ * 移植验收口径的一句话（B1，0.39.241）：把 verify 落档的通过率与 fail/unknown 并进结论。
+ *
+ * 为什么不能只报「8 步均有结论」：断点板 100% 只说明**每一步都有结论**，不说明**移植成功**
+ * （2026-12-24 note-gen 实测：8/8 done 却 3/7 通过、1 失败 3 未测，真机是应用自己的错误页）。
+ * 纯函数：total<=0（没跑过 verify）⇒ 空串，不编数字。
+ */
+public func verifyBriefOf(pass: Int64, fail: Int64, unknown: Int64, total: Int64): String {
+    if (total <= 0) {
+        return ""
+    }
+    var detail = ""
+    if (fail > 0) {
+        detail += "失败 ${fail}"
+    }
+    if (unknown > 0) {
+        if (detail.size > 0) {
+            detail += "、"
+        }
+        detail += "未测 ${unknown}"
+    }
+    var s = "移植验收 ${pass}/${total} 通过"
+    if (detail.size > 0) {
+        s += "（${detail}）"
+    }
+    return s
+}
+
+/** 移植验收是不是**全部通过**（纯函数）：没跑过（total<=0）或有 fail/unknown 都不算 */
+public func verifyAllPassedOf(pass: Int64, fail: Int64, unknown: Int64, total: Int64): Bool {
+    return total > 0 && fail == 0 && unknown == 0 && pass > 0
+}
+
+/**
  * 一句话结论（AI 自动迁移版）。
  *
  * 与确定性流程的区别：这里的"通过"只认落档，而且**跳过也算进了进度**（没插设备是环境事实）。
+ * B1（0.39.241）：`全部通过` 只在**移植验收也全过**时才用；有 fail/未测就写「N 步均有结论；移植验收 …」。
  */
 public func autoportVerdict(rows: ArrayList<MigrateRow>, finished: Bool, stalled: Bool): String {
+    return autoportVerdictWithVerify(rows, finished, stalled, 0, 0, 0, 0)
+}
+
+/** 带 verify 统计的结论（B1）：main.cj 读 verify 落档后走这里 */
+public func autoportVerdictWithVerify(rows: ArrayList<MigrateRow>, finished: Bool, stalled: Bool,
+    vPass: Int64, vFail: Int64, vUnknown: Int64, vTotal: Int64): String {
     if (rows.size == 0) {
         return "还没开始"
     }
@@ -1206,7 +1256,14 @@ public func autoportVerdict(rows: ArrayList<MigrateRow>, finished: Bool, stalled
     if (skipped > 0) {
         return "代码链 ${done} 步通过；真机步骤跳过 ${skipped} 步"
     }
-    return "全部通过（${done} 步）"
+    let brief = verifyBriefOf(vPass, vFail, vUnknown, vTotal)
+    if (brief.size == 0) {
+        return "${done} 步均有结论（移植验收未跑）"
+    }
+    if (verifyAllPassedOf(vPass, vFail, vUnknown, vTotal)) {
+        return "全部通过（${done} 步）；${brief}"
+    }
+    return "${done} 步均有结论；${brief}"
 }
 
 /** 升级给人的一句话（预算/停滞/失败都走它，界面直接显示在结果卡顶部） */

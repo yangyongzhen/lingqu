@@ -1,6 +1,7 @@
 package lingqu.verify
 
 import lingqu.scanner.*
+import lingqu.compiler.*
 import std.collection.*
 import stdx.encoding.json.*
 
@@ -163,6 +164,12 @@ public class ChecklistInput {
      * **渲染未证实**（白页风险）。旧落档没有这个键 ⇒ 空串，结论与以前一致（不追溯推翻历史样本）。
      */
     public var windowUrlGap: String = ""
+    /**
+     * B2（0.39.241）：deploy 落档里的 ArkWeb 控制台 JS 报错（应用自己的错误页）。
+     * 旧落档没有这个键 ⇒ 0/空串，结论与以前一致（不追溯推翻历史样本）。
+     */
+    public var consoleErrorCount: Int64 = 0
+    public var consoleErrorFirst: String = ""
     /** 证据采集结果：截图张数、faultlog 里的崩溃记录数 */
     public var screenshotCount: Int64 = 0
     public var crashCount: Int64 = 0
@@ -1987,6 +1994,26 @@ public func launchRenderUnprovenNoteOf(windowUrlGap: String): String {
 }
 
 /**
+ * B2（0.39.241）：真机屏幕是应用自己的错误页（ArkWeb 控制台有 JS 报错）时 launch/frontend 的话术。
+ *
+ * 现场（2026-12-24 note-gen 实测）：`pageLoaded=true`、`hilogHealthy=true`，真机截图却是
+ * 应用自己的错误恢复页（`Cannot read properties of null (reading 'getItem')`）；旧口径只按
+ * 「窗口没有 url」记 `unknown`（渲染未证实），没有把 hilog 的 `ARKWEB-CONSOLE` 报错当判据。
+ * 现在有 console 报错就是**已判定的失败**（不是未证实）：判 fail 并给出根因提示。
+ */
+public func launchConsoleErrorNoteOf(count: Int64, first: String): String {
+    var s = "页面有 JS 报错（应用自己的错误页，ArkWeb 控制台 ${count} 条）"
+    if (first.size > 0) {
+        s += "：${first}"
+    }
+    let hint = consoleErrorHintOf(first)
+    if (hint.size > 0) {
+        s += " —— ${hint}"
+    }
+    return s
+}
+
+/**
  * 从输入生成功能清单。
  *
  * 清单是**推导**出来的，不是手写死的：命令/事件/插件/前端/平台 API 的条数决定有没有这一项，
@@ -2030,6 +2057,12 @@ public func buildChecklist(inp: ChecklistInput): ArrayList<CheckItem> {
         launch.verdict = "unknown"
         launch.note = "没捕到 `OnPageEnd httpStatusCode:200`：页面**没有加载完成**（白屏/起来即退都属于这一类），" +
             "不能判通过；先看 hilog 的 `Name mismatch` / `onProcessDied`（见任务书白屏三条判据）"
+    } else if (inp.consoleErrorCount > 0) {
+        // B2（0.39.241）：真机屏幕是应用自己的错误页（ArkWeb 控制台有 JS 报错）⇒ 已判定失败，
+        // 不再是「渲染未证实」的 unknown（2026-12-24 note-gen 实测）。
+        launch.verdict = "fail"
+        launch.note = launchConsoleErrorNoteOf(inp.consoleErrorCount, inp.consoleErrorFirst)
+        launch.evidence.add("ArkWeb 控制台 JS 报错 ${inp.consoleErrorCount} 条（hilog ARKWEB-CONSOLE）")
     } else if (inp.screenshotCount == 0) {
         launch.verdict = "unknown"
         launch.note = "缺截图证据（点「采集证据」）"
@@ -2211,7 +2244,12 @@ public func buildChecklist(inp: ChecklistInput): ArrayList<CheckItem> {
         // 0.39.225：**截图存在 ≠ 界面可见**（§4-63）。窗口缺 `url` ⇒ 渲染未证实：
         // 2026-12-13 屏幕级复验里真机内容区近白 100%，本项仍凭 `screenshotCount > 0` 判 `pass`
         // 并写「真机截图可见界面」——与 `launch` 旧口径（「截图为空白页也算通过」）同一族假绿。
-        if (inp.windowUrlGap.size > 0) {
+        if (inp.consoleErrorCount > 0) {
+            // B2（0.39.241）：真机屏幕是应用自己的错误页（ArkWeb 控制台有 JS 报错）⇒ fail
+            fe.verdict = "fail"
+            fe.note = launchConsoleErrorNoteOf(inp.consoleErrorCount, inp.consoleErrorFirst)
+            fe.evidence.add("ArkWeb 控制台 JS 报错 ${inp.consoleErrorCount} 条")
+        } else if (inp.windowUrlGap.size > 0) {
             fe.verdict = "unknown"
             fe.note = "前端资源进包了，但**渲染未证实**（${inp.windowUrlGap}）：截图采到了不等于界面可见——" +
                 "照同一框架的成功移植仓补 url（首窗要登录态用 \"/login\" 这类根路由）后 build 重编 .so，再复验"

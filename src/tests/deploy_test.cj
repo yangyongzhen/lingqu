@@ -326,3 +326,30 @@ public func testRenderUnprovenNoteThreeStates(): Unit {
     // 白页风险要说清"屏幕可能纯白"，别让人以为只是配置瑕疵
     @Assert(note.contains("纯白"), true)
 }
+
+/**
+ * B2/B3（0.39.241）：hilog 里 ArkWeb 控制台的 JS 报错要能被认出来——
+ * 2026-12-24 note-gen 真机是应用自己的错误页（`getItem` on null），旧口径只看「窗口没有 url」猜白页。
+ */
+@Test
+public func testConsoleErrorDetectionAndHint(): Unit {
+    let hilog = "12-24 21:39:00.1 1 1 I ARKWEB-CONSOLE: 页面加载完成\n" +
+        "12-24 21:39:01.2 1 1 E ARKWEB-CONSOLE: TypeError: Cannot read properties of null (reading 'getItem')\n" +
+        "12-24 21:39:02.3 1 1 I ARKWEB-CONSOLE: [lingqu-event] session-index-status true 0 0\n"
+    let lines = consoleErrorLinesOf(hilog)
+    @Assert(lines.size, 1)
+    @Assert(lines[0].contains("getItem"), true)
+    // 正常日志/事件行不算报错
+    @Assert(consoleErrorLinesOf("12-24 21:39:00.1 I ARKWEB-CONSOLE: 页面加载完成\n").size, 0)
+    // 根因提示：getItem/localStorage ⇒ domStorageAccess；不认识的给空串
+    @Assert(consoleErrorHintOf(lines[0]).contains("domStorageAccess"), true)
+    @Assert(consoleErrorHintOf("TypeError: foo is not a function"), "")
+    // 结论句：count<=0 不说话；有报错要带条数与首条
+    @Assert(consoleErrorNoteOf(0, "", ""), "")
+    let note = consoleErrorNoteOf(1, "TypeError: Cannot read properties of null", "提示X")
+    @Assert(note.contains("JS 报错"), true)
+    @Assert(note.contains("提示X"), true)
+    // 未证实文案不再只说「可能纯白」
+    let unproven = renderUnprovenNoteOf(true, "窗口 \"main\" 没有 url")
+    @Assert(unproven.contains("错误页"), true)
+}

@@ -453,6 +453,9 @@ func collectVerifyInput(projName: String, projPath: String): ChecklistInput {
             inp.pageLoaded = boolFieldOf(dep, "pageLoaded")
             // 0.39.224：窗口缺 url（R2-PORT-030）⇒ launch 项不许判 pass（渲染未证实）
             inp.windowUrlGap = capStrFieldOf(dep, "windowUrlGap", "")
+            // B2（0.39.241）：ArkWeb 控制台的 JS 报错（应用错误页）⇒ launch/frontend 判 fail
+            inp.consoleErrorCount = intFieldOf(dep, "consoleErrorCount", 0)
+            inp.consoleErrorFirst = capStrFieldOf(dep, "consoleErrorFirst", "")
         case None => ()
     }
 

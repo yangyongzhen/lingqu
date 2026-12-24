@@ -511,7 +511,7 @@ public func autoportEnvMissingDetailOf(items: Array<EnvCheck>, scope: String): S
  * （`src/tests/version_test.cj`：漂了门禁就红，不靠"记得改"）。
  * 发版时 `cjpm.toml` / `cj-tauri.toml` / CHANGELOG / 这里共四处一起改（§6 从三处扩到四处）。
  */
-public let LINGQU_APP_VERSION: String = "0.39.240"
+public let LINGQU_APP_VERSION: String = "0.39.241"
 
 public class EnvCommand <: CommandHandler {
     public init() {}
@@ -955,6 +955,23 @@ func countEvidenceShots(path: String): Int64 {
         return n
     }
     return n
+}
+
+/**
+ * 读 verify 落档的移植验收统计（B1，0.39.241）：(pass, fail, unknown, total)。
+ *
+ * 用途：autoport/migrate 的结论不再只说「8 步均有结论」——把通过率与 fail/unknown 并进去；
+ * 读不到落档返回全 0（verifyBriefOf 据此给空串，**不编数字**，§4-63）。
+ */
+func verifyStatsOfProject(path: String, name: String): (Int64, Int64, Int64, Int64) {
+    let nm = if (name.size > 0) { sanitizeFileName(name) } else { "project" }
+    match (readJsonOrNone(resolveLqPath(path, "verify/${nm}.json"))) {
+        case Some(root) =>
+            let st = objFieldOf(root, "stats")
+            return (intFieldOf(st, "pass", 0), intFieldOf(st, "fail", 0),
+                intFieldOf(st, "unknown", 0), intFieldOf(st, "total", 0))
+        case None => return (0, 0, 0, 0)
+    }
 }
 
 public class ScanCommand <: CommandHandler {
@@ -2667,6 +2684,8 @@ public class UiReportCommand <: CommandHandler {
         o.put("deviceInRecord", JsonBool(argBool(args, "deviceInRecord", false)))
         // 设备文案自检（0.39.40）：migratePctText=那行字的实际内容，deviceFail=失败明细（空=全过）
         o.put("migratePctText", JsonString(argStr(args, "migratePctText", "")))
+        // B1（0.39.241）：进度旁并列的移植验收口径（migrateVerifyText 与前端 reportUi 同源，§4-60）
+        o.put("migrateVerifyText", JsonString(argStr(args, "migrateVerifyText", "")))
         o.put("deviceFail", JsonString(argStr(args, "deviceFail", "")))
         o.put("approvals", JsonInt(argInt(args, "approvals", 0)))
         o.put("lastFrameType", JsonString(argStr(args, "lastFrameType", "")))
@@ -7159,6 +7178,9 @@ public class MigrateStatusCommand <: CommandHandler {
         o.put("deviceInRecord", JsonBool(devRec))
         o.put("deviceSerial", JsonString(devSerial))
         o.put("deviceText", JsonString(deviceTextOf(snap.hasDevice, devRec, devSerial)))
+        // B1（0.39.241）：进度旁并列移植验收口径（读 verify 落档，没跑过给空串）
+        let (mp, mf, mu, mt) = verifyStatsOfProject(snap.path, snap.project)
+        o.put("verifyText", JsonString(verifyBriefOf(mp, mf, mu, mt)))
         return o
     }
 }
@@ -7703,14 +7725,17 @@ public class AutoPortStatusCommand <: CommandHandler {
         if (exists(Path(notesFileGate))) {
             notesPresentGate = File.readFrom(notesFileGate).size > 0
         }
-        var verdict = autoportVerdict(rows, allConcluded || !active, stalled)
+        let (vPass, vFail, vUnknown, vTotal) = verifyStatsOfProject(path, name)
+        let verifyBrief = verifyBriefOf(vPass, vFail, vUnknown, vTotal)
+        var verdict = autoportVerdictWithVerify(rows, allConcluded || !active, stalled,
+            vPass, vFail, vUnknown, vTotal)
         var escalation = escalationLineFor(stalled, false, minutes, allConcluded)
         if (handoff) {
             verdict = autoportHandoffVerdict(rows)
             escalation = handoffEscalation(rows)
         }
         // 撞了坑却没落经验 ⇒ 不管上面判的是"进行中"还是"已收尾"，结论后面都要挂"未收口"
-        verdict = verdict + flywheelClosureGateOf(rows, notesPresentGate)
+        verdict = verdict + flywheelClosureGateOf(rows, notesPresentGate, vFail)
         var arr = JsonArray()
         for (r in rows) {
             arr.add(r.toJson())
@@ -7728,6 +7753,12 @@ public class AutoPortStatusCommand <: CommandHandler {
         o.put("finished", JsonBool(allConcluded))
         o.put("total", JsonInt(Int64(MIGRATE_STEPS.size)))
         o.put("percent", JsonInt(done * 100 / Int64(MIGRATE_STEPS.size)))
+        // B1（0.39.241）：进度 100% 只是「8 步均有结论」；移植验收通过率单独并列回投
+        o.put("verifyPass", JsonInt(vPass))
+        o.put("verifyFail", JsonInt(vFail))
+        o.put("verifyUnknown", JsonInt(vUnknown))
+        o.put("verifyTotal", JsonInt(vTotal))
+        o.put("verifyText", JsonString(verifyBrief))
         o.put("stalled", JsonBool(stalled))
         o.put("busySecs", JsonInt(busySecs))
         o.put("turnEnded", JsonBool(turnEnded))
@@ -8166,6 +8197,16 @@ public class DeployCommand <: CommandHandler {
             }
         }
         let tailLines = hilogTail(hilogText, logLines)
+        // B2/B3（0.39.241）：hilog 里 ArkWeb 控制台的 JS 报错（TypeError 等）——真机屏幕是应用自己的
+        // 错误页时，这就是最硬的证据（2026-12-24 note-gen 实测 `Cannot read properties of null`）。
+        let consoleErrors = consoleErrorLinesOf(hilogText)
+        let consoleErrorCount = Int64(consoleErrors.size)
+        var consoleErrorFirst = ""
+        if (consoleErrorCount > 0) {
+            consoleErrorFirst = truncateUtf8BytesOf(consoleErrors[0], 200)
+        }
+        let consoleErrorHint = consoleErrorHintOf(consoleErrorFirst)
+        let consoleErrorNote = consoleErrorNoteOf(consoleErrorCount, consoleErrorFirst, consoleErrorHint)
 
         // ---- 判定 ----
         let verdict = judgeDeploy(serialOk, installStep.ok, startStep.ok, healthy, serial,
@@ -8191,6 +8232,14 @@ public class DeployCommand <: CommandHandler {
             verdict.nextStep = verdict.nextStep + " ｜ 若屏幕**纯白**（白页）：${windowUrlGap}" +
                 " —— 照同一框架的成功移植仓补 url（首窗要登录态用 \"/login\" 这类根路由）后 build 重编 .so"
         }
+        // B2/B3（0.39.241）：有 JS 报错（应用自己的错误页）⇒ 不再只报「可能纯白」，判失败并给根因指纹
+        if (verdict.ok && consoleErrorCount > 0) {
+            verdict.ok = false
+            verdict.reason = verdict.reason + consoleErrorNote
+            verdict.nextStep = if (consoleErrorHint.size > 0) { consoleErrorHint } else {
+                "真机屏幕是应用自己的错误页：看 hilog 的 ARKWEB-CONSOLE 报错与截图（.lingqu/evidence/），修掉 JS 报错后 hap + deploy 复验"
+            }
+        }
         // 启动失败时别一律怪"ability 名写错"：锁屏（10106102）是最常见的一类，
         // 它的处置是"解锁后重试"，跟名字无关（实测误导过一轮，见 FP-014）
         if (!startStep.ok && startStep.failCode == 10106102) {
@@ -8207,6 +8256,10 @@ public class DeployCommand <: CommandHandler {
         logText += "[start] ok=${startStep.ok}\n" + startText + "\n"
         logText += "[hilog] healthy=${healthy} lines=${tailLines.size}\n"
         for (line in tailLines) {
+            logText += line + "\n"
+        }
+        logText += "[console-errors] count=${consoleErrorCount}\n"
+        for (line in consoleErrors) {
             logText += line + "\n"
         }
         try {
@@ -8234,6 +8287,10 @@ public class DeployCommand <: CommandHandler {
             root.put("windowUrlGap", JsonString(windowUrlGap))
             // 0.39.224：渲染未证实（第三态，§4-63）——不判失败，但结论与 verify 都要看得见
             root.put("renderUnproven", JsonBool(renderUnproven))
+            // B2/B3（0.39.241）：ArkWeb 控制台的 JS 报错摘要（verify 据此判 fail，不编数字）
+            root.put("consoleErrorCount", JsonInt(consoleErrorCount))
+            root.put("consoleErrorFirst", JsonString(consoleErrorFirst))
+            root.put("consoleErrorHint", JsonString(consoleErrorHint))
             root.put("hilogLines", JsonInt(Int64(tailLines.size)))
             root.put("verdict", verdict.toJson())
             File.writeTo(outJson, root.toJsonString().toArray())
@@ -8255,6 +8312,9 @@ public class DeployCommand <: CommandHandler {
         res.put("hilogLines", JsonInt(Int64(tailLines.size)))
         res.put("windowUrlGap", JsonString(windowUrlGap))
         res.put("renderUnproven", JsonBool(renderUnproven))
+        res.put("consoleErrorCount", JsonInt(consoleErrorCount))
+        res.put("consoleErrorFirst", JsonString(consoleErrorFirst))
+        res.put("consoleErrorHint", JsonString(consoleErrorHint))
         res.put("reason", JsonString(verdict.reason))
         res.put("nextStep", JsonString(verdict.nextStep))
         res.put("outJson", JsonString(outJson))

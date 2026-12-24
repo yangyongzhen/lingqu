@@ -666,7 +666,7 @@ body.ai-hidden .ai-show{display:block}
         </div>
 
         <div class="card" style="margin-top:12px">
-          <div class="card-h"><h3>进度</h3><span class="right mono small" id="migratePct">—</span></div>
+          <div class="card-h"><h3>进度</h3><span class="right mono small"><span id="migrateVerify" style="margin-right:10px"></span><span id="migratePct">—</span></span></div>
           <div class="migbar"><div class="migbar-fill" id="migrateBar"></div></div>
           <div class="sethint" id="migrateNote" style="margin-top:8px">还没开始。填好路径点「开始一键迁移」。</div>
           <div id="migrateRows" class="migrows"></div>
@@ -4141,6 +4141,12 @@ withBridge(function(tauri){
         + '「部署记录」= .lingqu/deploy 里最近一次部署核实到的设备；'
         + '本次起始时没插设备但中途插上的，deploy/verify 这两步会被跳过（可单独重跑）。';
     }
+    // B1（0.39.241）：进度 100% 只是「8 步均有结论」，移植验收通过率单独并列显示
+    if ($('migrateVerify')) {
+      $('migrateVerify').textContent = String(st.verifyText || '');
+      $('migrateVerify').title = '移植验收口径（verify 落档）：通过/总项（失败、未测）；'
+        + '与进度百分比是两件事——100% 只说明 8 步都有结论。';
+    }
     if ($('migrateBar')) { $('migrateBar').style.width = MIG.percent + '%'; }
     if ($('migrateNote')) {
       var note = '还没开始。填好路径点「🤖 开始 AI 自动迁移」。';
@@ -4361,7 +4367,7 @@ withBridge(function(tauri){
       $('btnAiPort').disabled = false;
     }
     if ($('btnAiPortContinue')) {
-      $('btnAiPortContinue').style.display = (AIP.active || String(st.verdict || '').indexOf('通过') >= 0) ? 'none' : 'inline-block';
+      $('btnAiPortContinue').style.display = (AIP.active || String(st.verdict || '').indexOf('全部通过') >= 0) ? 'none' : 'inline-block';
     }
     // 0.39.54：**AI 跑完（8 步全部有结论）就自动出一次报告**。
     // 确定性流程 `t2h:migrate` 收尾是**无条件**出报告的（0.36.0），AI 这条路以前漏了——
@@ -8172,6 +8178,7 @@ withBridge(function(tauri){
     if ($('migrateBar')) { $('migrateBar').style.width = '0%'; }
     renderMigrate({ rows: [] });
     if ($('migratePct')) { $('migratePct').textContent = '—'; $('migratePct').title = ''; }
+    if ($('migrateVerify')) { $('migrateVerify').textContent = ''; }
     if ($('migrateResultCard')) { $('migrateResultCard').style.display = 'none'; }
     if ($('migrateResult')) { $('migrateResult').innerHTML = ''; }
     if ($('migrateFiles')) { $('migrateFiles').innerHTML = ''; }
@@ -8681,6 +8688,8 @@ withBridge(function(tauri){
       // 设备（0.39.40）：deviceInRecord=落档里核实到真机（consoleHidden 由后端自己回投，页面不参与）
       deviceInRecord: (MIG.deviceInRecord === true),
       migratePctText: ($('migratePct') ? String($('migratePct').textContent || '').slice(0, 60) : ''),
+      // B1（0.39.241）：进度旁并列的移植验收口径（与后端 ui_report 白名单同源，§4-60）
+      migrateVerifyText: ($('migrateVerify') ? String($('migrateVerify').textContent || '').slice(0, 80) : ''),
       deviceFail: CJ.deviceFail || '',
       aiBubbleW: (function(){
         var b = document.querySelector('#aiChat .msg .bubble');

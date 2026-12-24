@@ -571,3 +571,46 @@ elapsed 判不到。建议：deadline 用独立定时线程 / `tryLock` 失败�
 起后台任务，再用 `bash_poll` 等，别用 `| tail` 挂住管道"——本轮是**执行偏离**撞上了这条缺陷。
 后续遇到同样的长构建，灵渠这只"手"直接以确定性方式跑 `lingqu-cli build`（无 cjh 超时参与），
 把新鲜落档交给 agent 迭代。
+
+---
+
+## 16. 新提：#24 / #25（2026-12-24）——瞬时 DNS 失败掐断整轮；管道失败 is_error 与 `exit code: 0` 矛盾
+
+### #24 `[agent] 瞬时 DNS 解析失败（provider_unreachable / retryable=true）直接掐断整轮，回合内无重试/退避`
+
+**issue**：https://atomgit.com/qq8864/cjh/issues/24
+
+**现场（0.39.240 + cjh v1.6.29，note-gen 一键迁移）**：agent 跑到第 144 轮 / 163 次工具 / 3.35M tokens 时，
+`chatStream` 抛 `SocketException: Failed to resolve address api.taotoken.net.`（21:04:02）；
+宿主自动续跑那一次（21:04:04，`rounds=1 tools=0`）同样立刻失败。DNS 抖动只有几秒
+（两分钟后 `nslookup` 正常、`curl https://api.taotoken.net/v1/models` 有响应），但整轮已报废。
+
+**根因**：`src/agent/failure.cj:83-86` 把这类错判成 `provider_unreachable` + `retryable=true`；
+`src/agent/loop.cj:1364-1383` 的 `catch` 记完日志写 summary 后**直接 `return summary`**，回合内无重试；
+这个 `retryable` 只随 error 帧发给客户端（`channel.cj:1009-1010`），引擎自己不消费。
+对比：空响应（`loop.cj:1664-1680`）与 SSE 空闲超时都有各自的重试。
+
+**建议**：对 `retryable=true` 的 provider 失败做回合内有界重试（3 次，指数退避 1s/2s/4s，≤30s），
+重试写 `Log.warn`；补 mock 回归（前两次抛 DNS 异常、第三次成功）。
+
+**我方现状**：界面把 `finish_reason=error` 的回合归为「已交接」（`autoportHandoffVerdict`），
+宿主只能提示用户点「继续」；`webKeepRunningOnDisconnect=true` 已开，不解决这类瞬时失败。
+
+### #25 `[bash] 管道中间阶段失败时 is_error=true 但 content 首行是 "exit code: 0"，失败标记追加在 stdout 尾部`
+
+**issue**：https://atomgit.com/qq8864/cjh/issues/25
+
+**现场**：同一轮迁移 139 次 `bash` 全部 `exit code: 0`，其中 **5 次** `is_error=true`
+（全是 `grep ... | head`：grep 无匹配退出 1、head 退出 0，`PIPESTATUS: 1 0` 或 `2 0`）。
+content 首行是 `exit code: 0 stdout: ...`，`ERROR_CODE: pipeline_stage_failed` 在 stdout 最末尾；
+宿主按 `is_error` 渲染并截前 160 字 ⇒ 界面出现「工具 bash 失败：exit code: 0 ...」，自相矛盾且看不到原因。
+
+**根因**：`src/tools/bash_session.cj:457-462` 把失败摘要追加在 content 末尾；
+`src/tools/builtin.cj:169` 返回 `ToolResult("exit code: ${code}\nstdout:\n${output}", code != 0 || pipelineFailed)`。
+
+**建议**：失败摘要放首行（如 `exit code: 0 (pipeline stage failed: PIPESTATUS 1 0)`）或加结构化字段；
+至少别让 `is_error=true` 的结果首行写 `exit code: 0`。
+
+**我方现状**：`fillToolResult` 的 `migAiPush('err', '工具 ' + name + ' 失败：' + content.slice(0,160))`
+只会显示前 160 字；待上游改后可用结构化字段，或先在前端按 `ERROR_CODE: pipeline_stage_failed`
+识别管道失败并改写文案（未做，避免掩盖上游语义）。
