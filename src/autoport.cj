@@ -293,7 +293,9 @@ public func directiveClauses(): ArrayList<DirectiveClause> {
     out.add(DirectiveClause("## 前端起来了但界面报错", DIRECTIVE_WHEN_ALWAYS,
         "2026-12-15 cc-switch 实测：ArkWeb 默认**不开 DOM storage** ⇒ `window.localStorage` 是 `null` ⇒ " +
             "前端 `getItem` 立刻 TypeError ⇒ React 错误边界（真机是应用自己的「界面遇到了问题」），" +
-            "而 `deploy` 仍报 `pageLoaded=true`。不知道怎么开 `.domStorageAccess(true)` 就会去翻前端代码白烧轮次"))
+            "而 `deploy` 仍报 `pageLoaded=true`。不知道怎么开 `.domStorageAccess(true)` 就会去翻前端代码白烧轮次；" +
+            "0.39.245 note-gen 补：真渲染后 scheme_handler DEBUG 洪峰 1 秒内冲爆 512KB app 缓冲把 OnPageEnd 200 挤掉，" +
+            "`hilog -x | grep` 恒为 0 ⇒ 必须 aa start 前挂设备端 `hilog -e OnPageEnd` 过滤流落文件自采证据并计入诊断文件"))
     out.add(DirectiveClause("## 可写路径", DIRECTIVE_WHEN_ALWAYS,
         "2026-12-15 cc-switch 实测：`~/.cc-switch` 在鸿蒙上建目录直接 `Operation not permitted`，" +
             "setup hook 返 Err ⇒ tauri panic ⇒ panic 跨 ArkWeb/ArkTS 的 FFI 边界展开 ⇒ 进程 SIGABRT" +
@@ -992,8 +994,21 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "（hdc 路径见「工具箱」的环境前置）。有 `getItem`/`localStorage` 的 TypeError ⇒ **就是本节（DOM storage）**，"
     d += "不是 url 问题；一条 JS 报错都没有，才去按「补 url / 白页」查；\n"
     d += "- 判据：hilog 的 `ARKWEB-CONSOLE` 不再有 `getItem` 报错，且**截图**是正常业务界面。\n"
-    d += "- **别被 `pageLoaded=false` 骗**：deploy 只抓 40 行 hilog，页面稍慢一点 `OnPageEnd` 还没出来就判 false。"
-    d += "先 `hdc shell pidof <bundle>` + 截图；进程活着、界面正常就复跑一次 deploy 拿读数，别急着重编。\n\n"
+    d += "- **别被 `pageLoaded=false` 骗**：两种假阴性都实测过——① deploy 只抓 40 行 hilog，"
+    d += "页面稍慢一点 `OnPageEnd` 还没出来就判 false；② 0.39.245 note-gen 真机：新 HAP **正常渲染**后，"
+    d += "ArkWeb `scheme_handler` 的 DEBUG 日志 1 秒内冲爆默认 512KB 的 app 缓冲，把最早的 "
+    d += "`OnPageEnd httpStatusCode:200` 整组 `nweb_handler_delegate` 行挤掉——事后 "
+    d += "`hilog -x | grep OnPageEnd` 恒为 0（连 `hilog -Q pidoff/domainoff` 都救不了），"
+    d += "看着像没加载，实际截图界面正常。\n"
+    d += "  · **自采证据（deploy 0.39.245 已内置；手动核验照做）**：`aa start` **之前**挂设备端过滤流落文件，"
+    d += "写出的瞬间即落盘、不受缓冲淘汰影响：\n"
+    d += "    `\"<hdc 绝对路径>\" -t <serial> shell \"sh -c 'hilog -r; rm -f /data/local/tmp/lingqu_page_evidence.log; "
+    d += "timeout 30 hilog -e OnPageEnd > /data/local/tmp/lingqu_page_evidence.log 2>&1 &'\"`\n"
+    d += "    再 `aa start`，启动后 `\"<hdc 绝对路径>\" -t <serial> shell \"cat /data/local/tmp/lingqu_page_evidence.log\"`："
+    d += "有 `OnPageEnd httpStatusCode:200` 即页面加载完成；空文件才去找加载失败原因。\n"
+    d += "  · 证据要**计入诊断文件** `.lingqu/deploy/<工程>.log` 的 `[page-evidence]` 小节（deploy 已自动写），"
+    d += "别只贴聊天里，会话压缩就没了。\n"
+    d += "- 先 `hdc shell pidof <bundle>` + 截图；进程活着、界面正常就按上面自采证据并复跑一次 deploy 拿读数，别急着重编。\n\n"
 
     // 0.39.100（note-gen-2 实测，2026-11-09）：⑤ build 过了接 ⑥ hap，工具如实报
     // 「找不到鸿蒙工程脚手架 <src-tauri>/gen/ohos/build-profile.json5 —— 先用 cargo tauri ohos init --ci 生成」，

@@ -511,7 +511,7 @@ public func autoportEnvMissingDetailOf(items: Array<EnvCheck>, scope: String): S
  * （`src/tests/version_test.cj`：漂了门禁就红，不靠"记得改"）。
  * 发版时 `cjpm.toml` / `cj-tauri.toml` / CHANGELOG / 这里共四处一起改（§6 从三处扩到四处）。
  */
-public let LINGQU_APP_VERSION: String = "0.39.244"
+public let LINGQU_APP_VERSION: String = "0.39.245"
 
 public class EnvCommand <: CommandHandler {
     public init() {}
@@ -8180,12 +8180,26 @@ public class DeployCommand <: CommandHandler {
         // ---- ③ 启动 ----
         var startText = ""
         var startStep = DeployStep("start", false, "未执行", 0)
+        // 0.39.245：页面加载证据改走「设备端过滤流落文件」（先清缓冲、开流再 aa start）——
+        // 新 HAP 真渲染时 scheme_handler DEBUG 洪峰 1 秒内冲爆 512KB app 缓冲把最早的
+        // OnPageEnd 200 挤掉（note-gen 真机 2026-12-25 实测，原因见 deploy.cj 注释）
+        var pageEvidenceStarted = false
         if (!wantStart) {
             startStep = DeployStep("start", true, "按参数跳过启动", 0)
         } else if (serialOk && installStep.ok) {
             if (bundleName == "") {
                 startStep = DeployStep("start", false, "读不到 bundleName（AppScope/app.json5），可用 bundle 参数指定", 0)
             } else {
+                try {
+                    let (_, capOut, capErr) = executeWithOutput(hdc,
+                        ["-t", serial, "shell", pageEvidenceCaptureCmdOf(PAGE_EVIDENCE_PATH)])
+                    let _ = capOut
+                    let _ = capErr
+                    pageEvidenceStarted = true
+                } catch (e: Exception) {
+                    pageEvidenceStarted = false
+                    let _ = e
+                }
                 try {
                     let (code, out, errOut) = executeWithOutput(hdc,
                         ["-t", serial, "shell", "aa", "start", "-a", ability, "-b", bundleName])
@@ -8203,19 +8217,32 @@ public class DeployCommand <: CommandHandler {
         var hilogText = ""
         var healthy = true
         var hilogOk = false
+        var pageEvidenceText = ""
         if (serialOk && startStep.ok) {
             var elapsed: Int64 = 0
             var loadedText = ""
             while (true) {
-                // 只抓"页面加载证据"这一小段：全量 `hilog -x` 有 8000+ 行，
-                // 经 executeWithOutput 会被截断到几十行（实测只回 40 行、OnPageEnd 正好被截掉）。
-                try {
-                    let (c1, o1, _) = executeWithOutput(hdc, ["-t", serial, "shell",
-                        "hilog -x 2>/dev/null | grep -E 'OnPageEnd' | tail -5"])
-                    loadedText = lenientUtf8(o1)
-                    let _ = c1
-                } catch (e: Exception) {
-                    loadedText = ""
+                if (pageEvidenceStarted) {
+                    // 0.39.245：读设备端过滤流落盘的自采证据文件（不受 512KB 缓冲淘汰影响）
+                    try {
+                        let (c1, o1, _) = executeWithOutput(hdc, ["-t", serial, "shell",
+                            pageEvidenceReadCmdOf(PAGE_EVIDENCE_PATH)])
+                        loadedText = lenientUtf8(o1)
+                        let _ = c1
+                    } catch (e: Exception) {
+                        loadedText = ""
+                    }
+                } else {
+                    // 兜底（设备端起过滤流失败）：只抓"页面加载证据"这一小段：全量 `hilog -x`
+                    // 有 8000+ 行，经 executeWithOutput 会被截断到几十行（实测只回 40 行、OnPageEnd 正好被截掉）。
+                    try {
+                        let (c1, o1, _) = executeWithOutput(hdc, ["-t", serial, "shell",
+                            "hilog -x 2>/dev/null | grep -E 'OnPageEnd' | tail -5"])
+                        loadedText = lenientUtf8(o1)
+                        let _ = c1
+                    } catch (e: Exception) {
+                        loadedText = ""
+                    }
                 }
                 if (pageLoadPollStateOf(pageLoadedOf(loadedText), elapsed) != 1) {
                     break
@@ -8223,6 +8250,7 @@ public class DeployCommand <: CommandHandler {
                 sleep(Duration.millisecond * PAGE_LOAD_STEP_MS)
                 elapsed += PAGE_LOAD_STEP_MS
             }
+            pageEvidenceText = loadedText
             // 全量再抓一次留证据（判崩溃用；页面加载证据以 loadedText 为准）
             try {
                 let (code, out, errOut) = executeWithOutput(hdc, ["-t", serial, "shell", "hilog", "-x"])
@@ -8236,6 +8264,8 @@ public class DeployCommand <: CommandHandler {
             }
         }
         let tailLines = hilogTail(hilogText, logLines)
+        // 0.39.245：设备端自采页面证据（过滤流落盘）——计入诊断文件的 [page-evidence] 小节
+        let pageEvidenceLines = hilogTail(pageEvidenceText, 20)
         // B2/B3（0.39.241）：hilog 里 ArkWeb 控制台的 JS 报错（TypeError 等）——真机屏幕是应用自己的
         // 错误页时，这就是最硬的证据（2026-12-24 note-gen 实测 `Cannot read properties of null`）。
         let consoleErrors = consoleErrorLinesOf(hilogText)
@@ -8301,6 +8331,10 @@ public class DeployCommand <: CommandHandler {
         for (line in consoleErrors) {
             logText += line + "\n"
         }
+        logText += pageEvidenceLogHeaderOf(Int64(pageEvidenceLines.size)) + "\n"
+        for (line in pageEvidenceLines) {
+            logText += line + "\n"
+        }
         try {
             let dDir = lqDirOf(path) + cjhPathSep() + "deploy"
             ensureDirOf(dDir)
@@ -8331,6 +8365,7 @@ public class DeployCommand <: CommandHandler {
             root.put("consoleErrorFirst", JsonString(consoleErrorFirst))
             root.put("consoleErrorHint", JsonString(consoleErrorHint))
             root.put("hilogLines", JsonInt(Int64(tailLines.size)))
+            root.put("pageEvidenceLines", JsonInt(Int64(pageEvidenceLines.size)))
             root.put("verdict", verdict.toJson())
             File.writeTo(outJson, root.toJsonString().toArray())
         } catch (e: Exception) {

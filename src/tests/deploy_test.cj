@@ -353,3 +353,30 @@ public func testConsoleErrorDetectionAndHint(): Unit {
     let unproven = renderUnprovenNoteOf(true, "窗口 \"main\" 没有 url")
     @Assert(unproven.contains("错误页"), true)
 }
+
+/*
+ * 0.39.245：页面加载证据的「设备端过滤流落文件」自采（note-gen 真机 2026-12-25 实测）。
+ * 新 HAP 真渲染成功后 scheme_handler DEBUG 洪峰 1 秒内冲爆 512KB app 缓冲，把最早的
+ * OnPageEnd 200 整组挤掉——`hilog -x | grep` 永远是 0（连 hilog -Q pidoff 都救不了），
+ * 必须 aa start 之前挂 `hilog -e OnPageEnd` 过滤流落文件，再 cat 文件读证据并计入诊断文件。
+ */
+@Test
+public func testPageEvidenceStreamCommands(): Unit {
+    let cap = pageEvidenceCaptureCmdOf("/data/local/tmp/x.log")
+    @Assert(cap.contains("hilog -r"), true)              // 先清缓冲，避免上次旧行冒充
+    @Assert(cap.contains("hilog -e OnPageEnd"), true)    // 流式过滤，不是 hilog -x 快照
+    @Assert(cap.contains("timeout 30"), true)            // 限时自收，不留常驻进程
+    @Assert(cap.contains("/data/local/tmp/x.log"), true)
+    @Assert(cap.endsWith("&'"), true)                    // 后台跑，不阻塞 aa start
+    let rd = pageEvidenceReadCmdOf("/data/local/tmp/x.log")
+    @Assert(rd.contains("cat /data/local/tmp/x.log"), true)
+    @Assert(rd.contains("2>/dev/null"), true)
+    let hdr = pageEvidenceLogHeaderOf(3)
+    @Assert(hdr.contains("[page-evidence]"), true)
+    @Assert(hdr.contains("lines=3"), true)
+    @Assert(hdr.contains(PAGE_EVIDENCE_PATH), true)
+    // 实时流抓到的真实行格式（E:/tmp/stream-hits.txt）能被既有判据认出来
+    let streamed = "12-25 23:36:46.186 2 2 I A04510 NoteGen/chromium: [WebNavigation] OnPageEnd httpStatusCode:200 url:tauri://loc***"
+    @Assert(pageLoadedOf(streamed), true)
+    @Expect(pageLoadedOf("OnPageEnd httpStatusCode:404"), false)
+}

@@ -412,6 +412,40 @@ public func pageLoadedOf(hilogText: String): Bool {
     return false
 }
 
+/**
+ * 0.39.245：页面加载证据**自采文件**（设备端过滤流落盘，note-gen 真机 2026-12-25 实测）。
+ *
+ * 为什么不再只靠 `hilog -x | grep OnPageEnd`：新 HAP 真渲染成功后，ArkWeb 的
+ * `scheme_handler` DEBUG 日志（90+ 请求的读/写管道日志）1 秒内就把默认 512KB 的 app
+ * 缓冲冲爆，把最早的 `OnPageEnd httpStatusCode:200` 整组 `nweb_handler_delegate` 行挤掉——
+ * `hilog -x` 事后怎么 grep 都是 0（连 `hilog -Q pidoff` 都救不了），于是 `deploy` 把
+ * 真渲染记成 `pageLoaded=false`、`verify` 的 `launch` 记 `unknown`。
+ * 而 `hilog -e OnPageEnd` 是**流式过滤**：行写出的瞬间就落到文件，不受缓冲淘汰影响。
+ *
+ * 用法（deploy 已接）：`aa start` **之前**挂后台过滤流并清空旧日志 →
+ * 启动后轮询 `cat` 该文件 → 把命中行计入 `.lingqu/deploy/<工程>.log`（`[page-evidence]` 小节）。
+ */
+public let PAGE_EVIDENCE_PATH: String = "/data/local/tmp/lingqu_page_evidence.log"
+
+/**
+ * 设备端 shell 命令：清 hilog 缓冲 + 挂限时后台 `hilog -e OnPageEnd` 过滤流写到文件。
+ * 必须**在 `aa start` 之前**执行；`timeout 30` 让流自收，不留常驻进程。
+ */
+public func pageEvidenceCaptureCmdOf(filePath: String): String {
+    return "sh -c 'hilog -r; rm -f " + filePath + "; timeout 30 hilog -e OnPageEnd > " + filePath +
+        " 2>&1 </dev/null &'"
+}
+
+/** 设备端 shell 命令：读取页面证据自采文件（轮询用；不存在时输出空） */
+public func pageEvidenceReadCmdOf(filePath: String): String {
+    return "cat " + filePath + " 2>/dev/null"
+}
+
+/** deploy 诊断文件（.lingqu/deploy/<工程>.log）里的页面证据小节头 */
+public func pageEvidenceLogHeaderOf(linesCount: Int64): String {
+    return "[page-evidence] source=device-stream file=${PAGE_EVIDENCE_PATH} lines=${linesCount}"
+}
+
 /** 页面加载证据的补捞预算与步长（0.39.203） */
 public let PAGE_LOAD_POLL_MS: Int64 = 20000
 public let PAGE_LOAD_STEP_MS: Int64 = 2000

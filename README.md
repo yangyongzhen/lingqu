@@ -11,7 +11,7 @@
 而且**踩过的坑会自己长成下一轮的规则、指纹与技能**。
 
 [![Release](https://img.shields.io/badge/release-v0.39.240-00868B)](./CHANGELOG.md)
-[![Tests](https://img.shields.io/badge/tests-895%20passed-2ea44f)](./scripts/test.sh)
+[![Tests](https://img.shields.io/badge/tests-896%20passed-2ea44f)](./scripts/test.sh)
 [![Gates](https://img.shields.io/badge/gates-6%2F6%20green-2ea44f)](#-测试与质量)
 [![Language](https://img.shields.io/badge/language-Cangjie%20%2F%20Rust%20%2F%20ArkTS-00868B)](https://cangjie-lang.cn)
 [![Platform](https://img.shields.io/badge/platform-Windows%20→%20HarmonyOS%20PC-lightgrey)](#-平台与验证范围)
@@ -34,7 +34,7 @@
 > Its distinguishing feature is a **self-evolution flywheel**: the agent writes its own lessons to
 > `<project>/.lingqu/notes/`, unknown errors accumulate as normalized signatures in
 > `.lingqu/diagnose/misses.jsonl`, and only after human review do they become fingerprints / rules / skills
-> that the next run consumes. 895 unit tests, six local gates, MIT.
+> that the next run consumes. 896 unit tests, six local gates, MIT.
 
 ---
 
@@ -93,7 +93,7 @@
 | 样本（上游） | 是什么 | 鸿蒙移植版 | 验证结果 |
 |---|---|---|---|
 | **[cc-switch](https://github.com/farion1231/cc-switch)** | Claude Code / Codex / Gemini CLI 配置管理器（Tauri v2 + React） | [**cc-switch-ohos-port**](https://atomgit.com/qq8864/cc-switch-ohos-port) | 8 步 **8/8**；移植验收 **100%**（`verify` 7/7 pass，platform-api / events 均 pass）；真机首屏正常渲染 |
-| **[note-gen](https://github.com/codexu/note-gen)** | AI 笔记 / 写作工具（Tauri v2 + Next.js） | [**note-gen-ohos**](https://atomgit.com/qq8864/note-gen-ohos) | 8 步 **8/8**；移植验收 **80%**（2026-12-25 真机复验：4/5 有结论通过；补 DOM storage + 首窗 url + `XDG_*_HOME` 后界面渲染正常）；signed HAP 33.6 MB |
+| **[note-gen](https://github.com/codexu/note-gen)** | AI 笔记 / 写作工具（Tauri v2 + Next.js） | [**note-gen-ohos**](https://atomgit.com/qq8864/note-gen-ohos) | 8 步 **8/8**；移植验收 **100%**（2026-12-26 真机复验：6/6 有结论通过，`launch`/`platform-api` 均 pass、`events` 未测；`deploy` 改设备端过滤流自采页面证据后 `pageLoaded=true`）；signed HAP 33.6 MB |
 | **[EcoPaste](https://github.com/EcoPasteHub/EcoPaste)** | 跨平台剪贴板管理工具（Tauri 2 + Vue，7.6k★） | [**ecopaste-ohos**](https://atomgit.com/qq8864/ecopaste-ohos) | 8 步 **8/8**；移植验收 **85%**（剪贴板在鸿蒙三方应用不可用，登记为平台限制） |
 | **[dbx](https://github.com/t8y2/dbx)** | 轻量跨平台数据库客户端（Rust + Tauri + Vue） | [**dbx-ohos**](https://atomgit.com/qq8864/dbx-ohos) | 8 步 **8/8**；移植验收 **83%**；signed HAP 99.6 MB，真机界面可见 |
 | **[habit-tree](https://atomgit.com/qq8864/habit-tree)** | 习惯养成打卡（Tauri 2 + redb 本地库） | [**habit-tree `ohos` 分支**](https://atomgit.com/qq8864/habit-tree/tree/ohos) | 8 步 **8/8**；移植验收 **100%**；人工介入 0 处 |
@@ -278,7 +278,7 @@ bash packaging/package-win.sh            # 常规目录包（DLL 按导入闭包
 ```
 [0] cj-tauri sync         清单 → 派生 targets/（改了 cj-tauri.toml 才需要 -s）
 [1] 业务包 cjpm build      零警告（unused / deprecated 一律清零，禁止"先交付后清理"）
-[2] 业务包 cjpm test       895 例 / 79 个 *_test.cj，FAILED=0 且 ERROR=0
+[2] 业务包 cjpm test       896 例 / 79 个 *_test.cj，FAILED=0 且 ERROR=0
 [3] cj-tauri check        清单校验 + 骨架漂移 + 能力三方比对（声明 × 插件自述 × 实际装配）
 [3b] 页面脚本语法          抽出 index.html 的 <script> 块逐个 node --check
 [4] targets/desktop build  骨架侧也要编得过且零警告
@@ -287,7 +287,7 @@ bash packaging/package-win.sh            # 常规目录包（DLL 按导入闭包
 
 | 质量手段 | 具体做法 |
 |---|---|
-| **测试只测纯函数** | 进程 / 网络 / WebView2 / 真机部署**不在单测里给出与实机不符的结论**，这类以实机为准；895 例覆盖扫描器、依赖解析、规则改造、HAP 闸、签名判定、风险分级、真机探针等 |
+| **测试只测纯函数** | 进程 / 网络 / WebView2 / 真机部署**不在单测里给出与实机不符的结论**，这类以实机为准；896 例覆盖扫描器、依赖解析、规则改造、HAP 闸、签名判定、风险分级、真机探针等 |
 | **bug 先红后绿** | 修 bug 必须先写复现用例（红）再修（绿） |
 | **零警告是硬判据** | 门禁统计 `warning:` 行数并**打印明细**（只报条数等于没检查） |
 | **界面可自动断言** | `t2h:ui_report` 回投版面指标（grid 列宽 / 当前屏 / JS 错误数 / 面板状态 / 200+ 字段）落 `.lingqu/ui-report.{json,log}` |
@@ -325,7 +325,7 @@ lingqu/
 │   ├── compiler/            # 交叉编译 / HAP / 部署 / 签名（含纯仓颉 AES-128-GCM）
 │   ├── report/ report_feed.cj                  # 三段式报告 + 风险分级
 │   ├── skill_install.cj     # 把技能装进 cjh（飞轮回流通道）
-│   └── tests/               # 79 个 *_test.cj（895 例，纯函数口径）
+│   └── tests/               # 79 个 *_test.cj（896 例，纯函数口径）
 ├── cli/                     # lingqu-cli：给 AI agent 用的命令行入口（26 条子命令，--json 输出）
 ├── assets/ui/index.html     # 工作台前端（原生 HTML/CSS/JS，8 屏 + 右栏 AI 面板，无构建步骤）
 ├── assets/capabilities/     # 能力白名单（命令 / 事件 / 权限集）

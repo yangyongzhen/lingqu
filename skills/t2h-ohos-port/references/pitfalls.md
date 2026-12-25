@@ -221,6 +221,18 @@
 
 完整四轮读数与可复制代码见 [`startup-and-first-screen.md`](startup-and-first-screen.md)。
 
+### 22. `deploy` 报 `pageLoaded=false` / `verify` 的 `launch=unknown` 但截图界面正常，`hilog -x | grep OnPageEnd` 恒为 0（2026-12-26 note-gen 真机）
+
+- **现象**：真机界面正常渲染（截图确认），`deploy` 落档 `pageLoaded=false`、`verify` 的 `launch` 记 `unknown`，
+  事后 `hdc shell "hilog -x | grep OnPageEnd"` 一条都搜不到；但**实时流** `hdc shell "hilog | grep OnPageEnd"` 能抓到 `OnPageEnd httpStatusCode:200`。
+- **根因**：新 HAP 正常渲染后 `scheme_handler` 的 DEBUG 日志（90+ 请求）形成洪峰，**1 秒内冲爆默认 512KB 的 app 缓冲**（`hilog -g` 可见），
+  把最早的 `OnPageEnd 200` 整组 `nweb_handler_delegate` 行挤掉。`hilog -Q pidoff/domainoff` 关流控无效；`hilog -G 16M -t app` 临时扩缓冲可复现（`hilog -x` 又能搜到）——不是 ArkWeb 不打日志、也不是补丁抑制。
+- **修法**：页面加载证据别用事后 `hilog -x` 快照，改**设备端过滤流落文件**自采（写出的瞬间即落盘，不受缓冲淘汰影响）：
+  **`aa start` 之前**执行 `hdc -t <serial> shell "sh -c 'hilog -r; rm -f /data/local/tmp/lingqu_page_evidence.log; timeout 30 hilog -e OnPageEnd > /data/local/tmp/lingqu_page_evidence.log 2>&1 &'"`，
+  启动后 `hdc -t <serial> shell "cat /data/local/tmp/lingqu_page_evidence.log"`：有 `OnPageEnd httpStatusCode:200` 即已加载完成；把命中行**计入诊断文件** `.lingqu/deploy/<工程>.log` 的 `[page-evidence]` 小节（lingqu 0.39.245 起 `deploy` 已内置该采集）。
+  临时对照：`hilog -G 16M -t app` 扩缓冲能验证同一行，但它是**持久配置**，实验完恢复 `512K` 并确认流控 enabled。
+- **细节**：见 [`startup-and-first-screen.md`](startup-and-first-screen.md) §2「`pageLoaded=false` 的第二类假阴性」；本仓踩坑见 `docs/踩坑清单.md` #306。
+
 ## 白屏 / 起来即退（0.39.180 起查，0.39.184 修正归因）
 
 **先别信 `Name mismatch`**：hilog 的 `MMG: app module: Name mismatch: default/<A> != default/<B>`

@@ -5,6 +5,26 @@
 
 ---
 
+## [0.39.245] - 2026-12-26
+
+**deploy 页面加载证据改「设备端过滤流落文件」自采（绕开 hilog 512KB 缓冲被 scheme_handler 日志洪峰冲爆）；note-gen 5 处 platform-api 缺口补 ohos 分支，真机复验 `verify` 80% → 100%（6/6 有结论通过，`launch`/`platform-api` 均 pass，`events` 未测），五样本均值 85.6% → 89.6%。**
+
+### Fixed
+
+- **deploy 页面证据自采（0.39.245，note-gen 真机 2026-12-25）**：新 HAP 真渲染后 `scheme_handler` 的 DEBUG 日志洪峰 1 秒内冲爆默认 512KB app 缓冲，把最早的 `OnPageEnd httpStatusCode:200` 整组 `nweb_handler_delegate` 行挤掉——事后 `hilog -x | grep OnPageEnd` 恒为 0（`hilog -Q pidoff/domainoff` 无效、`hilog -G 16M -t app` 临时扩缓冲复现），`deploy` 记 `pageLoaded=false`、`verify` 的 `launch` 记 `unknown`。处置：`aa start` **之前**在设备端挂 `timeout 30 hilog -e OnPageEnd > /data/local/tmp/lingqu_page_evidence.log` 过滤流并 `hilog -r` 清缓冲，启动后轮询 `cat` 该文件；命中行计入 `.lingqu/deploy/<工程>.log` 的 `[page-evidence]` 小节 + `pageEvidenceLines` 落档字段。实现：`src/compiler/deploy.cj` 新增 `PAGE_EVIDENCE_PATH` / `pageEvidenceCaptureCmdOf` / `pageEvidenceReadCmdOf` / `pageEvidenceLogHeaderOf`，`src/main.cj` deploy ③ 启动前开流、④ 轮询读文件（失败回落旧 `hilog -x` 抓法）、诊断日志写 `[page-evidence]`。
+- 单测 `testPageEvidenceStreamCommands` 钉住自采命令形态（`hilog -r` 清缓冲 / `hilog -e OnPageEnd` 流式过滤 / `timeout 30` 限时 / 后台不阻塞）与实时流真实行格式能过 `pageLoadedOf`。
+
+### Added
+
+- 知识沉淀（让 cjh 也能照做）：`src/autoport.cj`「前端起来了但界面报错」任务书正文补「`pageLoaded=false` 第二类假阴性 + 设备端过滤流自采命令 + 计入诊断文件 `[page-evidence]`」，`directive_spec_test` 加断言；`docs/踩坑清单.md` 续 **#306**；`skills/t2h-ohos-port/references/startup-and-first-screen.md` 首屏排查补该假阴性与自采命令、`references/pitfalls.md` 新增 **### 22**（按症状 `pageLoaded=false`/`launch=unknown`/`hilog -x` 抓不到 `OnPageEnd` 可检索）、`SKILL.md` 索引行同步；`docs/任务书规范.md` §3 同步。
+
+### Changed
+
+- note-gen 样本侧 platform-api 5 处缺口补真实 ohos 分支（0.39.245）：`lib.rs` 新增 `resolve_app_cache_dir_handle` / `resolve_app_config_dir_handle` / `resolve_app_log_dir_handle`（沙箱 `.cache`/`.config`/`logs`），替换 backup_manager / plugins / database_recovery / screenshot_cleanup 的命中；`find_npx_path` 加 ohos 分支（无 HOME，只在沙箱/系统 bin 找）并把桌面路径逻辑门控到非 ohos；`start_mcp_stdio_server`、`install_skill_python_dependencies`、`mcp_runtime::read_command_version` 加 ohos 分支补 PATH / `PIP_CACHE_DIR`/`TMPDIR`。
+- 真机复验（0.39.245，note-gen / 3QC0124C20001324）：`build` exitCode=0/errors=0（76 警告）、`hap` gates.passed=true（signed HAP 已装）、`deploy` `pageLoaded=true`、`pageEvidenceLines=1`（日志 `[page-evidence]` 抓到 `OnPageEnd httpStatusCode:200`）、`consoleErrorCount=0`；`verify` **100%**（pass 6 / fail 0 / unknown 1（`events` 未逐条触发）/ total 7；`build`/`hap`/`plugins`/`frontend`/`launch`/`platform-api` 全 pass）——与 0.39.244 的 80% 相比 `launch` 与 `platform-api` 转 pass；五样本均值 85.6% → **89.6%**。六项门禁全绿（`TOTAL=896 / FAILED=0 / ERROR=0`，各 build 0 warning，`check` = 0.39.245）。
+
+---
+
 ## [0.39.244] - 2026-12-25
 
 **note-gen 真机复验收口：B2 fail 口径现场复现（旧 HAP `consoleErrorCount=2` `getItem` TypeError → verify 50%）、修后界面正常渲染并 `verify` **80%**（75%→80%，五样本均值 84.6%→85.6%）；新知识沉淀：`dirs::data_dir()` 不可写 → `XDG_*_HOME` 沙箱修法 + 用户实测鸿蒙 PC `appdata/el2/base` 当 `%APPDATA%`。**

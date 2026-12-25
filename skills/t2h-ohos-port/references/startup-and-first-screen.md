@@ -168,6 +168,22 @@ Web({ src: "", controller: data.controller as web_webview.WebviewController })
 > 正确顺序是 `pidof <bundle>` → 截图 → 界面正常就**复跑一次 deploy** 取读数，别急着重编 `.so`。
 > 反过来也成立：`pageLoaded=true` 不能证明界面可用（本节就是）。
 
+> **`pageLoaded=false` 的第二类假阴性：hilog 缓冲被日志洪峰冲爆（0.39.245）**。
+> 新 HAP 正常渲染后，`scheme_handler` 的 DEBUG 日志（90+ 请求的读/写管道）1 秒内就冲爆默认
+> **512KB** 的 app 缓冲，把最早的 `OnPageEnd httpStatusCode:200` 整组 `nweb_handler_delegate` 行挤掉——
+> 事后 `hdc shell hilog -x | grep OnPageEnd` 恒为 0（`hilog -Q pidoff/domainoff` 关流控也没用），
+> 但**实时流** `hdc shell "hilog | grep OnPageEnd"` 能看到它确实打过。
+> 别因此重编、更别判「没加载」：改用**设备端过滤流落文件**自采证据（`aa start` **之前**挂，写出的瞬间即落盘）：
+> ```bash
+> hdc -t <serial> shell "sh -c 'hilog -r; rm -f /data/local/tmp/lingqu_page_evidence.log; \
+>   timeout 30 hilog -e OnPageEnd > /data/local/tmp/lingqu_page_evidence.log 2>&1 &'"
+> # 然后 aa start，启动后：
+> hdc -t <serial> shell "cat /data/local/tmp/lingqu_page_evidence.log"
+> ```
+> 有 `OnPageEnd httpStatusCode:200` 即页面加载完成，命中行要计入诊断文件
+> `.lingqu/deploy/<工程>.log` 的 `[page-evidence]` 小节（deploy 0.39.245 起已内置此采集）。
+> 临时对照：`hilog -G 16M -t app` 扩缓冲可让 `hilog -x` 重新看到该行，但这是**持久配置**，实验完恢复 `512K`。
+
 ---
 
 ## 3. 崩溃真因 B：`a webview with label 'main' already exists`

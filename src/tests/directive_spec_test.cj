@@ -197,6 +197,10 @@ public func testDirectiveCarriesEnvPathsAndNavigation(): Unit {
     // 0.39.244（2026-12-25 note-gen 真机）：dirs::data_dir 返不可写路径 ⇒ XDG_*_HOME 修法 + 鸿蒙 PC appdata 路径
     @Assert(d.contains("XDG_DATA_HOME"), true)
     @Assert(d.contains("appdata/el2/base"), true)
+    // 0.39.245（2026-12-25 note-gen 真机）：hilog 缓冲被日志洪峰冲爆 ⇒ 设备端过滤流落文件自采页面证据并计入诊断文件
+    @Assert(d.contains("hilog -e OnPageEnd"), true)
+    @Assert(d.contains("lingqu_page_evidence.log"), true)
+    @Assert(d.contains("[page-evidence]"), true)
     // 0.39.242：任务书 48KB × cjh 工具结果截 6000 字 ⇒ 必须给「按节读」的指引
     @Assert(d.contains("读法（先看这条）"), true)
     @Assert(d.contains("grep -n '^## ' .lingqu/autoport-directive.md"), true)
