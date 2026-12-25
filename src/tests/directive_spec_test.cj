@@ -194,6 +194,9 @@ public func testDirectiveCarriesEnvPathsAndNavigation(): Unit {
     @Assert(d.contains("ARKWEB-CONSOLE"), true)
     @Assert(d.contains("别去读灵渠源码"), true)
     @Assert(d.contains("platform-api-degrade"), true)
+    // 0.39.244（2026-12-25 note-gen 真机）：dirs::data_dir 返不可写路径 ⇒ XDG_*_HOME 修法 + 鸿蒙 PC appdata 路径
+    @Assert(d.contains("XDG_DATA_HOME"), true)
+    @Assert(d.contains("appdata/el2/base"), true)
     // 0.39.242：任务书 48KB × cjh 工具结果截 6000 字 ⇒ 必须给「按节读」的指引
     @Assert(d.contains("读法（先看这条）"), true)
     @Assert(d.contains("grep -n '^## ' .lingqu/autoport-directive.md"), true)

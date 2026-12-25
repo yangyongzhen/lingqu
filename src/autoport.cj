@@ -298,7 +298,11 @@ public func directiveClauses(): ArrayList<DirectiveClause> {
         "2026-12-15 cc-switch 实测：`~/.cc-switch` 在鸿蒙上建目录直接 `Operation not permitted`，" +
             "setup hook 返 Err ⇒ tauri panic ⇒ panic 跨 ArkWeb/ArkTS 的 FFI 边界展开 ⇒ 进程 SIGABRT" +
             "（装得上、起得来、1 秒后消失，deploy 只报 pageLoaded=false，看着像白页）。" +
-            "不写这条，agent 会去改 visible / url，永远碰不到真因"))
+            "不写这条，agent 会去改 visible / url，永远碰不到真因。" +
+            "2026-12-25 note-gen 补：`dirs::data_dir()` 在鸿蒙返 `/storage/Users/currentUser/.local/share`（不可写）⇒ " +
+            "`app_data_dir()` / plugin-store / plugin-fs AppData 全失败（ArkWeb 控制台报 failed to create directory / Operation not permitted）" +
+            "⇒ 修法：启动时设 `XDG_DATA_HOME`/`XDG_CONFIG_HOME`/`XDG_CACHE_HOME` 到沙箱" +
+            "（鸿蒙 PC 上 `/storage/Users/currentUser/appdata/el2/base` 相当于 %APPDATA%，用户实测可读可写）"))
     out.add(DirectiveClause("## 编译节奏", DIRECTIVE_WHEN_ALWAYS,
         "同轮 632 次 bash 只编了 4 次（≈158:1），轮次烧在读源码、落档不动；" +
             "不写死「改一类编一次」，agent 会把整轮花在调查上"))
@@ -756,6 +760,16 @@ public func buildAutoPortDirective(inp: AutoPortInput): String {
     d += "`/data/storage/el2/base/files`（与 `resolve_app_data_dir` 同口径）。省事做法是在 "
     d += "`get_home_dir()` 里加 `#[cfg(target_env = \"ohos\")]` 分支返回这个目录：`~` 派生出来的一整族路径"
     d += "一次全对上，比逐个改调用点少踩坑；\n"
+    d += "- **`dirs::data_dir()` / tauri `app_data_dir()` 在鸿蒙返 `/storage/Users/currentUser/.local/share`**"
+    d += "（`$HOME` 派生，目录不可写）：2026-12-25 note-gen 真机实测——前端 plugin-store / plugin-fs 的 AppData 写入失败，"
+    d += "ArkWeb 控制台报 `failed to create directory at path: /storage/Users/currentUser/.local/share/<bundle>/article … No such file or directory (os error 2)`"
+    d += " 与 `Failed to persist editor layout: Operation not permitted (os error 1)` ⇒ `deploy` 记 `consoleErrorCount>0`、"
+    d += "`verify` 判 `launch`/`frontend` fail。修法：在 `run()` 调 `tauri::Builder::default()` **之前**设 "
+    d += "`XDG_DATA_HOME`/`XDG_CONFIG_HOME`/`XDG_CACHE_HOME` 到沙箱（`/data/storage/el2/base/files`，可再加 `.config`/`.cache` 子目录；"
+    d += "`dirs` crate 认这三个变量）——一次把 `app_data_dir`/`app_config_dir`/`app_cache_dir` 一族全对上；\n"
+    d += "- 另（用户 2026-12-25 鸿蒙 PC 实测）：**`/storage/Users/currentUser/appdata/el2/base` 相当于 Windows `%APPDATA%`**，"
+    d += "可放应用自身文件、可读可写（文件管理器「系统 > 应用数据 > el2 > base」可见；`hdc shell` 看不到 `/storage/Users`）；"
+    d += "XDG 也可指到这里；\n"
     d += "- 反过来，**只读**别的桌面应用配置（`~/.claude`、`~/.codex` 之类）在鸿蒙上没有意义："
     d += "登记为**平台限制**、UI 显示「未扫描」，不要为了它去造一个假 home；\n"
     d += "- 判据：修完 `deploy` 要 `pageLoaded=true`；若进程仍在启动后消失，先取证据——\n"

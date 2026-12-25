@@ -93,7 +93,7 @@
 | 样本（上游） | 是什么 | 鸿蒙移植版 | 验证结果 |
 |---|---|---|---|
 | **[cc-switch](https://github.com/farion1231/cc-switch)** | Claude Code / Codex / Gemini CLI 配置管理器（Tauri v2 + React） | [**cc-switch-ohos-port**](https://atomgit.com/qq8864/cc-switch-ohos-port) | 8 步 **8/8**；移植验收 **100%**（`verify` 7/7 pass，platform-api / events 均 pass）；真机首屏正常渲染 |
-| **[note-gen](https://github.com/codexu/note-gen)** | AI 笔记 / 写作工具（Tauri v2 + Next.js） | [**note-gen-ohos**](https://atomgit.com/qq8864/note-gen-ohos) | 8 步 **8/8**；移植验收 **100%**；signed HAP 33.6 MB，真机装启渲染通过 |
+| **[note-gen](https://github.com/codexu/note-gen)** | AI 笔记 / 写作工具（Tauri v2 + Next.js） | [**note-gen-ohos**](https://atomgit.com/qq8864/note-gen-ohos) | 8 步 **8/8**；移植验收 **80%**（2026-12-25 真机复验：4/5 有结论通过；补 DOM storage + 首窗 url + `XDG_*_HOME` 后界面渲染正常）；signed HAP 33.6 MB |
 | **[EcoPaste](https://github.com/EcoPasteHub/EcoPaste)** | 跨平台剪贴板管理工具（Tauri 2 + Vue，7.6k★） | [**ecopaste-ohos**](https://atomgit.com/qq8864/ecopaste-ohos) | 8 步 **8/8**；移植验收 **85%**（剪贴板在鸿蒙三方应用不可用，登记为平台限制） |
 | **[dbx](https://github.com/t8y2/dbx)** | 轻量跨平台数据库客户端（Rust + Tauri + Vue） | [**dbx-ohos**](https://atomgit.com/qq8864/dbx-ohos) | 8 步 **8/8**；移植验收 **83%**；signed HAP 99.6 MB，真机界面可见 |
 | **[habit-tree](https://atomgit.com/qq8864/habit-tree)** | 习惯养成打卡（Tauri 2 + redb 本地库） | [**habit-tree `ohos` 分支**](https://atomgit.com/qq8864/habit-tree/tree/ohos) | 8 步 **8/8**；移植验收 **100%**；人工介入 0 处 |

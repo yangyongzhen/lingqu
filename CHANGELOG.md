@@ -5,6 +5,21 @@
 
 ---
 
+## [0.39.244] - 2026-12-25
+
+**note-gen 真机复验收口：B2 fail 口径现场复现（旧 HAP `consoleErrorCount=2` `getItem` TypeError → verify 50%）、修后界面正常渲染并 `verify` **80%**（75%→80%，五样本均值 84.6%→85.6%）；新知识沉淀：`dirs::data_dir()` 不可写 → `XDG_*_HOME` 沙箱修法 + 用户实测鸿蒙 PC `appdata/el2/base` 当 `%APPDATA%`。**
+
+### Added
+
+- 任务书「可写路径」补两段（0.39.244，note-gen 真机 2026-12-25）：**`dirs::data_dir()` / tauri `app_data_dir()` 在鸿蒙返 `/storage/Users/currentUser/.local/share`（不可写）** ⇒ plugin-store / plugin-fs AppData 写入失败 → ArkWeb 控制台报 `failed to create directory … No such file or directory (os error 2)` / `Operation not permitted (os error 1)` ⇒ `deploy` `consoleErrorCount>0`、`verify` fail；修法：`run()` 里 `tauri::Builder::default()` 之前设 `XDG_DATA_HOME`/`XDG_CONFIG_HOME`/`XDG_CACHE_HOME` 到沙箱一次对齐 `app_data_dir`/`app_config_dir`/`app_cache_dir` 一族；另记用户 2026-12-25 鸿蒙 PC 实测：`/storage/Users/currentUser/appdata/el2/base` 相当于 Windows `%APPDATA%`（可读可写；`hdc shell` 看不到 `/storage/Users`）。`docs/任务书规范.md` §3 行同步；`skills/t2h-ohos-port/references/startup-and-first-screen.md` §2.5 同步；`docs/踩坑清单.md` #305 同步。
+- `directive_spec_test` 补两条断言钉住上述知识（`XDG_DATA_HOME` / `appdata/el2/base` 在任务书正文里）。
+
+### Changed
+
+- 文档口径同步 note-gen 真机复验：`docs/需求追踪.md`、`docs/A4复核-5样本.md`、`README.md` 的 note-gen 移植验收 75% → **80%**（4/5 有结论通过：`build`/`hap`/`plugins`/`frontend` pass、`platform-api` fail、`launch`/`events` unknown——`launch` 未通过原因是新 HAP 下 hilog 无 `OnPageEnd` 日志但截图证实界面已正常渲染），五样本均值 84.6% → **85.6%**。
+
+---
+
 ## [0.39.243] - 2026-12-25
 
 **修 R2-PORT-034 的扫描深度假红：规则建议的 vendored 路径 `entry/src/main/ets/vendor/ohos-rs-ability/src/main/ets/webview/DefaultWebview.ets` 在 `entry/src/main/ets` 下第 7 层，旧 `etsHasMarkerUnder(..., 6)` 在第 6 层把 `webview` 目录当 `depth=0` 直接 return false ⇒ 按规则建议补完 `.domStorageAccess(true)` 后仍被报缺位（2026-12-25 note-gen 复验现场）。**

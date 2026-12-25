@@ -118,6 +118,15 @@ pub fn get_home_dir() -> PathBuf {
 
 > 同族：`dirs::data_dir()` / `dirs::config_dir()` / `dirs::cache_dir()` 在鸿蒙同样返桌面口径路径
 > （见本文 §2 的「崩溃真因 A」）。**凡是 `dirs::*` / `$HOME` / `%APPDATA%` 派生出来的写路径，全在嫌疑名单上。**
+>
+> **2026-12-25 note-gen 真机**：`dirs::data_dir()` 返 `/storage/Users/currentUser/.local/share`（不可写）⇒ tauri 的
+> `app_data_dir()` 与 plugin-store / plugin-fs（`BaseDirectory.AppData`）全失败，ArkWeb 控制台报
+> `failed to create directory at path: /storage/Users/currentUser/.local/share/<bundle>/article … No such file or directory (os error 2)`
+> 与 `Failed to persist editor layout: Operation not permitted (os error 1)` ⇒ `deploy` 的 `consoleErrorCount>0`、verify `launch`/`frontend` fail。
+> 修法：`run()` 里 `tauri::Builder::default()` **之前**设 `XDG_DATA_HOME`/`XDG_CONFIG_HOME`/`XDG_CACHE_HOME` 到沙箱
+> （`/data/storage/el2/base/files` 及 `.config`/`.cache` 子目录；`dirs` crate 认这三个变量），一次对齐 `app_data_dir`/`app_config_dir`/`app_cache_dir` 一族。
+> 另：鸿蒙 PC 上 `/storage/Users/currentUser/appdata/el2/base` 相当于 Windows `%APPDATA%`（用户 2026-12-25 实测可读可写；
+> `hdc shell` 看不到 `/storage/Users`，文件管理器「系统 > 应用数据 > el2 > base」可见）；XDG 也可指到这里。
 
 ---
 
