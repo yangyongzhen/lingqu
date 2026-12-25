@@ -275,7 +275,10 @@ public func domStorageGapOutcome(ohosDir: String): RuleOutcome {
         o.note = "读不到 entry/oh-package.json5——跳过"
         return o
     }
-    let domInSource = etsHasMarkerUnder("${ohosDir}/entry/src/main/ets", "domStorageAccess", 6)
+    // 深度 8（0.39.243）：规则建议的 vendored 路径 `entry/src/main/ets/vendor/ohos-rs-ability/
+    // src/main/ets/webview/DefaultWebview.ets` 在第 7 层；旧值 6 到 webview 目录时 depth=0 直接
+    // return false ⇒ 按建议补完仍被报缺位（note-gen 复验现场假红）。
+    let domInSource = etsHasMarkerUnder("${ohosDir}/entry/src/main/ets", "domStorageAccess", 8)
     let domInOhModules = ohModulesDomStorageOf(ohosDir)
     let note = domStorageGapNoteOf(pkgText, domInSource, domInOhModules)
     if (note.size == 0) {

@@ -134,3 +134,38 @@ public func testDomStorageGapNote(): Unit {
         let _ = e
     }
 }
+
+/**
+ * R2-PORT-034 的目录扫描深度（0.39.243，2026-12-25 note-gen 复验现场）：
+ * 规则自己的 note 让把包 vendored 到 `entry/src/main/ets/vendor/ohos-rs-ability`，
+ * 其 `DefaultWebview.ets` 在 `entry/src/main/ets` 下第 **7** 层——
+ * 旧实现 `etsHasMarkerUnder(..., 6)` 在第 6 层把 webview 目录当 depth=0 直接 return false
+ * ⇒ 按规则建议补完 `.domStorageAccess(true)` 后仍被报缺位（假红）。
+ */
+@Test
+public func testDomStorageGapOutcomeSeesVendoredPatch(): Unit {
+    let dir = "target/lingqu-test-dom034-0243"
+    try {
+        let ohos = "${dir}/ohos"
+        let etsRoot = "${ohos}/entry/src/main/ets"
+        let webview = "${etsRoot}/vendor/ohos-rs-ability/src/main/ets/webview"
+        if (!exists(Path(webview))) {
+            Directory.create(Path(webview), recursive: true)
+        }
+        File.writeTo("${ohos}/entry/oh-package.json5",
+            ("{\n  \"dependencies\": {\n    \"@ohos-rs/ability\": " +
+                "\"file:./src/main/ets/vendor/ohos-rs-ability\"\n  }\n}\n").toArray())
+        // 正路径：vendored 包里已补 `.domStorageAccess(true)` ⇒ 不适用（不再报缺位）
+        File.writeTo("${webview}/DefaultWebview.ets",
+            (".javaScriptAccess(x)\n.domStorageAccess(true)\n").toArray())
+        let ok = domStorageGapOutcome(ohos)
+        @Assert(ok.note.contains("不适用"), true)
+        @Assert(ok.note.contains("没有 `.domStorageAccess(true)`"), false)
+        // 反路径：vendored 包在、但没补 ⇒ 仍然点名缺位（别把深度修宽后变成恒静音）
+        File.writeTo("${webview}/DefaultWebview.ets", (".javaScriptAccess(x)\n").toArray())
+        let gap = domStorageGapOutcome(ohos)
+        @Assert(gap.note.contains("没有 `.domStorageAccess(true)`"), true)
+    } catch (e: Exception) {
+        let _ = e
+    }
+}

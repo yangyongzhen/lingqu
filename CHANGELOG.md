@@ -5,6 +5,21 @@
 
 ---
 
+## [0.39.243] - 2026-12-25
+
+**修 R2-PORT-034 的扫描深度假红：规则建议的 vendored 路径 `entry/src/main/ets/vendor/ohos-rs-ability/src/main/ets/webview/DefaultWebview.ets` 在 `entry/src/main/ets` 下第 7 层，旧 `etsHasMarkerUnder(..., 6)` 在第 6 层把 `webview` 目录当 `depth=0` 直接 return false ⇒ 按规则建议补完 `.domStorageAccess(true)` 后仍被报缺位（2026-12-25 note-gen 复验现场）。**
+
+### Fixed
+
+- **R2-PORT-034 目录扫描深度**：`src/port/arkts.cj` 的 `domStorageGapOutcome` 把 `etsHasMarkerUnder` 深度 6 → **8**（vendored 路径实际 7 层；旧值恰好在 `webview` 目录处 `depth=0` 短路）。深度修宽不会把规则变静音：vendored 包在、但里面没补 `.domStorageAccess(true)` 仍点名缺位（有反路径断言）。
+
+### Tests
+
+- 新增回归单测 `src/tests/windows_rule_test.cj::testDomStorageGapOutcomeSeesVendoredPatch`：按真实 vendored 路径落盘（7 层深）⇒ 已补时 `domStorageGapOutcome` 报「不适用」；把 `.domStorageAccess(true)` 去掉 ⇒ 仍报「没有 `.domStorageAccess(true)`」。
+- 单测 894 → **895**。
+
+---
+
 ## [0.39.242] - 2026-12-24
 
 **note-gen 一键迁移「知识有、信号不在」的四处补齐：任务书导航 + 环境前置（cargo/hdc 绝对路径）+ 轮次预算对齐 240 + R2-PORT-034 DOM storage 缺位规则 / R2-PORT-030 文案更新；文档口径如实改为 note-gen 75%（均值 84.6%）。**
